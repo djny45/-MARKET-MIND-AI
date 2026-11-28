@@ -138,7 +138,7 @@ class MarketStoreTests(unittest.IsolatedAsyncioTestCase):
                 columns = {row[1] for row in connection.execute("PRAGMA table_info(market_bars)")}
                 version = connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
             self.assertIn("provider_symbol", columns)
-            self.assertEqual(version, 2)
+            self.assertEqual(version, 3)
             self.assertEqual(saved["count"], 1)
             self.assertEqual(saved["bars"][0]["close"], 10.5)
             self.assertEqual(saved["bars"][0]["provider_symbol"], "")

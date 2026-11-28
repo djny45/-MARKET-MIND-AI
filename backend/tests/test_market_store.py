@@ -72,7 +72,7 @@ class MarketStoreTests(unittest.IsolatedAsyncioTestCase):
                     version = connection.execute(
                         "SELECT MAX(version) FROM schema_migrations"
                     ).fetchone()[0]
-                self.assertEqual(version, 2)
+                self.assertEqual(version, 3)
 
     async def test_local_market_overview_summarizes_stored_coverage(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -141,7 +141,27 @@ class MarketStoreTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(version, 2)
             self.assertEqual(saved["count"], 1)
             self.assertEqual(saved["bars"][0]["close"], 10.5)
-            self.assertIsNone(saved["bars"][0]["provider_symbol"])
+            self.assertEqual(saved["bars"][0]["provider_symbol"], "")
+
+    async def test_provider_remapping_keeps_same_timestamp_observations(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"MARKET_MIND_DB": os.path.join(directory, "test.sqlite")}):
+                original = await SyntheticFixtureAdapter().get_bars("XAGUSD", "1d", 2)
+                provider_a = original.model_copy(update={"source": "yahoo-finance-chart", "provider_symbol": "SI=F"})
+                provider_b = original.model_copy(update={"source": "yahoo-finance-chart", "provider_symbol": "SILVER=F"})
+                store_batch(provider_a)
+                store_batch(provider_b)
+                saved = get_bars("XAGUSD", "1d", 10)
+                self.assertEqual(saved["count"], 4)
+                self.assertEqual(
+                    {bar["provider_symbol"] for bar in saved["bars"]},
+                    {"SI=F", "SILVER=F"},
+                )
+                lineage = get_data_lineage("XAGUSD", "1d")
+                self.assertEqual(
+                    {item["provider_symbol"] for item in lineage["lineage"]},
+                    {"SI=F", "SILVER=F"},
+                )
 
     def test_unknown_symbol_returns_empty_history(self):
         with tempfile.TemporaryDirectory() as directory:

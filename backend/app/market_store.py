@@ -32,8 +32,8 @@ def _connect():
             status TEXT NOT NULL,
             source TEXT NOT NULL,
             retrieved_at TEXT NOT NULL,
-            provider_symbol TEXT,
-            PRIMARY KEY (symbol, interval, timestamp, source)
+            provider_symbol TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (symbol, interval, timestamp, source, provider_symbol)
         )
     """)
     connection.execute("""
@@ -63,7 +63,7 @@ def _connect():
     version = connection.execute(
         "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
     ).fetchone()[0]
-    if version > 2:
+    if version > 3:
         connection.close()
         raise sqlite3.DatabaseError("database_schema_version_is_newer_than_this_application")
     if version < 1:
@@ -80,6 +80,42 @@ def _connect():
             "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
             (2, datetime.now(timezone.utc).isoformat()),
         )
+        version = 2
+    # Schema v3 includes provider_symbol in observation identity. Rebuild
+    # legacy tables so a provider remapping cannot overwrite prior observations.
+    primary_key = [
+        row["name"] for row in sorted(
+            (row for row in connection.execute("PRAGMA table_info(market_bars)") if row["pk"]),
+            key=lambda row: row["pk"],
+        )
+    ]
+    if version < 3:
+        if primary_key != ["symbol", "interval", "timestamp", "source", "provider_symbol"]:
+            connection.execute("""
+                CREATE TABLE market_bars_v3 (
+                    symbol TEXT NOT NULL, interval TEXT NOT NULL, timestamp TEXT NOT NULL,
+                    open REAL NOT NULL, high REAL NOT NULL, low REAL NOT NULL,
+                    close REAL NOT NULL, volume REAL NOT NULL, status TEXT NOT NULL,
+                    source TEXT NOT NULL, retrieved_at TEXT NOT NULL,
+                    provider_symbol TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY (symbol, interval, timestamp, source, provider_symbol)
+                )
+            """)
+            connection.execute("""
+                INSERT INTO market_bars_v3 (
+                    symbol, interval, timestamp, open, high, low, close, volume,
+                    status, source, retrieved_at, provider_symbol
+                )
+                SELECT symbol, interval, timestamp, open, high, low, close, volume,
+                       status, source, retrieved_at, COALESCE(provider_symbol, '')
+                FROM market_bars
+            """)
+            connection.execute("DROP TABLE market_bars")
+            connection.execute("ALTER TABLE market_bars_v3 RENAME TO market_bars")
+        connection.execute(
+            "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+            (3, datetime.now(timezone.utc).isoformat()),
+        )
     connection.execute(
         "CREATE INDEX IF NOT EXISTS idx_market_bars_lookup "
         "ON market_bars(symbol, interval, timestamp)"
@@ -94,7 +130,7 @@ def store_batch(batch: MarketDataBatch) -> dict:
         (
             batch.symbol.upper(), batch.interval, bar.timestamp.isoformat(),
             bar.open, bar.high, bar.low, bar.close, bar.volume,
-            batch.status.value, batch.source, batch.retrieved_at.isoformat(), batch.provider_symbol,
+            batch.status.value, batch.source, batch.retrieved_at.isoformat(), batch.provider_symbol or "",
         )
         for bar in batch.bars
     ]
@@ -104,11 +140,10 @@ def store_batch(batch: MarketDataBatch) -> dict:
                 symbol, interval, timestamp, open, high, low, close, volume,
                 status, source, retrieved_at, provider_symbol
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(symbol, interval, timestamp, source) DO UPDATE SET
+            ON CONFLICT(symbol, interval, timestamp, source, provider_symbol) DO UPDATE SET
                 open=excluded.open, high=excluded.high, low=excluded.low,
                 close=excluded.close, volume=excluded.volume,
-                status=excluded.status, retrieved_at=excluded.retrieved_at,
-                provider_symbol=excluded.provider_symbol
+                status=excluded.status, retrieved_at=excluded.retrieved_at
         """, rows)
         connection.execute("""
             INSERT INTO audit_events (

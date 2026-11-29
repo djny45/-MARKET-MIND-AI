@@ -52,7 +52,62 @@ class YahooFinanceAdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(batch.bars), 2)
         self.assertEqual([bar.close for bar in batch.bars], [102.0, 103.0])
 
-    async def test_rejects_invalid_symbol_interval_and_limit(self):
+
+    async def test_4h_aggregation_uses_complete_utc_aligned_buckets_and_ohlcv_rules(self):
+        start = datetime(2026, 1, 1, 0, tzinfo=timezone.utc)
+        adapter = YahooFinanceAdapter()
+        with patch.object(adapter, "_fetch_chart", return_value=hourly_chart_payload(start, 8)):
+            batch = await adapter.get_bars("AAPL", "4h", 10)
+        self.assertEqual(batch.interval, "4h")
+        self.assertEqual(batch.status, DataStatus.HISTORICAL)
+        self.assertEqual(batch.source, "yahoo-finance-chart")
+        self.assertEqual([bar.timestamp for bar in batch.bars], [
+            datetime(2026, 1, 1, 0, tzinfo=timezone.utc),
+            datetime(2026, 1, 1, 4, tzinfo=timezone.utc),
+        ])
+        first = batch.bars[0]
+        self.assertEqual(first.open, 100.0)
+        self.assertEqual(first.high, 106.0)
+        self.assertEqual(first.low, 98.0)
+        self.assertEqual(first.close, 104.0)
+        self.assertEqual(first.volume, 100.0)
+
+    async def test_4h_aggregation_drops_incomplete_buckets_without_filling_gaps(self):
+        start = datetime(2026, 1, 1, 0, tzinfo=timezone.utc)
+        adapter = YahooFinanceAdapter()
+        payload = hourly_chart_payload(start, 8, omit_indices={2})
+        with patch.object(adapter, "_fetch_chart", return_value=payload):
+            batch = await adapter.get_bars("AAPL", "4h", 10)
+        self.assertEqual(len(batch.bars), 1)
+        self.assertEqual(batch.bars[0].timestamp, datetime(2026, 1, 1, 4, tzinfo=timezone.utc))
+
+    async def test_4h_aggregation_rejects_duplicate_hourly_timestamps(self):
+        start = datetime(2026, 1, 1, 0, tzinfo=timezone.utc)
+        adapter = YahooFinanceAdapter()
+        payload = hourly_chart_payload(start, 4, duplicate_index=2)
+        with patch.object(adapter, "_fetch_chart", return_value=payload):
+            with self.assertRaisesRegex(ValueError, "duplicate hourly timestamps"):
+                await adapter.get_bars("AAPL", "4h", 10)
+
+    async def test_4h_aggregation_respects_utc_midnight_bucket_boundary(self):
+        start = datetime(2025, 12, 31, 20, tzinfo=timezone.utc)
+        adapter = YahooFinanceAdapter()
+        with patch.object(adapter, "_fetch_chart", return_value=hourly_chart_payload(start, 8)):
+            batch = await adapter.get_bars("AAPL", "4h", 10)
+        self.assertEqual([bar.timestamp for bar in batch.bars], [
+            datetime(2025, 12, 31, 20, tzinfo=timezone.utc),
+            datetime(2026, 1, 1, 0, tzinfo=timezone.utc),
+        ])
+        self.assertTrue(all(bar.timestamp.utcoffset().total_seconds() == 0 for bar in batch.bars))
+
+    async def test_4h_batch_retrieval_timestamp_is_aware_and_not_before_bars(self):
+        start = datetime(2026, 1, 1, 0, tzinfo=timezone.utc)
+        adapter = YahooFinanceAdapter()
+        with patch.object(adapter, "_fetch_chart", return_value=hourly_chart_payload(start, 4)):
+            batch = await adapter.get_bars("AAPL", "4h", 10)
+        self.assertIsNotNone(batch.retrieved_at.tzinfo)
+        self.assertGreaterEqual(batch.retrieved_at, batch.bars[-1].timestamp)
+\n    async def test_rejects_invalid_symbol_interval_and_limit(self):
         adapter = YahooFinanceAdapter()
         for args in [("", "1d", 5), ("AAPL", "5m", 5), ("AAPL", "1d", 0), ("AAPL", "1d", 5001)]:
             with self.subTest(args=args), self.assertRaises(ValueError):

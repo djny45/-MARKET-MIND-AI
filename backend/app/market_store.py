@@ -90,32 +90,47 @@ def _connect():
         )
     ]
     if version < 3:
-        if primary_key != ["symbol", "interval", "timestamp", "source", "provider_symbol"]:
-            connection.execute("""
-                CREATE TABLE market_bars_v3 (
-                    symbol TEXT NOT NULL, interval TEXT NOT NULL, timestamp TEXT NOT NULL,
-                    open REAL NOT NULL, high REAL NOT NULL, low REAL NOT NULL,
-                    close REAL NOT NULL, volume REAL NOT NULL, status TEXT NOT NULL,
-                    source TEXT NOT NULL, retrieved_at TEXT NOT NULL,
-                    provider_symbol TEXT NOT NULL DEFAULT '',
-                    PRIMARY KEY (symbol, interval, timestamp, source, provider_symbol)
-                )
-            """)
-            connection.execute("""
-                INSERT INTO market_bars_v3 (
-                    symbol, interval, timestamp, open, high, low, close, volume,
-                    status, source, retrieved_at, provider_symbol
-                )
-                SELECT symbol, interval, timestamp, open, high, low, close, volume,
-                       status, source, retrieved_at, COALESCE(provider_symbol, '')
-                FROM market_bars
-            """)
-            connection.execute("DROP TABLE market_bars")
-            connection.execute("ALTER TABLE market_bars_v3 RENAME TO market_bars")
-        connection.execute(
-            "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
-            (3, datetime.now(timezone.utc).isoformat()),
-        )
+        # SAVEPOINT makes the rebuild atomic whether earlier baseline/version
+        # inserts have already opened a transaction or not. SQLite DDL is
+        # transactional, so an interrupted rebuild cannot leave a committed
+        # staging table behind.
+        connection.execute("SAVEPOINT schema_v3_migration")
+        try:
+            if primary_key != ["symbol", "interval", "timestamp", "source", "provider_symbol"]:
+                # Recover from a staging table left by older, non-atomic
+                # migration attempts. The original table remains authoritative
+                # until the copy and swap complete inside this savepoint.
+                connection.execute("DROP TABLE IF EXISTS market_bars_v3")
+                connection.execute("""
+                    CREATE TABLE market_bars_v3 (
+                        symbol TEXT NOT NULL, interval TEXT NOT NULL, timestamp TEXT NOT NULL,
+                        open REAL NOT NULL, high REAL NOT NULL, low REAL NOT NULL,
+                        close REAL NOT NULL, volume REAL NOT NULL, status TEXT NOT NULL,
+                        source TEXT NOT NULL, retrieved_at TEXT NOT NULL,
+                        provider_symbol TEXT NOT NULL DEFAULT '',
+                        PRIMARY KEY (symbol, interval, timestamp, source, provider_symbol)
+                    )
+                """)
+                connection.execute("""
+                    INSERT INTO market_bars_v3 (
+                        symbol, interval, timestamp, open, high, low, close, volume,
+                        status, source, retrieved_at, provider_symbol
+                    )
+                    SELECT symbol, interval, timestamp, open, high, low, close, volume,
+                           status, source, retrieved_at, COALESCE(provider_symbol, '')
+                    FROM market_bars
+                """)
+                connection.execute("DROP TABLE market_bars")
+                connection.execute("ALTER TABLE market_bars_v3 RENAME TO market_bars")
+            connection.execute(
+                "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+                (3, datetime.now(timezone.utc).isoformat()),
+            )
+            connection.execute("RELEASE SAVEPOINT schema_v3_migration")
+        except Exception:
+            connection.execute("ROLLBACK TO SAVEPOINT schema_v3_migration")
+            connection.execute("RELEASE SAVEPOINT schema_v3_migration")
+            raise
     connection.execute(
         "CREATE INDEX IF NOT EXISTS idx_market_bars_lookup "
         "ON market_bars(symbol, interval, timestamp)"

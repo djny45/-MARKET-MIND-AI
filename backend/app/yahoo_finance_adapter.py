@@ -21,6 +21,45 @@ _INTERVALS = {"15m": "15m", "1h": "1h", "4h": "1h", "1d": "1d"}
 _PERIODS = {"15m": "5d", "1h": "1mo", "4h": "3mo", "1d": "5y"}
 
 
+def _aggregate_complete_utc_4h_bars(hourly_bars: list[OHLCVBar]) -> list[OHLCVBar]:
+    """Aggregate complete four-hour buckets aligned to UTC epoch boundaries.
+
+    Incomplete buckets are omitted rather than filling or interpolating missing
+    hours. Duplicate hourly timestamps are rejected.
+    """
+    ordered = sorted(hourly_bars, key=lambda bar: bar.timestamp.astimezone(timezone.utc))
+    timestamps = [bar.timestamp.astimezone(timezone.utc) for bar in ordered]
+    if len(timestamps) != len(set(timestamps)):
+        raise ValueError("Yahoo 4h aggregation rejected duplicate hourly timestamps")
+    buckets: dict[int, dict[int, OHLCVBar]] = {}
+    for bar, stamp in zip(ordered, timestamps):
+        if stamp.minute or stamp.second or stamp.microsecond:
+            raise ValueError("Yahoo 4h aggregation requires hourly timestamps on exact UTC hour boundaries")
+        epoch = int(stamp.timestamp())
+        bucket_start = (epoch // 14400) * 14400
+        hour_offset = (epoch - bucket_start) // 3600
+        buckets.setdefault(bucket_start, {})[hour_offset] = bar
+
+    aggregated: list[OHLCVBar] = []
+    for bucket_start in sorted(buckets):
+        hours = buckets[bucket_start]
+        if set(hours) != {0, 1, 2, 3}:
+            continue
+        first, second, third, fourth = (hours[index] for index in range(4))
+        aggregated.append(OHLCVBar(
+            timestamp=datetime.fromtimestamp(bucket_start, tz=timezone.utc),
+            open=first.open,
+            high=max(bar.high for bar in (first, second, third, fourth)),
+            low=min(bar.low for bar in (first, second, third, fourth)),
+            close=fourth.close,
+            volume=sum(bar.volume for bar in (first, second, third, fourth)),
+            adjusted_close=fourth.adjusted_close,
+        ))
+    if not aggregated:
+        raise ValueError("No complete UTC-aligned 4h candles returned; missing hourly intervals are not filled")
+    return aggregated
+
+
 class YahooFinanceAdapter:
     """Fetch Yahoo chart OHLCV data without an API key; best-effort only."""
 

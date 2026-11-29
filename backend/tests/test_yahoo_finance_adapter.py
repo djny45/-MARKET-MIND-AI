@@ -23,6 +23,29 @@ def chart_payload():
         },
     }
 
+def hourly_chart_payload(start: datetime, count: int, *, omit_indices=(), duplicate_index=None):
+    stamps = [int(start.timestamp() + index * 3600) for index in range(count)]
+    if duplicate_index is not None:
+        stamps[duplicate_index] = stamps[duplicate_index - 1]
+    values = [100.0 + index for index in range(count)]
+    keep = [index for index in range(count) if index not in omit_indices]
+    return {
+        "chart": {
+            "error": None,
+            "result": [{
+                "timestamp": [stamps[index] for index in keep],
+                "indicators": {"quote": [{
+                    "open": [values[index] for index in keep],
+                    "high": [values[index] + 3 for index in keep],
+                    "low": [values[index] - 2 for index in keep],
+                    "close": [values[index] + 1 for index in keep],
+                    "volume": [10.0 * (index + 1) for index in keep],
+                }]},
+            }],
+        },
+    }
+
+
 class YahooFinanceAdapterTests(unittest.IsolatedAsyncioTestCase):
     async def test_maps_chart_response_to_normalized_historical_batch(self):
         adapter = YahooFinanceAdapter()

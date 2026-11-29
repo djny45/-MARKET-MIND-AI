@@ -143,6 +143,59 @@ class MarketStoreTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(saved["bars"][0]["close"], 10.5)
             self.assertEqual(saved["bars"][0]["provider_symbol"], "")
 
+    def test_v2_migration_recovers_stale_staging_table_and_preserves_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = os.path.join(directory, "existing-v2.sqlite")
+            import sqlite3
+            with sqlite3.connect(database) as connection:
+                connection.execute("""
+                    CREATE TABLE market_bars (
+                        symbol TEXT NOT NULL, interval TEXT NOT NULL, timestamp TEXT NOT NULL,
+                        open REAL NOT NULL, high REAL NOT NULL, low REAL NOT NULL,
+                        close REAL NOT NULL, volume REAL NOT NULL, status TEXT NOT NULL,
+                        source TEXT NOT NULL, retrieved_at TEXT NOT NULL,
+                        provider_symbol TEXT NOT NULL DEFAULT '',
+                        PRIMARY KEY (symbol, interval, timestamp, source)
+                    )
+                """)
+                connection.execute("""
+                    CREATE TABLE schema_migrations (
+                        version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL
+                    )
+                """)
+                connection.execute(
+                    "INSERT INTO schema_migrations(version, applied_at) VALUES (2, '2026-01-01T00:00:00+00:00')"
+                )
+                connection.execute("""
+                    INSERT INTO market_bars (
+                        symbol, interval, timestamp, open, high, low, close, volume,
+                        status, source, retrieved_at, provider_symbol
+                    ) VALUES ('XAGUSD', '1d', '2026-01-01T00:00:00+00:00',
+                              10, 11, 9, 10.5, 100, 'historical',
+                              'yahoo-finance-chart', '2026-01-02T00:00:00+00:00', 'SI=F')
+                """)
+                # Simulate the orphaned table left by the pre-fix migration.
+                connection.execute("CREATE TABLE market_bars_v3 (interrupted INTEGER)")
+            with patch.dict(os.environ, {"MARKET_MIND_DB": database}):
+                saved = get_bars("XAGUSD", "1d")
+            with sqlite3.connect(database) as connection:
+                version = connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+                staging = connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='market_bars_v3'"
+                ).fetchone()
+                primary_key = [
+                    row[1] for row in sorted(
+                        (row for row in connection.execute("PRAGMA table_info(market_bars)") if row[5]),
+                        key=lambda row: row[5],
+                    )
+                ]
+            self.assertEqual(version, 3)
+            self.assertIsNone(staging)
+            self.assertEqual(primary_key, ["symbol", "interval", "timestamp", "source", "provider_symbol"])
+            self.assertEqual(saved["count"], 1)
+            self.assertEqual(saved["bars"][0]["close"], 10.5)
+            self.assertEqual(saved["bars"][0]["provider_symbol"], "SI=F")
+
     async def test_provider_remapping_keeps_same_timestamp_observations(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.dict(os.environ, {"MARKET_MIND_DB": os.path.join(directory, "test.sqlite")}):

@@ -111,7 +111,9 @@ class YahooFinanceAdapter:
                 ))
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise ValueError("Yahoo response did not contain valid OHLCV chart data") from exc
-        if interval == "4h":\n            bars = _aggregate_complete_utc_4h_bars(bars)\n        bars = bars[-limit:]
+        if interval == "4h":
+            bars = _aggregate_complete_utc_4h_bars(bars)
+        bars = bars[-limit:]
         if not bars:
             raise ValueError(f"No OHLCV bars returned for {symbol}; verify symbol and provider availability")
         return MarketDataBatch(
@@ -124,7 +126,6 @@ class YahooFinanceAdapter:
             warnings=[
                 "Best-effort Yahoo Finance chart data; provider availability and licensing may change.",
                 "Historical research data only; not guaranteed real-time or suitable for execution.",
-                "Requested 4h bars are sourced from 1h data and are not aggregated.",
             ] if interval == "4h" else [
                 "Best-effort Yahoo Finance chart data; provider availability and licensing may change.",
                 "Historical research data only; not guaranteed real-time or suitable for execution.",

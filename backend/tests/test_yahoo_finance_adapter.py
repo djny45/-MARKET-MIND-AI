@@ -130,7 +130,8 @@ class YahooFinanceAdapterTests(unittest.IsolatedAsyncioTestCase):
             batch = await adapter.get_bars("AAPL", "4h", 10)
         self.assertIsNotNone(batch.retrieved_at.tzinfo)
         self.assertGreaterEqual(batch.retrieved_at, batch.bars[-1].timestamp)
-\n    async def test_rejects_invalid_symbol_interval_and_limit(self):
+
+    async def test_rejects_invalid_symbol_interval_and_limit(self):
         adapter = YahooFinanceAdapter()
         for args in [("", "1d", 5), ("AAPL", "5m", 5), ("AAPL", "1d", 0), ("AAPL", "1d", 5001)]:
             with self.subTest(args=args), self.assertRaises(ValueError):

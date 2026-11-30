@@ -136,3 +136,14 @@ Required: exit code 0, no boot fallback, full terminal served, explicit
 | G1–G6 external | `ingress-gate-evidence.json`: 0/6 passed, `public_ingress_enabled: false` | BLOCKED — external human evidence required |
 
 Owner action is required for the review, Vercel quota/auth, browser tooling, and all six external gates. No agent action can clear them without credentials, an existing reviewer account, or signed external evidence.
+
+
+## Gate evidence refresh — 2026-11-30 (exact PR #115 head)
+
+- PR #115 is OPEN and non-draft at head `008fa60d7291f3748ff7c405f37620e71dd1cd6a`; it is mergeable, but GitHub reports merge state `unstable`. It contains 176 commits and 446 changed files (+73,200 / -513). Treat this as a large integration candidate; do not merge based only on green CI.
+- Exact-head GitHub Actions run [46149180068](https://github.com/djny45/-MARKET-MIND-AI/actions/runs/46149180068) completed successfully. All 8 jobs passed: Backend, Frontend, Real browser responsive tests, Docker Compose integration, Dependency audit, Trivy filesystem security scan, Container image security scan, and Optional Zulip CI notification.
+- No matching Vercel preview deployment was found for exact head `008fa60d7291f3748ff7c405f37620e71dd1cd6a`. GitHub's Motion terminal and API deployment statuses report the daily deployment rate limit (retry in 24 hours). The Vercel Motion project also reports `live: false`; no project activation or deployment retry was performed.
+- The configured application root `landing-pages/motion-ai-3d-terminal` exists on this feature branch with its `package.json`. It is absent from `main` and from unrelated PR #125. Keep the Vercel root setting unchanged; validate the Motion project only against this feature branch.
+- The production URL remains a stale deployment according to the prior verified evidence in `DEPLOYMENT-STATUS.md`; the production database remains unconfigured and the intended safe release mode is explicitly labelled synthetic demo data. A READY build alone is not runtime or database readiness.
+- Formal independent approval is absent. The owner-accepted waiver recorded in `RELEASE-EVIDENCE.md` applies only to private/local research use; it does not satisfy an independent review and does not authorize production promotion, public ingress, database provisioning, or financial execution.
+- **Decision: HOLD.** Keep the terminal in local/research-only use until an exact-head Vercel preview is available and authenticated inspection plus the deployed verification script are completed. External public-exposure hardening remains outstanding.

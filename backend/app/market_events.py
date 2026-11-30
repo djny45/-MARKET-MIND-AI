@@ -13,8 +13,9 @@ import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from . import sqlite_tuning
+from .market_event_schemas import parse_market_event
 
-EVENT_TYPES = {"trade", "quote", "order_book_snapshot", "open_interest", "funding", "fx_rate"}
+EVENT_TYPES = {"trade", "quote", "order_book_snapshot", "order_book_delta", "liquidation", "open_interest", "funding", "fx_rate"}
 STATUSES = {"historical", "delayed", "end_of_day", "reference", "synthetic"}
 _ID = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
 
@@ -39,12 +40,16 @@ def _connect():
             status TEXT NOT NULL,
             currency TEXT,
             unit TEXT,
+            quality_json TEXT NOT NULL DEFAULT '{}',
             payload_json TEXT NOT NULL,
             payload_sha256 TEXT NOT NULL,
             inserted_at TEXT NOT NULL,
             UNIQUE(provider, venue, instrument_id, event_type, event_id)
         )
     """)
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(market_events)").fetchall()}
+    if "quality_json" not in columns:
+        connection.execute("ALTER TABLE market_events ADD COLUMN quality_json TEXT NOT NULL DEFAULT '{}'")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_market_events_scope ON market_events(instrument_id, event_type, event_time)")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_market_events_provider ON market_events(provider, venue, event_time)")
     return connection
@@ -103,6 +108,22 @@ def _validate_payload(event_type, payload):
                     raise ValueError(f"payload.{side}[{index}] must be an object")
                 _number(level.get("price"), f"payload.{side}[{index}].price", 0, True)
                 _number(level.get("quantity"), f"payload.{side}[{index}].quantity", 0, True)
+    elif event_type == "order_book_delta":
+        if p.get("side") not in {"bid", "ask"} or p.get("action") not in {"update", "delete"}:
+            raise ValueError("payload.side/action must be bid|ask and update|delete")
+        _number(p.get("price"), "payload.price", 0, True)
+        quantity = _number(p.get("quantity"), "payload.quantity", 0)
+        if p["action"] == "delete" and quantity != 0:
+            raise ValueError("delete delta quantity must be zero")
+        if p["action"] == "update" and quantity <= 0:
+            raise ValueError("update delta quantity must be greater than zero")
+    elif event_type == "liquidation":
+        if p.get("side", "unknown") not in {"long", "short", "unknown"}:
+            raise ValueError("payload.side must be long, short or unknown")
+        _number(p.get("price"), "payload.price", 0, True)
+        _number(p.get("quantity"), "payload.quantity", 0, True)
+        if not isinstance(p.get("currency"), str) or not p["currency"].strip():
+            raise ValueError("payload.currency is required")
     elif event_type == "open_interest":
         _number(p.get("value"), "payload.value", 0)
         if not isinstance(p.get("unit"), str) or not p["unit"].strip():
@@ -152,21 +173,31 @@ def store_market_events(events):
         if sequence is not None and (isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 0):
             raise ValueError(f"events[{index}].sequence_number must be a non-negative integer")
         payload = _validate_payload(event_type, event.get("payload"))
+        validated = parse_market_event({
+            **event,
+            "event_time": event_time,
+            "received_at": received_at,
+            "sequence_number": sequence,
+            "status": status,
+            "payload": payload,
+        })
+        payload = validated.payload.model_dump()
+        quality_json = json.dumps(validated.quality, sort_keys=True, separators=(",", ":"), allow_nan=False)
         payload_json = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False)
         digest = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
         prepared.append((
             event_id, instrument_id, event_type, provider, venue, event_time,
             received_at, sequence, status, event.get("currency"), event.get("unit"),
-            payload_json, digest, datetime.now(timezone.utc).isoformat(),
+            quality_json, payload_json, digest, datetime.now(timezone.utc).isoformat(),
         ))
     with _connect() as connection:
         before = connection.total_changes
         connection.executemany("""
             INSERT OR IGNORE INTO market_events (
                 event_id, instrument_id, event_type, provider, venue, event_time,
-                received_at, sequence_number, status, currency, unit,
+                received_at, sequence_number, status, currency, unit, quality_json,
                 payload_json, payload_sha256, inserted_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, prepared)
         inserted = connection.total_changes - before
     return {
@@ -199,7 +230,7 @@ def query_market_events(instrument_id=None, event_type=None, provider=None, venu
     where = " WHERE " + " AND ".join(clauses) if clauses else ""
     with _connect() as connection:
         rows = connection.execute(
-            "SELECT event_id, instrument_id, event_type, provider, venue, event_time, received_at, sequence_number, status, currency, unit, payload_json, payload_sha256 "
+            "SELECT event_id, instrument_id, event_type, provider, venue, event_time, received_at, sequence_number, status, currency, unit, quality_json, payload_json, payload_sha256 "
             "FROM market_events" + where + " ORDER BY event_time DESC, id DESC LIMIT ?",
             (*params, limit),
         ).fetchall()
@@ -207,6 +238,7 @@ def query_market_events(instrument_id=None, event_type=None, provider=None, venu
     result = []
     for row in rows:
         item = dict(row)
+        item["quality"] = json.loads(item.pop("quality_json"))
         item["payload"] = json.loads(item.pop("payload_json"))
         result.append(item)
     return {

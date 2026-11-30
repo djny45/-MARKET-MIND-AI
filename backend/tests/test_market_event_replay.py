@@ -99,7 +99,11 @@ class MarketEventReplayTests(unittest.TestCase):
         self.assertTrue(result["cvd_eligible"])
         self.assertEqual(result["stale_event_ids"], [])
 
-    def test_replay_requires_aware_clock_and_valid_age_limit(self):
+    def test_replay_requires_datetime_aware_clock_and_valid_age_limit(self):
+        with self.assertRaisesRegex(ValueError, "now must be a datetime"):
+            validate_event_replay([], now="2026-11-01T00:10:00Z")
+        with self.assertRaisesRegex(ValueError, "now must be a datetime"):
+            validate_event_replay([], now=123)
         with self.assertRaisesRegex(ValueError, "now must include a timezone"):
             validate_event_replay([], now=datetime(2026, 11, 1))
         with self.assertRaisesRegex(ValueError, "max_age_seconds"):

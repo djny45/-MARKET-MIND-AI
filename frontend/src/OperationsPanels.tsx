@@ -97,7 +97,7 @@ export function SystemHealthPanel({ api }: { api: string }) {
       <StateLine state={health.state} error={health.error} />
       {health.state === 'ready' && <div className="aligned-row">
         <b>{health.data.status}</b><span>{health.data.service}</span>
-        <small>BROKER EXECUTION {String(health.data.broker_execution).toUpperCase()} · PAPER TRADING {String(health.data.paper_trading).toUpperCase()}</small>
+        <small>RESEARCH-ONLY · EXECUTION DISABLED</small>
       </div>}
       <StateLine state={ready.state} error={ready.error} />
       {ready.state === 'ready' && <small>READINESS: {JSON.stringify(ready.data)}</small>}

@@ -9,7 +9,6 @@ import hashlib
 import json
 import math
 import os
-import hashlib
 from typing import Any
 
 from .worker_memory import append_memory, read_memory, list_improvement_proposals

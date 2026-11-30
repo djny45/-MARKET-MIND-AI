@@ -367,6 +367,14 @@ class StagingExperimentTests(unittest.TestCase):
         self.assertEqual(dashboard["experiments_missing_dataset_name_or_version"], 0)
         self.assertEqual(dashboard["quality_gate_status_counts"]["eligible_for_human_staging_review"], 3)
         self.assertEqual(dashboard["repeatability"]["groups_meeting_min_trials"], 1)
+        self.assertEqual(
+            dashboard["experiments"][0]["benchmark_archive_verification"]["status"],
+            "archive_payloads_verified",
+        )
+        self.assertEqual(
+            dashboard["experiments"][0]["benchmark_archive_verification"]["verified_records"],
+            2,
+        )
         self.assertIn("does not validate truth", dashboard["interpretation"])
 
     def test_dashboard_summarizes_aggregate_delta_distribution(self):

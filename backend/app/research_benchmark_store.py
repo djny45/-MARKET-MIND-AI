@@ -98,21 +98,30 @@ class BenchmarkRecordStore:
             connection.close()
 
     def save(self, benchmark_result: dict[str, Any]) -> str:
-        record_json = serialize_benchmark_record(benchmark_result)
-        record = json.loads(record_json)
+        return self.save_many([benchmark_result])[0]
+
+    def save_many(self, benchmark_results: list[dict[str, Any]]) -> list[str]:
+        """Atomically archive a non-empty batch; identical records remain idempotent."""
+        if not isinstance(benchmark_results, list) or not benchmark_results:
+            raise ValueError("benchmark_results must be a non-empty list")
+        rows = []
+        record_ids = []
+        for result in benchmark_results:
+            record_json = serialize_benchmark_record(result)
+            record = json.loads(record_json)
+            rows.append((
+                record["record_id"], record["benchmark_id"],
+                record["record_schema_version"], record_json,
+            ))
+            record_ids.append(record["record_id"])
         with self._connect() as connection:
-            connection.execute(
+            connection.executemany(
                 """INSERT OR IGNORE INTO research_benchmark_records
                    (record_id, benchmark_id, schema_version, record_json)
                    VALUES (?, ?, ?, ?)""",
-                (
-                    record["record_id"],
-                    record["benchmark_id"],
-                    record["record_schema_version"],
-                    record_json,
-                ),
+                rows,
             )
-        return record["record_id"]
+        return record_ids
 
     def get(self, record_id: str) -> dict[str, Any] | None:
         with self._connect() as connection:

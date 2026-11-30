@@ -18,6 +18,20 @@ CREATE TABLE IF NOT EXISTS research_benchmark_records (
     schema_version INTEGER NOT NULL,
     record_json TEXT NOT NULL
 );
+
+-- Protect archived records against accidental in-app mutation. A database
+-- owner can still alter schema, so retrieval-time hashes remain necessary.
+CREATE TRIGGER IF NOT EXISTS research_benchmark_records_no_update
+BEFORE UPDATE ON research_benchmark_records
+BEGIN
+    SELECT RAISE(ABORT, 'research benchmark records are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS research_benchmark_records_no_delete
+BEFORE DELETE ON research_benchmark_records
+BEGIN
+    SELECT RAISE(ABORT, 'research benchmark records are append-only');
+END;
 """
 
 

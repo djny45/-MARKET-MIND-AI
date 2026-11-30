@@ -8,11 +8,14 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
+import hashlib
 from typing import Any
 
 from .worker_memory import append_memory, read_memory, list_improvement_proposals
 from .research_benchmark import run_offline_research_benchmark
 from .research_benchmark_record import serialize_benchmark_record
+from .research_benchmark_store import BenchmarkRecordStore
 
 _ALLOWED_OUTCOMES = {"candidate_better", "candidate_worse", "no_material_change", "inconclusive"}
 
@@ -93,7 +96,10 @@ def verify_benchmark_record_evidence(evidence: Any) -> dict[str, Any]:
     """Validate compact archived hash commitments without claiming payload re-verification."""
     if not isinstance(evidence, dict) or evidence.get("record_schema_version") != 1:
         return {"status": "missing_or_malformed", "verified_records": 0}
-    if evidence.get("hash_algorithm") != "sha256" or evidence.get("archived_payloads") is not False:
+    if (evidence.get("hash_algorithm") != "sha256"
+            or evidence.get("archived_payloads") is not True
+            or evidence.get("payload_bytes_recheckable") is not True
+            or evidence.get("archive_status") != "saved_and_retrieval_verified"):
         return {"status": "unsupported_evidence_format", "verified_records": 0}
     verified = 0
     for side in ("baseline", "candidate"):
@@ -110,7 +116,7 @@ def verify_benchmark_record_evidence(evidence: Any) -> dict[str, Any]:
             return {"status": "invalid_digest", "verified_records": verified}
         verified += 1
     return {"status": "commitments_well_formed", "verified_records": verified,
-            "payload_bytes_recheckable": False}
+            "payload_bytes_recheckable": True}
 
 
 def _paired_case_id_fingerprint(cases: list[dict[str, Any]]) -> str:
@@ -241,22 +247,30 @@ def run_staging_benchmark(worker_id: str, proposal_memory_id: str, payload: dict
         "automatic_approval": False,
         "note": "Eligibility is a mechanical fixture gate only. Human review is required; it does not establish factual accuracy, predictive skill, or production readiness.",
     }
-    # Keep compact hash commitments in append-only worker memory. Full benchmark
-    # JSON can exceed the 12k memory-record limit; rerun identical fixtures to
-    # reproduce the canonical bytes when source fixtures are retained.
-    baseline_record_json = serialize_benchmark_record(baseline_result)
-    candidate_record_json = serialize_benchmark_record(candidate_result)
-    baseline_record = json.loads(baseline_record_json)
-    candidate_record = json.loads(candidate_record_json)
+    # Archive both complete records atomically in the same local SQLite database
+    # used by worker memory. Keep only verified IDs/digests in the bounded memory note.
+    database_path = os.getenv("MARKET_MIND_DB", "./data/market_mind.db")
+    with BenchmarkRecordStore(database_path) as archive:
+        archived_ids = archive.save_many([baseline_result, candidate_result])
+        archived_records = [archive.get(record_id) for record_id in archived_ids]
+        if any(record is None for record in archived_records):
+            raise RuntimeError("benchmark archive verification failed: saved record is missing")
+        baseline_record_json = serialize_benchmark_record(archived_records[0]["result"])
+        candidate_record_json = serialize_benchmark_record(archived_records[1]["result"])
+        if archived_records[0]["record_id"] != archived_ids[0] or archived_records[1]["record_id"] != archived_ids[1]:
+            raise RuntimeError("benchmark archive verification failed: record ID mismatch")
     benchmark_record_evidence = {
-        "baseline_record_id": baseline_record["record_id"],
+        "baseline_record_id": archived_ids[0],
         "baseline_record_sha256": hashlib.sha256(baseline_record_json.encode("utf-8")).hexdigest(),
-        "candidate_record_id": candidate_record["record_id"],
+        "candidate_record_id": archived_ids[1],
         "candidate_record_sha256": hashlib.sha256(candidate_record_json.encode("utf-8")).hexdigest(),
         "record_schema_version": 1,
         "hash_algorithm": "sha256",
-        "archived_payloads": False,
-        "note": "SHA-256 commitments cover canonical serialized records; full JSON bytes are not stored due to the 12k memory limit. Recompute by rerunning identical fixtures. Fixture provenance remains caller-declared.",
+        "archived_payloads": True,
+        "payload_bytes_recheckable": True,
+        "archive_status": "saved_and_retrieval_verified",
+        "archive_database": "MARKET_MIND_DB",
+        "note": "Complete canonical baseline and candidate JSON records are stored in the local SQLite benchmark archive and re-read with content-derived integrity verification. Fixture provenance remains caller-declared.",
     }
     combined_id = f"baseline:{baseline_result['benchmark_id']}|candidate:{candidate_result['benchmark_id']}"
     saved = create_staging_experiment(worker_id, proposal_memory_id, {

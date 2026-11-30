@@ -64,6 +64,15 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "non-empty list"):
                 store.save_many([])
 
+    def test_save_many_validation_failure_writes_no_partial_batch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = BenchmarkRecordStore(Path(directory) / "history.sqlite")
+            valid = benchmark_result("src-1")
+            invalid = {"benchmark_id": "invalid-without-required-fields"}
+            with self.assertRaisesRegex(ValueError, "benchmark_type"):
+                store.save_many([valid, invalid])
+            self.assertEqual(store.list_records(), [])
+
     def test_distinct_results_are_stored_separately(self):
         with tempfile.TemporaryDirectory() as directory:
             store = BenchmarkRecordStore(Path(directory) / "history.sqlite")

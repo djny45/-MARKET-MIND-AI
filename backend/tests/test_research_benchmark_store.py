@@ -47,6 +47,23 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
             self.assertIsNotNone(store.get(record_id))
             self.assertEqual(len(store.list_records()), 1)
 
+    def test_save_many_archives_batch_atomically_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = BenchmarkRecordStore(Path(directory) / "history.sqlite")
+            results = [benchmark_result("src-1"), benchmark_result("unknown")]
+            first_ids = store.save_many(results)
+            second_ids = store.save_many(results)
+            self.assertEqual(first_ids, second_ids)
+            self.assertEqual(len(store.list_records()), 2)
+            self.assertEqual(store.get(first_ids[0])["result"], results[0])
+            self.assertEqual(store.get(first_ids[1])["result"], results[1])
+
+    def test_save_many_rejects_empty_batch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = BenchmarkRecordStore(Path(directory) / "history.sqlite")
+            with self.assertRaisesRegex(ValueError, "non-empty list"):
+                store.save_many([])
+
     def test_distinct_results_are_stored_separately(self):
         with tempfile.TemporaryDirectory() as directory:
             store = BenchmarkRecordStore(Path(directory) / "history.sqlite")

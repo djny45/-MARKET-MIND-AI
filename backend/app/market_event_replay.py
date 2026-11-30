@@ -32,6 +32,7 @@ def validate_event_replay(
     stale: list[str] = []
     unknown_side: list[str] = []
     accepted: list[str] = []
+    has_trade = False
 
     for index, raw in enumerate(events):
         event = parse_market_event(raw)
@@ -63,8 +64,10 @@ def validate_event_replay(
         age = (reference - event_time).total_seconds()
         if age > max_age_seconds:
             stale.append(event.event_id)
-        if event.event_type == "trade" and event.payload.side == "unknown":
-            unknown_side.append(event.event_id)
+        if event.event_type == "trade":
+            has_trade = True
+            if event.payload.side == "unknown":
+                unknown_side.append(event.event_id)
         accepted.append(event.event_id)
 
     return {
@@ -73,9 +76,7 @@ def validate_event_replay(
         "sequence_gaps": gaps,
         "stale_event_ids": stale,
         "unknown_trade_side_event_ids": unknown_side,
-        "cvd_eligible": not unknown_side and any(
-            parse_market_event(item).event_type == "trade" for item in events
-        ),
+        "cvd_eligible": has_trade and not unknown_side,
         "ordering": "input_order_validated_no_reordering",
         "data_note": "Fixture replay validation only. It does not authenticate provider provenance, fill missing events, or establish a live feed.",
     }

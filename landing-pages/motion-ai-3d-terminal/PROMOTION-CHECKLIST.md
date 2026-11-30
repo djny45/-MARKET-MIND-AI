@@ -10,19 +10,22 @@ verified.**
 ## Current release snapshot
 
 - PR: [#115](https://github.com/djny45/-MARKET-MIND-AI/pull/115)
-- Current PR head: `8193e774376fcf6fcf353535f4ef4c4c60d58d35`
+- Current PR head: `99671df0d408a5c42e424466b264ca238a01b34c`
 - Branch: `feature/motion-ai-3d-terminal`
-- Exact-head GitHub Actions run [46347096788](https://github.com/djny45/-MARKET-MIND-AI/actions/runs/46347096788) completed successfully. All 8 jobs passed: Backend, Frontend, Real browser responsive tests, Docker Compose integration, Dependency audit, Trivy filesystem security scan, Container image security scan, and Optional Zulip CI notification.
+- Exact-head CI run `46348430717` is complete with all 8 jobs successful on `99671df0d408a5c42e424466b264ca238a01b34c`.
+- Exact-head Motion terminal preview `dpl_FEVkB7XBSkbD3knbioez7urSE1pm` is READY at [motion-ai-3d-terminal-33evpxwbp-djny45s-projects.vercel.app](https://motion-ai-3d-terminal-33evpxwbp-djny45s-projects.vercel.app); API preview `dpl_ABhqimy1gfagWvfju1nTKGbYe2f2` is also READY. The two paused Vite projects remain BLOCKED, not build failures caused by this terminal app.
+- Connected GitHub integration returned HTTP 403 for branch-protection inspection; the repository owner must verify whether the paused-project Vercel contexts are required status checks in GitHub Settings.
+- Exact-head GitHub Actions run [46348430717](https://github.com/djny45/-MARKET-MIND-AI/actions/runs/46347096788) completed successfully. All 8 jobs passed: Backend, Frontend, Real browser responsive tests, Docker Compose integration, Dependency audit, Trivy filesystem security scan, Container image security scan, and Optional Zulip CI notification.
 - Exact-head Vercel preview deployment is READY:
-  - Deployment ID: `dpl_DU35sVPxFAqzGgJgrxgM2rY6T8tL`
-  - URL: [motion-ai-3d-terminal-2hxkke9s4-djny45s-projects.vercel.app](https://motion-ai-3d-terminal-2hxkke9s4-djny45s-projects.vercel.app)
+  - Deployment ID: `dpl_FEVkB7XBSkbD3knbioez7urSE1pm`
+  - URL: [motion-ai-3d-terminal-33evpxwbp-djny45s-projects.vercel.app](https://motion-ai-3d-terminal-2hxkke9s4-djny45s-projects.vercel.app)
   - Commit: `8193e774376fcf6fcf353535f4ef4c4c60d58d35`
   - Build completed: `npm ci`, Next.js 16.4.6 production build, TypeScript, and static page generation. npm reported zero vulnerabilities. Informational warnings remain for deprecated/unsupported `eslint@9.39.4` and Node's experimental SQLite feature.
 - Preview remains protected by Vercel Authentication. No bypass or temporary public share link was created. Authenticated maintainer UI/API inspection is still outstanding; READY means build/deployment readiness, not successful end-to-end runtime verification.
 - PR #115 is OPEN, non-draft, and mergeable. The current review list contains only COMMENTED reviews; there is no independent formal `APPROVED` review.
-- Scope review is an additional blocker: the PR currently reports 446 changed files and carries a broad set of earlier platform changes in addition to the terminal. The PR description says it was created from an earlier base, while the live PR metadata reports `main` as its base. Review the complete diff and intended deletions/additions before merge; a green build does not establish that this broad change set is appropriately scoped.
+- Scope review is an additional blocker: PR metadata reports 179 commits, 446 changed files, 73,153 additions and 513 deletions. GitHub comparison of `main` to `feature/motion-ai-3d-terminal` reports 179 commits ahead, 0 behind, with merge base `1a13bfe28974ebdf2877ba0180889122aeafd7e0`. The PR description's historical `e5e06623` base note does not describe the current comparison; the live PR base is `main`. Review the complete diff and intended deletions/additions before merge; a green build does not establish that this broad change set is appropriately scoped.
 - The diff includes removal of `.claude/skills/n8n-workflow-check/README.md`, `.claude/skills/n8n-workflow-check/SKILL.md`, and `CLAUDE.md`. Confirm these deletions are intentional and that the portable `.agents` source remains sufficient.
-- Combined commit status also reports failed Vercel statuses for the separate `market-mind-ai` and `market-mind-aii` projects, while the Motion terminal and API Vercel statuses are successful. Treat those failed statuses as unresolved integration/deployment signals; do not misreport every status context as green.
+- The exact-head Vercel preview lookup confirms `market-mind-ai` (`dpl_4q6HCnpstohAcdcPz4SKj7emUN74`) and `market-mind-aii` (`dpl_2x7LE6sRELTJjAFouSyrcjiHYYdZ`) are BLOCKED because both projects are paused. The Motion terminal (`dpl_FEVkB7XBSkbD3knbioez7urSE1pm`) and API (`dpl_ABhqimy1gfagWvfju1nTKGbYe2f2`) previews are READY. The combined GitHub status reports failure for the two paused projects. Do not unpause projects or treat their statuses as harmless without owner review.
 - Production deployment has not been promoted or changed. The previously recorded production deployment is stale relative to this PR head.
 - Production database configuration remains unverified/unconfigured; no production database provisioning or migration was performed. Intended safe release mode remains explicitly labelled synthetic demo mode.
 - No production host or Vercel project settings were changed.
@@ -80,7 +83,7 @@ Required: exit code 0, no boot fallback, full terminal served, explicit
 | --- | --- | --- |
 | Exact-SHA GitHub Actions | Run [46347096788](https://github.com/djny45/-MARKET-MIND-AI/actions/runs/46347096788), all 8 jobs SUCCESS on exact head | PASS |
 | Motion Vercel preview build | Deployment `dpl_DU35sVPxFAqzGgJgrxgM2rY6T8tL`, READY for exact head; Next.js build and TypeScript passed | PASS — build only |
-| Other Vercel status contexts | `market-mind-ai` and `market-mind-aii` report failure; Motion and API report success | REVIEW REQUIRED |
+| Other Vercel status contexts | `market-mind-ai` and `market-mind-aii` are BLOCKED because their projects are paused; Motion and API are READY | OWNER REVIEW REQUIRED |
 | Full-diff scope | 446 changed files; earlier platform commits included; base relationship and deleted adapter files need explicit review | BLOCKED |
 | Authenticated browser/API inspection | Preview is SSO-protected; no bypass/share link used; authenticated UI/API inspection not performed | BLOCKED |
 | Independent review | Reviews are COMMENTED only; no independent `APPROVED` review | BLOCKED |

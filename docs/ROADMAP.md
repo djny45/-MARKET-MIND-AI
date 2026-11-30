@@ -55,6 +55,8 @@ This roadmap is a plan, not a claim that features already exist. Mark an item co
 - [x] Add bounded per-agent task submission, SQLite task persistence, supervisor dispatch, recovery, retry/cancel controls, and task audit endpoints; shared-core synthesis is configuration-dependent and source retrieval is not automatic. This is not a durable distributed queue or 550 always-on processes.
 - [x] Add bounded autonomous descriptive research over injected adapters plus stored-data and synthetic-fixture API routes; scheduled execution, cloud workspaces, and always-on autonomous loops remain unimplemented.
 - [ ] Implement evaluated learning loop with benchmark datasets, quality metrics, regression gates, and reviewed promotion.
+  - [x] Add a local SQLite archive for versioned offline benchmark records with deterministic content-derived SHA-256 IDs, idempotent insertion, and read-time integrity verification. This store is not yet wired into baseline/candidate staging workflows, does not provide database-enforced immutability, and does not establish independent provenance.
+  - [ ] Wire immutable, reviewer-governed baseline/candidate records into the staging workflow; add held-out dataset governance, repeat-run evidence, independent provenance validation, and reviewer-authorized promotion.
 - [x] Build the initial React Flow visual workflow editor and DAG execution path for supported node types; the full 550-profile catalogue is not equivalent to 550 executable workflow handlers.
 - [x] Add initial provenance coverage and metadata-quality counts to orchestrated research reports; full source authenticity, claim entailment, and end-to-end explainability remain pending.
 

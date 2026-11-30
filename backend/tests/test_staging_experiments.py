@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from app.worker_memory import append_memory, review_improvement_proposal
 from app.research_benchmark_store import BenchmarkRecordStore
-from app.staging_experiments import create_staging_experiment, run_staging_benchmark, list_staging_experiments, summarize_staging_experiments, summarize_repeatability, summarize_research_quality_dashboard, summarize_staging_provenance, verify_benchmark_record_evidence
+from app.staging_experiments import create_staging_experiment, run_staging_benchmark, list_staging_experiments, summarize_staging_experiments, summarize_repeatability, summarize_research_quality_dashboard, summarize_staging_provenance, verify_benchmark_record_evidence, verify_archived_benchmark_pair
 
 
 class StagingExperimentTests(unittest.TestCase):
@@ -376,6 +376,51 @@ class StagingExperimentTests(unittest.TestCase):
             2,
         )
         self.assertIn("does not validate truth", dashboard["interpretation"])
+
+    def test_archive_verification_detects_tampered_payload(self):
+        import json
+        import sqlite3
+
+        review_improvement_proposal("worker_001", self.proposal["memory_id"],
+                                    "approved_for_staging", "reviewer")
+        result = run_staging_benchmark("worker_001", self.proposal["memory_id"], {
+            "baseline_cases": self._benchmark_cases("missing"),
+            "candidate_cases": self._benchmark_cases("known"),
+            "reviewer": "reviewer",
+        })
+        evidence = result["content"]["benchmark_runs"]["benchmark_record_evidence"]
+        database = os.environ["MARKET_MIND_DB"]
+        with sqlite3.connect(database) as connection:
+            connection.execute("DROP TRIGGER research_benchmark_records_no_update")
+            row = connection.execute(
+                "SELECT record_json FROM research_benchmark_records WHERE record_id = ?",
+                (evidence["baseline_record_id"],),
+            ).fetchone()
+            record = json.loads(row[0])
+            record["result"]["case_count"] = 999
+            connection.execute(
+                "UPDATE research_benchmark_records SET record_json = ? WHERE record_id = ?",
+                (json.dumps(record), evidence["baseline_record_id"]),
+            )
+        verification = verify_archived_benchmark_pair(evidence)
+        self.assertEqual(verification["status"], "archive_unreadable_or_invalid")
+        self.assertEqual(verification["verified_records"], 0)
+
+    def test_archive_verification_reports_missing_archive(self):
+        evidence = {
+            "record_schema_version": 1,
+            "hash_algorithm": "sha256",
+            "archived_payloads": True,
+            "payload_bytes_recheckable": True,
+            "archive_status": "saved_and_retrieval_verified",
+            "baseline_record_id": "a" * 64,
+            "baseline_record_sha256": "b" * 64,
+            "candidate_record_id": "c" * 64,
+            "candidate_record_sha256": "d" * 64,
+        }
+        with patch.dict(os.environ, {"MARKET_MIND_DB": os.path.join(self.temp.name, "missing.sqlite")}):
+            verification = verify_archived_benchmark_pair(evidence)
+        self.assertEqual(verification["status"], "archive_unavailable")
 
     def test_dashboard_summarizes_aggregate_delta_distribution(self):
         review_improvement_proposal("worker_001", self.proposal["memory_id"], "approved_for_staging", "reviewer")

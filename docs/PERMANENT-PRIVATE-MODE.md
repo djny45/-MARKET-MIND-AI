@@ -72,52 +72,35 @@ Managed services: `backend`, `proxy`, `supervisor`
   backend≈96 MB, proxy≈20 MB, supervisor≈27 MB, backup_scheduler≈17 MB;
   alert if a service grows unbounded or restarts often.
 
-## 4b. Paper trading (virtual capital — OPT-IN)
+## 5. Research-only runtime boundary
 
-Config (`backend/app/paper_trading/config.py`): 550 registered agents,
-**$500 virtual capital per agent, $275,000 total**, independent portfolios;
-no sharing of balances between agents. Fees/slippage are simulated
-(`commission_bps`, `slippage_bps`), with optional stop-loss/take-profit.
+The application startup path sets `app.state.paper_broker` and
+`app.state.paper_trader` to `None`. It does not initialize virtual portfolios,
+mount the `/api/paper/*` routes, or start the simulated execution loop.
+`broker_execution=false` and `paper_trading=false` remain the required
+runtime boundary.
 
-Boundaries: **all orders are virtual (`mode: virtual`) — `broker_execution`
-stays False and there are no deposits, withdrawals, wallets or exchange orders.
-The health endpoint reports `paper_trading: true` when enabled.
+The legacy implementation under `backend/app/paper_trading/` is retained in
+the repository as dormant reference/test material for now. It is not part of
+the application startup path and must not be enabled, imported into runtime
+routing, or exposed through an API. The old `MM_PAPER_ENABLED` opt-in path
+is not an approved deployment configuration. Removal of the dormant module
+and its historical tests is a separate dependency-aware cleanup task.
 
-Live operator endpoints (session + operator role, loopback only):
+No paper-account endpoint, simulated order workflow, broker connection, order
+routing, wallet signing, or live execution is part of the supported product.
 
-- `GET /api/paper/status` — registered / initialized / actively trading counts
-- `GET /api/paper/portfolios` — 550 independent portfolios, positions, P&L
-- `GET /api/paper/trades?agent_id=…` — virtual trade log
-- `POST /api/paper/place_order` — virtual BUY/SELL with fees/slippage/SL/TP
-- `GET /api/paper/stats`, `/api/paper/trading-loop`, `/api/paper/snapshots`
-- `POST /api/paper/snapshot?agent_id=…`, `GET /api/paper/reports/daily|monthly`
-- `GET /api/paper/rankings`, `/api/paper/backtest/run`
-
-Persistence: SQLite `paper_trading.db` (tables: portfolios, positions, trades,
-snapshots, rankings). Continuous live-market paper trading runs as a supervised
-asyncio loop (`backend/app/paper_trading/live.py`) that reads market bars and
-executes virtual orders. "Actively trading" means agents with open positions
-and/or trades in the persistent store — never claimed without runtime evidence.
-
-Verification commands:
-
-```bash
-cd /home/jovyan/-MARKET-MIND-AI/backend
-/home/jovyan/NexusTerm/.venv/bin/python -m pytest tests/test_paper_trading.py -q  # 9 tests
-# live status (admin session via http://127.0.0.1:8080/): GET /api/paper/status
-```
-
-## 5. Forbidden by design
+## 6. Forbidden by design
 
 - Public ingress: never enable (`public_ingress_enabled=false`, gates blocked).
-- Live trading/broker execution: disabled (`broker_execution=false`,
-  `paper_trading=false`).
+- Broker execution, wallet keys, transaction signing, order routing and paper
+  execution remain disabled.
 - Secrets: never print or persist tokens/passwords/API keys; operators use the
   0600 `/home/jovyan/.market-mind-ops/private.env`.
 
-## 6. Preserved-feature checklist (verify on any restart)
+## 7. Preserved-feature checklist (verify on any restart)
 
-- 550 registered agents (`/api/workers?limit=550` → 550; registry `valid=true`)
+- 550 registered research profiles (`/api/workers?limit=550` → 550; registry `valid=true`)
 - 326 skills (`/api/skills` → 326)
 - memory (`/api/workers/{id}/memory`), research timeline, analytics
   (`/api/analytics/performance`), dashboards (backup/security/providers) all 200

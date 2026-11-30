@@ -4,17 +4,21 @@ This deployment packages the React frontend (TypeScript + esbuild) as static fil
 
 ## Prerequisites
 
-- Docker Engine with the Compose plugin.
+- Docker Engine and Docker Compose plugin v2.24.0 or newer (for optional `env_file` support).
 - A host with enough disk space for images and the SQLite data volume.
 
 ## Build and start
 
-From the repository root:
+From the repository root, optionally create the private backend environment file from the template, then start the stack:
 
 ```bash
+cp backend/.env.example backend/.env  # optional; edit locally and never commit
+# Add private settings such as API_AUTH_REQUIRED/API_AUTH_TOKEN or n8n credentials to backend/.env
 docker compose up --build -d
 docker compose ps
 ```
+
+Compose loads `backend/.env` into the backend container when the file exists. The file is optional for a local development deployment; unset settings retain the application's safe defaults. Do not put secrets in frontend build arguments or commit the file.
 
 Open http://127.0.0.1:8080. The frontend proxies `/api/` requests to the internal API service. The API has no host-published port. Compose waits for the API readiness health check before starting the frontend. Compose also starts `agent-supervisor`, a separate backend-image process that polls the shared SQLite queue and executes bounded batches.
 

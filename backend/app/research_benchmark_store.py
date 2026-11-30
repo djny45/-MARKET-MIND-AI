@@ -49,7 +49,7 @@ class BenchmarkRecordStore:
         if self.database_path != ":memory:":
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
-            connection.execute(_SCHEMA)
+            connection.executescript(_SCHEMA)
 
     def close(self) -> None:
         """Release the retained in-memory connection; safe to call repeatedly."""

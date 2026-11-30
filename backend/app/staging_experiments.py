@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+from pathlib import Path
 from typing import Any
 
 from .worker_memory import append_memory, read_memory, list_improvement_proposals
@@ -116,6 +117,33 @@ def verify_benchmark_record_evidence(evidence: Any) -> dict[str, Any]:
         verified += 1
     return {"status": "commitments_well_formed", "verified_records": verified,
             "payload_bytes_recheckable": True}
+
+
+def verify_archived_benchmark_pair(evidence: Any) -> dict[str, Any]:
+    """Reopen both archived payloads and compare their canonical SHA-256 commitments."""
+    shape = verify_benchmark_record_evidence(evidence)
+    if shape.get("status") != "commitments_well_formed":
+        return {"status": shape.get("status", "missing_or_malformed"), "verified_records": 0}
+    database_path = os.getenv("MARKET_MIND_DB", "./data/market_mind.db")
+    if database_path == ":memory:" or not Path(database_path).is_file():
+        return {"status": "archive_unavailable", "verified_records": 0}
+    verified = 0
+    try:
+        with BenchmarkRecordStore(database_path) as archive:
+            for side in ("baseline", "candidate"):
+                record_id = evidence[f"{side}_record_id"]
+                record = archive.get(record_id)
+                if record is None:
+                    return {"status": "record_missing", "verified_records": verified}
+                canonical = serialize_benchmark_record(record["result"])
+                actual_digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+                if (record["record_id"] != record_id
+                        or actual_digest != evidence[f"{side}_record_sha256"]):
+                    return {"status": "commitment_mismatch", "verified_records": verified}
+                verified += 1
+    except (OSError, ValueError, RuntimeError):
+        return {"status": "archive_unreadable_or_invalid", "verified_records": verified}
+    return {"status": "archive_payloads_verified", "verified_records": verified}
 
 
 def _paired_case_id_fingerprint(cases: list[dict[str, Any]]) -> str:
@@ -595,8 +623,11 @@ def summarize_research_quality_dashboard(worker_id: str, limit: int = 100) -> di
             if (isinstance(metric_name, str) and isinstance(delta, (int, float))
                     and not isinstance(delta, bool) and math.isfinite(delta)):
                 delta_values.setdefault(metric_name, []).append(float(delta))
+        archive_evidence = runs.get("benchmark_record_evidence")
+        archive_verification = verify_archived_benchmark_pair(archive_evidence)
         dashboard_records.append({
             "memory_id": item.get("memory_id"),
+            "benchmark_archive_verification": archive_verification,
             "proposal_memory_id": content.get("proposal_memory_id"),
             "benchmark_id": content.get("benchmark_id"),
             "quality_gate_status": status,

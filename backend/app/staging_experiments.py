@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import os
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -93,7 +94,11 @@ def create_staging_experiment(worker_id: str, proposal_memory_id: str, payload: 
 
 
 def verify_benchmark_record_evidence(evidence: Any) -> dict[str, Any]:
-    """Validate compact archived hash commitments without claiming payload re-verification."""
+    """Validate the shape and hexadecimal format of archived hash commitments.
+
+    This is a metadata check only; use verify_archived_benchmark_pair to reopen
+    the SQLite payloads and compare their canonical SHA-256 commitments.
+    """
     if not isinstance(evidence, dict) or evidence.get("record_schema_version") != 1:
         return {"status": "missing_or_malformed", "verified_records": 0}
     if (evidence.get("hash_algorithm") != "sha256"
@@ -141,7 +146,7 @@ def verify_archived_benchmark_pair(evidence: Any) -> dict[str, Any]:
                         or actual_digest != evidence[f"{side}_record_sha256"]):
                     return {"status": "commitment_mismatch", "verified_records": verified}
                 verified += 1
-    except (OSError, ValueError, RuntimeError):
+    except (OSError, ValueError, RuntimeError, sqlite3.Error):
         return {"status": "archive_unreadable_or_invalid", "verified_records": verified}
     return {"status": "archive_payloads_verified", "verified_records": verified}
 

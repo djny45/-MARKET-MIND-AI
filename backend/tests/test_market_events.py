@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -20,7 +21,8 @@ def event(event_type="trade", payload=None, event_id="trade-1"):
 class HistoricalMarketEventTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.env = patch.dict(os.environ, {"MARKET_MIND_DB": os.path.join(self.temp.name, "test.sqlite")})
+        self.db_path = os.path.join(self.temp.name, "test.sqlite")
+        self.env = patch.dict(os.environ, {"MARKET_MIND_DB": self.db_path})
         self.env.start()
 
     def tearDown(self):
@@ -35,6 +37,57 @@ class HistoricalMarketEventTests(unittest.TestCase):
         self.assertEqual(found["events"][0]["provider"], "test-provider")
         self.assertEqual(found["events"][0]["payload"]["side"], "buy")
         self.assertEqual(len(found["events"][0]["payload_sha256"]), 64)
+
+    def test_existing_database_gets_quality_column_without_losing_rows(self):
+        # Reproduce the pre-PR schema: all existing columns, but no quality_json.
+        with sqlite3.connect(self.db_path) as connection:
+            connection.execute("""
+                CREATE TABLE market_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT NOT NULL,
+                    instrument_id TEXT NOT NULL,
+                    event_type TEXT NOT NULL,
+                    provider TEXT NOT NULL,
+                    venue TEXT NOT NULL,
+                    event_time TEXT NOT NULL,
+                    received_at TEXT NOT NULL,
+                    sequence_number INTEGER,
+                    status TEXT NOT NULL,
+                    currency TEXT,
+                    unit TEXT,
+                    payload_json TEXT NOT NULL,
+                    payload_sha256 TEXT NOT NULL,
+                    inserted_at TEXT NOT NULL,
+                    UNIQUE(provider, venue, instrument_id, event_type, event_id)
+                )
+            """)
+            connection.execute("""
+                INSERT INTO market_events (
+                    event_id, instrument_id, event_type, provider, venue,
+                    event_time, received_at, sequence_number, status, currency,
+                    unit, payload_json, payload_sha256, inserted_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                "legacy-trade", "crypto:venue:BTCUSDT", "trade", "legacy-provider",
+                "LEGACY", "2026-10-31T10:00:00+00:00", "2026-10-31T10:00:01+00:00",
+                7, "historical", "USDT", None,
+                '{"price":60000,"quantity":0.2,"side":"buy"}', "a" * 64,
+                "2026-10-31T10:00:02+00:00",
+            ))
+
+        # Opening through the public query path applies the additive migration.
+        found = query_market_events(instrument_id="crypto:venue:BTCUSDT")
+        self.assertEqual(found["count"], 1)
+        self.assertEqual(found["events"][0]["event_id"], "legacy-trade")
+        self.assertEqual(found["events"][0]["quality"], {})
+
+        # Reopening is idempotent and the original row remains intact.
+        again = query_market_events(instrument_id="crypto:venue:BTCUSDT")
+        self.assertEqual(again["count"], 1)
+        self.assertEqual(again["events"][0]["payload"]["side"], "buy")
+        with sqlite3.connect(self.db_path) as connection:
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(market_events)")}
+        self.assertIn("quality_json", columns)
 
     def test_idempotent_import_ignores_duplicate_provider_event(self):
         item = event()

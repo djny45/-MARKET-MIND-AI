@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Docker Engine with the Compose plugin.
+- Docker Engine and Docker Compose plugin v2.24.0 or newer.
 - A private host; public exposure is blocked until per-user auth, TLS ingress
   and an independent security review are complete.
 - Node.js 22+ only if rebuilding the frontend base path with `VITE_BASE_PATH`.
@@ -12,7 +12,7 @@
 ```bash
 git clone https://github.com/djny45/-MARKET-MIND-AI.git
 cd -MARKET-MIND-AI
-cp backend/.env.example backend/.env   # if present; edit locally, never commit
+cp backend/.env.example backend/.env   # optional; edit locally, never commit
 docker compose up --build -d
 docker compose ps
 ```
@@ -20,7 +20,10 @@ docker compose ps
 Open `http://127.0.0.1:8080`. Nginx serves the static frontend and proxies
 `/api/` to the internal FastAPI service; the API is not host-published. The
 `agent-supervisor` service consumes the shared SQLite queue. The named volume
-`market_mind_data` persists research data.
+`market_mind_data` persists research data. Compose loads `backend/.env` into the
+backend container when present, including optional API authentication and n8n
+integration settings; without it, local defaults remain in effect. Never commit
+this file or share its secrets.
 
 ## Optional API authentication
 

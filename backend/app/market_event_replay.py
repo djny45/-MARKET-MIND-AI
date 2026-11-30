@@ -21,7 +21,9 @@ def validate_event_replay(
     """
     if not isinstance(max_age_seconds, int) or isinstance(max_age_seconds, bool) or max_age_seconds < 0:
         raise ValueError("max_age_seconds must be a non-negative integer")
-    reference = now or datetime.now(timezone.utc)
+    if now is not None and not isinstance(now, datetime):
+        raise ValueError("now must be a datetime")
+    reference = datetime.now(timezone.utc) if now is None else now
     if reference.tzinfo is None or reference.utcoffset() is None:
         raise ValueError("now must include a timezone")
     reference = reference.astimezone(timezone.utc)

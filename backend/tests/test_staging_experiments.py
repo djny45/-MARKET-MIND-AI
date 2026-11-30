@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from app.worker_memory import append_memory, review_improvement_proposal
+from app.research_benchmark_store import BenchmarkRecordStore
 from app.staging_experiments import create_staging_experiment, run_staging_benchmark, list_staging_experiments, summarize_staging_experiments, summarize_repeatability, summarize_research_quality_dashboard, summarize_staging_provenance, verify_benchmark_record_evidence
 
 
@@ -228,12 +229,18 @@ class StagingExperimentTests(unittest.TestCase):
         self.assertEqual(len(evidence["baseline_record_sha256"]), 64)
         self.assertEqual(len(evidence["candidate_record_sha256"]), 64)
         self.assertEqual(evidence["hash_algorithm"], "sha256")
-        self.assertFalse(evidence["archived_payloads"])
+        self.assertTrue(evidence["archived_payloads"])
+        self.assertTrue(evidence["payload_bytes_recheckable"])
+        self.assertEqual(evidence["archive_status"], "saved_and_retrieval_verified")
         self.assertEqual(verify_benchmark_record_evidence(evidence)["status"], "commitments_well_formed")
+        with BenchmarkRecordStore(os.environ["MARKET_MIND_DB"]) as archive:
+            self.assertIsNotNone(archive.get(evidence["baseline_record_id"]))
+            self.assertIsNotNone(archive.get(evidence["candidate_record_id"]))
+        self.assertTrue(verify_benchmark_record_evidence(evidence)["payload_bytes_recheckable"])
         malformed = dict(evidence)
         malformed["baseline_record_sha256"] = "not-a-digest"
         self.assertEqual(verify_benchmark_record_evidence(malformed)["status"], "invalid_digest")
-        self.assertFalse(verify_benchmark_record_evidence(evidence)["payload_bytes_recheckable"])
+        self.assertTrue(verify_benchmark_record_evidence(evidence)["payload_bytes_recheckable"])
 
     def test_history_summary_counts_gate_status_and_metric_deltas(self):
         review_improvement_proposal("worker_001", self.proposal["memory_id"],

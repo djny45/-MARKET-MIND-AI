@@ -1,11 +1,21 @@
 # Production promotion checklist — Motion AI 3D terminal
 
-Last refreshed: 2026-11-30
+Last refreshed: 2026-11-30 (latest-head refresh)
 
 Scope: promote the verified, read-only demo-mode terminal to
 `https://motion-ai-3d-terminal.vercel.app`. **No merge or production promotion
 is authorized by this checklist until every release gate below is independently
 verified.**
+
+## Latest head verification — 2026-11-30
+
+- Current PR head: `6313c60f753d078095eff6b18c986da6c276fe2f` (`docs(agents): restore Claude skill discovery mirror`).
+- PR #115 remains OPEN, mergeable, based on `main`; current comparison reports 181 commits, 444 changed files, 73,156 additions and 477 deletions.
+- Restored `CLAUDE.md` and `.claude/skills/n8n-workflow-check/SKILL.md` on the feature branch. The portable `.agents` source remains present. This preserves Claude Code discovery compatibility rather than silently dropping it.
+- The two commits restoring those files trigger fresh deployment validation. On the latest exact SHA, Vercel reports Motion terminal QUEUED (deployment `dpl_2aPVuBH7gQ9ebwigSLgpiJxNjmzy`), API QUEUED (deployment `dpl_8LbygSYsSPMgQgaLqY2K99DguY2T`), and `market-mind-aii` BLOCKED (`dpl_G1QNqftzNtBo7vtmsxZP1bZHGTLz`). Do not treat prior READY builds as proof for this SHA.
+- GitHub Actions exact-head run lookup has not yet returned a PR-triggered run for this SHA. Exact-head CI is therefore PENDING until a run is visible and all required jobs pass.
+- Current review list contains COMMENTED reviews only; no independent formal `APPROVED` review exists. The three previously recorded review threads are marked resolved, but two are outdated and their fixes still need to remain covered by current-head CI.
+- No merge, production promotion, project unpause, database provisioning, or Vercel protection change has been performed.
 
 ## Current release snapshot
 
@@ -23,8 +33,8 @@ verified.**
   - Build completed: `npm ci`, Next.js 16.4.6 production build, TypeScript, and static page generation. npm reported zero vulnerabilities. Informational warnings remain for deprecated/unsupported `eslint@9.39.4` and Node's experimental SQLite feature.
 - Preview remains protected by Vercel Authentication. No bypass or temporary public share link was created. Authenticated maintainer UI/API inspection is still outstanding; READY means build/deployment readiness, not successful end-to-end runtime verification.
 - PR #115 is OPEN, non-draft, and mergeable. The current review list contains only COMMENTED reviews; there is no independent formal `APPROVED` review.
-- Scope review is an additional blocker: PR metadata reports 179 commits, 446 changed files, 73,153 additions and 513 deletions. GitHub comparison of `main` to `feature/motion-ai-3d-terminal` reports 179 commits ahead, 0 behind, with merge base `1a13bfe28974ebdf2877ba0180889122aeafd7e0`. The PR description's historical `e5e06623` base note does not describe the current comparison; the live PR base is `main`. Review the complete diff and intended deletions/additions before merge; a green build does not establish that this broad change set is appropriately scoped.
-- The diff includes removal of `.claude/skills/n8n-workflow-check/README.md`, `.claude/skills/n8n-workflow-check/SKILL.md`, and `CLAUDE.md`. Confirm these deletions are intentional and that the portable `.agents` source remains sufficient.
+- Scope review is an additional blocker: PR metadata reports 179 commits, 444 changed files, 73,156 additions and 477 deletions. GitHub comparison of `main` to `feature/motion-ai-3d-terminal` reports 181 commits ahead, 0 behind, with merge base `1a13bfe28974ebdf2877ba0180889122aeafd7e0`. The PR description's historical `e5e06623` base note does not describe the current comparison; the live PR base is `main`. Review the complete diff and intended deletions/additions before merge; a green build does not establish that this broad change set is appropriately scoped.
+- The feature branch now restores `CLAUDE.md` and `.claude/skills/n8n-workflow-check/SKILL.md`. The portable `.agents` source remains authoritative. The `.claude/skills/n8n-workflow-check/README.md` deletion is still present and should be confirmed intentional during full-diff review.
 - The exact-head Vercel preview lookup confirms `market-mind-ai` (`dpl_4q6HCnpstohAcdcPz4SKj7emUN74`) and `market-mind-aii` (`dpl_2x7LE6sRELTJjAFouSyrcjiHYYdZ`) are BLOCKED because both projects are paused. The Motion terminal (`dpl_FEVkB7XBSkbD3knbioez7urSE1pm`) and API (`dpl_ABhqimy1gfagWvfju1nTKGbYe2f2`) previews are READY. The combined GitHub status reports failure for the two paused projects. Do not unpause projects or treat their statuses as harmless without owner review.
 - Production deployment has not been promoted or changed. The previously recorded production deployment is stale relative to this PR head.
 - Production database configuration remains unverified/unconfigured; no production database provisioning or migration was performed. Intended safe release mode remains explicitly labelled synthetic demo mode.
@@ -33,7 +43,7 @@ verified.**
 ## Hard release gates
 
 1. **Exact-SHA CI:** all required jobs must complete successfully on the final PR head, including Backend, Frontend, browser, Docker Compose, dependency audit, Trivy filesystem, and container-image security.
-2. **Full-diff scope review:** inspect all changed files and commits, verify the actual base relationship, and explicitly account for the 446-file scope and the Claude/n8n adapter deletions.
+2. **Full-diff scope review:** inspect all changed files and commits, verify the actual base relationship, and explicitly account for the 444-file scope and the remaining n8n adapter README deletion.
 3. **Independent approval:** obtain a formal GitHub `APPROVED` review from a reviewer other than the PR author. A bot comment or author comment does not satisfy this gate.
 4. **Review threads:** resolve all addressed threads only after their regression tests and current-head checks pass.
 5. **Vercel preview:** use an authenticated SSO session to inspect the exact-head READY preview. Verify the actual terminal UI and safe demo-mode API responses. Do not use bypasses or temporary public share links.
@@ -69,7 +79,7 @@ Required: exit code 0, no boot fallback, full terminal served, explicit
 ## Explicit HOLD conditions
 
 - Any required check is pending, cancelled, neutral where success is required, or failing on the final SHA.
-- The 446-file full-diff scope and base relationship have not been reviewed.
+- The 444-file full-diff scope and base relationship have not been reviewed.
 - The Claude/n8n adapter deletions have not been confirmed as intentional.
 - No formal independent GitHub approval.
 - Authenticated SSO inspection of the exact-head preview is incomplete.
@@ -92,3 +102,8 @@ Required: exit code 0, no boot fallback, full terminal served, explicit
 | External public-exposure hardening | TLS ingress, network segmentation, and independent penetration testing still outstanding | BLOCKED |
 
 **Decision: HOLD.** The verified implementation baseline passes all 8 CI jobs and the Motion preview is READY, but the full PR scope, paused-project Vercel contexts, authenticated preview inspection, and formal review remain unresolved. The subsequent checklist-only commit still requires its own exact-head CI and preview check. Do not merge, promote, provision production storage, enable public ingress, or claim production readiness based on a successful build alone.
+
+
+## Latest-head release decision — 2026-11-30
+
+**Decision: HOLD.** Compatibility restoration is committed, but the new exact head `6313c60` has not yet completed its GitHub Actions run or Vercel preview builds. The prior all-green CI and READY preview evidence belongs to earlier SHAs and must not be carried forward. The API and Motion previews are queued; one Vite project is blocked because it is paused. Continue only with non-production validation until exact-head checks complete and the remaining approval, SSO inspection, scope review, and public-exposure gates are addressed.

@@ -10,7 +10,7 @@ verified.**
 ## Current release snapshot
 
 - PR: [#115](https://github.com/djny45/-MARKET-MIND-AI/pull/115)
-- Current PR head: `99671df0d408a5c42e424466b264ca238a01b34c`
+- Verified implementation baseline: `99671df0d408a5c42e424466b264ca238a01b34c` (the follow-up commit `f06f763` only refreshes this checklist; the final PR head must still receive exact-head CI and preview verification).
 - Branch: `feature/motion-ai-3d-terminal`
 - Exact-head CI run `46348430717` is complete with all 8 jobs successful on `99671df0d408a5c42e424466b264ca238a01b34c`.
 - Exact-head Motion terminal preview `dpl_FEVkB7XBSkbD3knbioez7urSE1pm` is READY at [motion-ai-3d-terminal-33evpxwbp-djny45s-projects.vercel.app](https://motion-ai-3d-terminal-33evpxwbp-djny45s-projects.vercel.app); API preview `dpl_ABhqimy1gfagWvfju1nTKGbYe2f2` is also READY. The two paused Vite projects remain BLOCKED, not build failures caused by this terminal app.
@@ -77,18 +77,18 @@ Required: exit code 0, no boot fallback, full terminal served, explicit
 - `verify-deployed.mjs` has not returned exit code 0 after promotion.
 - TLS, network segmentation, or independent penetration testing is incomplete before public exposure.
 
-## Gate evidence refresh — 2026-11-30, exact head `8193e774376fcf6fcf353535f4ef4c4c60d58d35`
+## Gate evidence refresh — 2026-11-30, verified implementation baseline `99671df0d408a5c42e424466b264ca238a01b34c`
 
 | Gate | Evidence | State |
 | --- | --- | --- |
-| Exact-SHA GitHub Actions | Run [46347096788](https://github.com/djny45/-MARKET-MIND-AI/actions/runs/46347096788), all 8 jobs SUCCESS on exact head | PASS |
-| Motion Vercel preview build | Deployment `dpl_DU35sVPxFAqzGgJgrxgM2rY6T8tL`, READY for exact head; Next.js build and TypeScript passed | PASS — build only |
+| Exact-SHA GitHub Actions | Run [46348430717](https://github.com/djny45/-MARKET-MIND-AI/actions/runs/46348430717), all 8 jobs SUCCESS on `99671df` | PASS |
+| Motion Vercel preview build | Deployment `dpl_FEVkB7XBSkbD3knbioez7urSE1pm`, READY for `99671df`; authenticated runtime inspection remains outstanding | PASS — build only |
 | Other Vercel status contexts | `market-mind-ai` and `market-mind-aii` are BLOCKED because their projects are paused; Motion and API are READY | OWNER REVIEW REQUIRED |
-| Full-diff scope | 446 changed files; earlier platform commits included; base relationship and deleted adapter files need explicit review | BLOCKED |
+| Full-diff scope | 179 commits ahead, 0 behind `main`; 446 changed files, 73,153 additions, 513 deletions; merge base `1a13bfe28974ebdf2877ba0180889122aeafd7e0`; deleted adapter files need explicit review | BLOCKED |
 | Authenticated browser/API inspection | Preview is SSO-protected; no bypass/share link used; authenticated UI/API inspection not performed | BLOCKED |
 | Independent review | Reviews are COMMENTED only; no independent `APPROVED` review | BLOCKED |
 | Production runtime and database | No promotion; production runtime/database readiness not established | HOLD |
 | Post-promotion verifier | Not run; no promotion authorized | BLOCKED |
 | External public-exposure hardening | TLS ingress, network segmentation, and independent penetration testing still outstanding | BLOCKED |
 
-**Decision: HOLD.** Exact-head GitHub Actions and the Motion preview build pass, but the full PR scope, failed Vercel status contexts, authenticated preview inspection, and formal review remain unresolved. Do not merge, promote, provision production storage, enable public ingress, or claim production readiness based on a successful build alone.
+**Decision: HOLD.** The verified implementation baseline passes all 8 CI jobs and the Motion preview is READY, but the full PR scope, paused-project Vercel contexts, authenticated preview inspection, and formal review remain unresolved. The subsequent checklist-only commit still requires its own exact-head CI and preview check. Do not merge, promote, provision production storage, enable public ingress, or claim production readiness based on a successful build alone.

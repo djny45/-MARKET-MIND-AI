@@ -97,4 +97,3 @@ def build_collaboration_brief(messages):
             "No live feeds, trading signals, broker connections or order execution are used.",
         ],
     }
-")

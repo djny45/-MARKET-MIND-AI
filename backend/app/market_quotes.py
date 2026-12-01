@@ -32,7 +32,7 @@ from .market_data import DataStatus
 
 #: The four first-class research domains. Kept identical to
 #: ``instruments._RAW_INSTRUMENTS`` market-group values on purpose.
-MARKET_GROUPS: tuple[str, ...] = ("india", "us", "crypto", "forex")
+MARKET_GROUPS: tuple[str, ...] = ("india", "us", "crypto", "forex", "commodities")
 
 #: Display label for each status. The UI renders these verbatim so an operator
 #: can never read "live" out of a historical or synthetic observation.
@@ -129,7 +129,7 @@ class MarketQuote(BaseModel):
             return None
         normalized = value.strip().lower()
         if normalized not in MARKET_GROUPS:
-            raise ValueError("market_group must be one of india, us, crypto, forex")
+            raise ValueError("market_group must be one of india, us, crypto, forex, commodities")
         return normalized
 
     @field_validator("currency")

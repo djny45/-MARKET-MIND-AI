@@ -1,4 +1,4 @@
-# Four-market platform implementation blueprint
+# Five-market platform implementation blueprint
 
 ## Product scope
 
@@ -10,12 +10,12 @@ MARKET-MIND-AI is being organized around five first-class research domains:
 4. Forex: OTC currency pairs, cross rates, reference rates and timestamped bid/ask observations. OTC FX has no single consolidated exchange tape; provider and venue context must remain visible.
 5. Commodities: gold, silver, WTI crude and Brent crude, with spot/reference metals kept distinct from exchange futures and contract months.
 
-This is a coverage architecture, not a statement that all four markets currently have connected data feeds. The current provider status remains no live provider configured.
+This is a coverage architecture, not a statement that all five market groups currently have connected data feeds. The current provider status remains no licensed live provider configured; commodities are deliberately unavailable until approved.
 
 ## Architecture rules
 
 - One shared instrument master; never use a bare ticker as a globally unique key.
-- Four market groups are separate from asset classes. For example, equities are an asset class while India and US are market groups.
+- Five market groups are separate from asset classes. For example, equities are an asset class while India and US are market groups.
 - Preserve provider-native symbol, venue, currency, timezone, trading calendar and provider instrument ID.
 - Keep observations venue-specific. Do not silently consolidate conflicting prices from different venues.
 - Normalize event time and ingestion time separately, retaining original timezone/offset and provider sequence where supplied.

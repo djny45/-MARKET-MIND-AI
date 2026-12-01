@@ -5,7 +5,7 @@ It does not infer causality, decide which market leads, or generate trade signal
 """
 import json
 
-MARKET_GROUPS = ("india", "us", "crypto", "forex")
+MARKET_GROUPS = ("india", "us", "crypto", "forex", "commodities
 QUALITY_LABELS = ("verified_by_importer", "partial", "unverified", "synthetic")
 
 
@@ -97,3 +97,4 @@ def build_collaboration_brief(messages):
             "No live feeds, trading signals, broker connections or order execution are used.",
         ],
     }
+")

@@ -36,7 +36,7 @@ DEFAULT_WATCH: dict[str, tuple[str, ...]] = {
 #: quotes carry a real observation. Guards against one lucky symbol.
 MIN_COVERAGE_FOR_MARKET_STATUS = 0.5
 
-#: Presentation order for the terminal board (US first, then India, FX, crypto).
+#: Presentation order for the terminal board (US, India, FX, crypto, commodities).
 DISPLAY_ORDER: tuple[str, ...] = ("us", "india", "forex", "crypto", "commodities")
 
 

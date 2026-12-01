@@ -59,7 +59,7 @@ class TerminalAssemblyTests(unittest.TestCase):
         ):
             snapshot = build_terminal_snapshot(INSTRUMENTS, now=NOW)
         self.assertEqual([m["market_group"] for m in snapshot["markets"]], list(DISPLAY_ORDER))
-        self.assertEqual(snapshot["totals"]["markets"], 4)
+        self.assertEqual(snapshot["totals"]["markets"], 5)
 
     def test_offline_board_reports_unavailable_without_inventing_prices(self):
         with _offline_adapters(), patch(
@@ -166,6 +166,20 @@ class TerminalAssemblyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_terminal_snapshot(INSTRUMENTS, market_groups=["mars"], now=NOW)
 
+    def test_commodities_group_is_present_and_unavailable_without_provider(self):
+        snapshot = build_terminal_snapshot(
+            INSTRUMENTS, market_groups=["commodities"], now=NOW,
+        )
+        market = snapshot["markets"][0]
+        self.assertEqual(market["market_group"], "commodities")
+        self.assertEqual(
+            {row["symbol"] for row in market["quotes"]},
+            {"XAUUSD", "XAGUSD", "WTI", "BRENT", "MCXGOLD", "MCXSILVER", "MCXCRUDE"},
+        )
+        self.assertTrue(all(row["status"] == "unavailable" for row in market["quotes"]))
+        self.assertTrue(all(row["price_unit"] for row in market["quotes"]))
+        self.assertTrue(all(row["benchmark"] for row in market["quotes"]))
+
     def test_execution_boundary_is_reported(self):
         with patch("app.four_market_terminal.quotes_for_instruments", return_value=[]):
             snapshot = build_terminal_snapshot(INSTRUMENTS, market_groups=["us"], now=NOW)
@@ -196,7 +210,7 @@ class TerminalSummaryTests(unittest.TestCase):
         with patch("app.four_market_terminal.quotes_for_instruments", return_value=[]):
             snapshot = build_terminal_snapshot(INSTRUMENTS, now=NOW)
         summary = summarize_terminal(snapshot)
-        self.assertEqual(len(summary["markets"]), 4)
+        self.assertEqual(len(summary["markets"]), 5)
         for row in summary["markets"]:
             self.assertIn("market_status", row)
             self.assertIn("adapter", row)

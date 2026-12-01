@@ -45,13 +45,12 @@ MARKET_SESSIONS: dict[str, tuple[str, str]] = {
     "india": ("Asia/Kolkata", "regular"),
     "forex": ("UTC", "reference_fixing"),
     "crypto": ("UTC", "continuous"),
+    "commodities": ("UTC", "spot_reference_or_exchange_contract"),
 }
-# Gold is a cross-market reference instrument, not a fifth market group.
-GOLD_SESSION = ("UTC", "reference_or_tokenized")
 
 CYCLE_TOPICS = {
     "us": "US-stocks", "india": "India-NSE-BSE", "forex": "Forex",
-    "crypto": "Cryptocurrency", "gold": "Gold",
+    "crypto": "Cryptocurrency", "commodities": "Commodities",
 }
 
 
@@ -97,7 +96,7 @@ def cycle_id(date: datetime | str) -> str:
 
 def session_for(market_group: str) -> dict[str, Any]:
     """Return the declared exchange timezone/session for a market."""
-    tz_name, kind = MARKET_SESSIONS.get(market_group, GOLD_SESSION)
+    tz_name, kind = MARKET_SESSIONS.get(market_group, ("UTC", "unspecified"))
     try:
         ZoneInfo(tz_name)
         valid = True

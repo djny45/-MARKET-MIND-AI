@@ -80,6 +80,14 @@ def sync_reference_catalogue():
                 item["market_group"], item["instrument_type"], item["venue"], item["currency"],
                 item.get("contract_class", "reference"),
             ))
+        # Remove stale legacy rows for these instruments after their canonical
+        # market_group was corrected to commodities. Do not retain duplicate
+        # copies under the old forex/us groups.
+        connection.execute(
+            "DELETE FROM instrument_master WHERE symbol IN "
+            "('XAUUSD','XAGUSD','MCXGOLD','MCXSILVER','MCXCRUDE','WTI','BRENT') "
+            "AND market_group != 'commodities'"
+        )
     return {"seeded_reference_count": len(INSTRUMENTS), "status": "reference_only"}
 
 

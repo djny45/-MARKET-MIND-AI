@@ -42,8 +42,8 @@ _RAW_INSTRUMENTS = [
     ("XAUUSD", "Gold Spot / US Dollar", "commodities", "commodities", "OTC", "USD", "spot_metal"),
     # Seven-market commodity reference identities. Curated metadata only; no
     # quote, entitlement or ingestion is implied by these rows.
-    # market_group keeps the legacy four-domain partition used by existing
-    # validators; the seven-market view is reported separately in markets.py.
+    # market_group is a first-class terminal group; the seven-market taxonomy
+    # is reported separately in markets.py.
     ("XAGUSD", "Silver Spot / US Dollar", "commodities", "commodities", "OTC", "USD", "spot_metal"),
     ("MCXGOLD", "MCX Gold Futures", "commodities", "commodities", "MCX", "INR", "future"),
     ("MCXSILVER", "MCX Silver Futures", "commodities", "commodities", "MCX", "INR", "future"),
@@ -93,9 +93,9 @@ def _make_instrument(row):
 _COMMODITY_UNITS = {
     "XAUUSD": {"price_unit": "USD per troy ounce", "benchmark": "spot gold reference"},
     "XAGUSD": {"price_unit": "USD per troy ounce", "benchmark": "spot silver reference"},
-    "MCXGOLD": {"price_unit": "INR per MCX contract unit", "benchmark": "MCX gold futures; contract month required"},
-    "MCXSILVER": {"price_unit": "INR per MCX contract unit", "benchmark": "MCX silver futures; contract month required"},
-    "MCXCRUDE": {"price_unit": "INR per MCX contract unit", "benchmark": "MCX crude oil futures; contract month required"},
+    "MCXGOLD": {"price_unit": "INR per 10 grams", "benchmark": "MCX gold futures; contract month required"},
+    "MCXSILVER": {"price_unit": "INR per kilogram", "benchmark": "MCX silver futures; contract month required"},
+    "MCXCRUDE": {"price_unit": "INR per barrel", "benchmark": "MCX crude oil futures; contract month required"},
     "WTI": {"price_unit": "USD per barrel", "benchmark": "NYMEX WTI futures; contract month required"},
     "BRENT": {"price_unit": "USD per barrel", "benchmark": "ICE Brent futures; contract month required"},
 }

@@ -112,8 +112,18 @@ class BenchmarkRecordStore:
         record_json = serialize_benchmark_record(benchmark_result)
         record = json.loads(record_json)
         with self._connect() as connection:
+            existing = connection.execute(
+                "SELECT record_json FROM research_benchmark_records WHERE record_id = ?",
+                (record["record_id"],),
+            ).fetchone()
+            if existing is not None:
+                # Preserve idempotent saves without issuing a duplicate INSERT:
+                # the append-only trigger correctly rejects every duplicate ID.
+                if existing["record_json"] != record_json:
+                    raise ValueError("benchmark record ID collision with different content")
+                return record["record_id"]
             connection.execute(
-                """INSERT OR IGNORE INTO research_benchmark_records
+                """INSERT INTO research_benchmark_records
                    (record_id, benchmark_id, schema_version, record_json)
                    VALUES (?, ?, ?, ?)""",
                 (

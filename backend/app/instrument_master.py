@@ -54,6 +54,10 @@ def _connect():
         connection.execute(
             "ALTER TABLE instrument_master ADD COLUMN contract_class TEXT DEFAULT 'reference'"
         )
+    if "price_unit" not in master_columns:
+        connection.execute("ALTER TABLE instrument_master ADD COLUMN price_unit TEXT")
+    if "benchmark" not in master_columns:
+        connection.execute("ALTER TABLE instrument_master ADD COLUMN benchmark TEXT")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_instrument_master_symbol ON instrument_master(symbol)")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_instrument_master_group ON instrument_master(market_group, market)")
     connection.execute("PRAGMA foreign_keys=ON")
@@ -67,18 +71,21 @@ def sync_reference_catalogue():
             connection.execute("""
                 INSERT INTO instrument_master (
                     instrument_id, symbol, name, market, market_group,
-                    instrument_type, venue, currency, contract_class, metadata_status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'reference_only')
+                    instrument_type, venue, currency, contract_class,
+                    price_unit, benchmark, metadata_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reference_only')
                 ON CONFLICT(instrument_id) DO UPDATE SET
                     symbol=excluded.symbol, name=excluded.name, market=excluded.market,
                     market_group=excluded.market_group, instrument_type=excluded.instrument_type,
                     venue=excluded.venue, currency=excluded.currency,
                     contract_class=excluded.contract_class,
+                    price_unit=excluded.price_unit, benchmark=excluded.benchmark,
                     updated_at=CURRENT_TIMESTAMP
             """, (
                 item["instrument_id"], item["symbol"], item["name"], item["market"],
                 item["market_group"], item["instrument_type"], item["venue"], item["currency"],
-                item.get("contract_class", "reference"),
+                item.get("contract_class", "reference"), item.get("price_unit"),
+                item.get("benchmark"),
             ))
         # Remove stale legacy rows for these instruments after their canonical
         # market_group was corrected to commodities. Do not retain duplicate
@@ -112,7 +119,7 @@ def search_instrument_master(query="", market_group=None, market=None, limit=50)
     with _connect() as connection:
         rows = connection.execute(
             "SELECT instrument_id, symbol, name, market, market_group, instrument_type, "
-            "venue, currency, contract_class, metadata_status "
+            "venue, currency, contract_class, price_unit, benchmark, metadata_status "
             "FROM instrument_master" + where + " ORDER BY market_group, market, symbol LIMIT ?",
             (*params, int(limit)),
         ).fetchall()

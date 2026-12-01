@@ -40,6 +40,7 @@ from .market_data import DataStatus
 from .market_quotes import MARKET_GROUPS
 
 CYCLE_VERSION = "1.0.0"
+GOLD_SESSION = ("UTC", "reference_or_tokenized")
 MARKET_SESSIONS: dict[str, tuple[str, str]] = {
     "us": ("America/New_York", "regular"),
     "india": ("Asia/Kolkata", "regular"),
@@ -96,7 +97,7 @@ def cycle_id(date: datetime | str) -> str:
 
 def session_for(market_group: str) -> dict[str, Any]:
     """Return the declared exchange timezone/session for a market."""
-    tz_name, kind = MARKET_SESSIONS.get(market_group, ("UTC", "unspecified"))
+    tz_name, kind = GOLD_SESSION if market_group == "gold" else MARKET_SESSIONS.get(market_group, ("UTC", "unspecified"))
     try:
         ZoneInfo(tz_name)
         valid = True

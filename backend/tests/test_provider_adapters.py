@@ -14,6 +14,7 @@ from app.market_quotes import MarketQuote
 from app.provider_adapters import (
     ADAPTERS,
     CoinGeckoCryptoAdapter,
+    CommoditiesAdapter,
     EcbForexAdapter,
     IndiaEquitiesAdapter,
     ProviderError,
@@ -54,9 +55,9 @@ EXR,D,USD,EUR,SP00,A,2026-11-25,1.10
 class AdapterManifestTests(unittest.TestCase):
     def test_exactly_one_adapter_per_market_group(self):
         manifest = adapter_manifest()
-        self.assertEqual(manifest["market_groups"], ["us", "india", "forex", "crypto"])
+        self.assertEqual(manifest["market_groups"], ["us", "india", "forex", "crypto", "commodities"])
         groups = [item["market_group"] for item in manifest["adapters"]]
-        self.assertEqual(sorted(groups), ["crypto", "forex", "india", "us"])
+        self.assertEqual(sorted(groups), ["commodities", "crypto", "forex", "india", "us"])
         self.assertEqual(len(groups), len(set(groups)))
 
     def test_manifest_claims_no_credentials_and_requires_attestation(self):
@@ -70,6 +71,17 @@ class AdapterManifestTests(unittest.TestCase):
     def test_unknown_market_group_is_rejected(self):
         with self.assertRaises(ValueError):
             adapters_for("mars")
+
+
+class CommoditiesAdapterTests(unittest.TestCase):
+    def test_provider_is_disabled_and_returns_unavailable_without_network(self):
+        adapter = CommoditiesAdapter()
+        with patch.object(adapter, "_get_json", side_effect=AssertionError("network must not run")):
+            quote = adapter.fetch_quote(symbol="XAUUSD", name="Gold Spot")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
+        self.assertEqual(quote.market_group, "commodities")
+        self.assertIn("no authorised", quote.reason)
 
 
 class StatusResolutionTests(unittest.TestCase):

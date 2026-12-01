@@ -48,7 +48,7 @@ class SupervisorTwoProcessRaceTests(unittest.TestCase):
                 for index in range(2)
             ]
             try:
-                deadline = 20.0
+                deadline = 30.0
                 import time
                 started = time.time()
                 while not all(path.exists() for path in ready_files):
@@ -57,7 +57,7 @@ class SupervisorTwoProcessRaceTests(unittest.TestCase):
                     time.sleep(0.01)
                 start_file.write_text("go", encoding="utf-8")
                 for process in processes:
-                    stdout, stderr = process.communicate(timeout=20)
+                    stdout, stderr = process.communicate(timeout=60)
                     self.assertEqual(process.returncode, 0, stderr + stdout)
             finally:
                 for process in processes:

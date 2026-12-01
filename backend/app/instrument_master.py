@@ -12,7 +12,7 @@ from . import sqlite_tuning
 from .instruments import INSTRUMENTS
 
 _SYMBOL = re.compile(r"^[A-Z0-9._:/-]{1,64}$")
-_GROUPS = {"india", "us", "crypto", "forex"}
+_GROUPS = {"india", "us", "crypto", "forex", "commodities"}
 
 
 def _connect():
@@ -85,7 +85,7 @@ def sync_reference_catalogue():
 
 def search_instrument_master(query="", market_group=None, market=None, limit=50):
     if market_group is not None and market_group not in _GROUPS:
-        raise ValueError("market_group must be one of india,us,crypto,forex")
+        raise ValueError("market_group must be one of india,us,crypto,forex,commodities")
     if not 1 <= int(limit) <= 200:
         raise ValueError("limit must be between 1 and 200")
     q = query.strip().casefold()

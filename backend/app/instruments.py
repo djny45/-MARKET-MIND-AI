@@ -6,7 +6,7 @@ separately before ingesting market observations.
 """
 from copy import deepcopy
 
-# market_group partitions the four requested coverage domains. market remains
+# market_group partitions the five requested coverage domains. market remains
 # the asset-class taxonomy used by existing callers.
 _RAW_INSTRUMENTS = [
     ("AAPL", "Apple Inc.", "equities", "us", "NASDAQ", "USD", "equity"),
@@ -70,6 +70,7 @@ _CONTRACT_CLASSES = {
     "tokenized_gold": "exchange-traded token representing gold; not spot or futures",
     "spot_metal": "spot/reference metal quotation, not an exchange contract",
     "commodity_future": "exchange-traded commodity futures contract; contract month required",
+    "future": "exchange-traded futures contract; contract month required",
     "spot_crypto": "spot reference pair, not a derivative",
 }
 

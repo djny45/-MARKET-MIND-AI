@@ -29,6 +29,7 @@ DEFAULT_WATCH: dict[str, tuple[str, ...]] = {
     "india": ("RELIANCE", "TCS", "INFY", "NIFTY50", "SENSEX"),
     "forex": ("EURUSD", "USDINR", "USDJPY", "GBPUSD"),
     "crypto": ("BTCUSD", "ETHUSD", "SOLUSD"),
+    "commodities": ("XAUUSD", "XAGUSD", "WTI", "BRENT", "MCXGOLD", "MCXSILVER", "MCXCRUDE"),
 }
 
 #: A market is only considered "live-ish" when at least this share of its
@@ -36,7 +37,7 @@ DEFAULT_WATCH: dict[str, tuple[str, ...]] = {
 MIN_COVERAGE_FOR_MARKET_STATUS = 0.5
 
 #: Presentation order for the terminal board (US first, then India, FX, crypto).
-DISPLAY_ORDER: tuple[str, ...] = ("us", "india", "forex", "crypto")
+DISPLAY_ORDER: tuple[str, ...] = ("us", "india", "forex", "crypto", "commodities")
 
 
 def _utc_now() -> datetime:
@@ -112,7 +113,7 @@ def build_terminal_snapshot(
     attested_sources: Iterable[str] = (),
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Build the full four-market terminal payload.
+    """Build the full multi-market terminal payload.
 
     ``catalogue`` must come from the persistent instrument master. Missing
     coverage is reported as missing; nothing is back-filled.

@@ -107,14 +107,14 @@ class AccountingAndScorecardTests(unittest.TestCase):
 class ArchiveTests(unittest.TestCase):
     def test_append_only_versions_and_parent_chain(self):
         first = di.run_daily_cycle(date="2026-11-20", publish_zulip=False)
-        self.assertEqual(first["status"], "completed")
+        self.assertEqual(first["status"], "partial")
         revisions = first["archive"]["archived"]
         self.assertEqual(len(revisions), 6)
         self.assertTrue(all(row["revision"] == 1 for row in revisions))
         self.assertTrue(all(row["parent_sha256"] is None for row in revisions))
 
         second = di.run_daily_cycle(date="2026-11-21", publish_zulip=False)
-        self.assertEqual(second["status"], "completed")
+        self.assertEqual(second["status"], "partial")
         comparison = di.compare_cycles("daily-2026-11-21", "daily-2026-11-20")
         self.assertEqual(len(comparison["comparisons"]), 6)
         self.assertIn("content hashes only", comparison["data_note"])

@@ -53,9 +53,13 @@ class TerminalAssemblyTests(unittest.TestCase):
     def tearDown(self):
         clear_cache()
 
-    def test_board_covers_all_four_markets_in_display_order(self):
+    def test_board_covers_all_five_markets_in_display_order(self):
         with _offline_adapters(), patch(
             "app.provider_adapters.EcbForexAdapter._get", side_effect=ProviderError("offline")
+        ), patch(
+            "app.provider_adapters.IndiaEquitiesAdapter._get_json", side_effect=ProviderError("offline")
+        ), patch(
+            "app.provider_adapters.CoinGeckoCryptoAdapter._get_json", side_effect=ProviderError("offline")
         ):
             snapshot = build_terminal_snapshot(INSTRUMENTS, now=NOW)
         self.assertEqual([m["market_group"] for m in snapshot["markets"]], list(DISPLAY_ORDER))

@@ -51,7 +51,7 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
                            VALUES (?, ?, ?, ?)""",
                         (record_id, "tampered", 1, "{}"),
                     )
-            self.assertIsNotNone(store.get(record_id))
+            self.assertEqual(store.get(record_id)["result"], benchmark_result())
             self.assertEqual(len(store.list_records()), 1)
 
     def test_distinct_results_are_stored_separately(self):

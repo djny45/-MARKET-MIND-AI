@@ -1,4 +1,4 @@
-"""Normalized, provider-neutral market quotes for the four research markets.
+"""Normalized, provider-neutral market quotes for the five research markets.
 
 A quote is the smallest honest unit of market data: one symbol, one venue, one
 price, one timestamp, and an explicit label saying *what kind* of observation
@@ -131,7 +131,7 @@ class MarketQuote(BaseModel):
             return None
         normalized = value.strip().lower()
         if normalized not in MARKET_GROUPS:
-            raise ValueError("market_group must be one of india, us, crypto, forex, commodities")
+            raise ValueError("market_group must be one of india, us, crypto, forex, commodities, commodities")
         return normalized
 
     @field_validator("currency")

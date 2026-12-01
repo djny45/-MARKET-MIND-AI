@@ -69,6 +69,7 @@ _CONTRACT_CLASSES = {
     "commodity_swap": "exchange-traded commodity derivative; not spot metal",
     "tokenized_gold": "exchange-traded token representing gold; not spot or futures",
     "spot_metal": "spot/reference metal quotation, not an exchange contract",
+    "commodity_future": "exchange-traded commodity futures contract; contract month required",
     "spot_crypto": "spot reference pair, not a derivative",
 }
 

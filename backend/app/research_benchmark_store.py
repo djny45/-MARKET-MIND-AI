@@ -32,6 +32,17 @@ BEFORE DELETE ON research_benchmark_records
 BEGIN
     SELECT RAISE(ABORT, 'research benchmark records are append-only');
 END;
+
+-- INSERT OR REPLACE can otherwise bypass the UPDATE/DELETE guards when
+-- recursive triggers are disabled. Reject an existing content-derived ID first.
+CREATE TRIGGER IF NOT EXISTS research_benchmark_records_no_duplicate_insert
+BEFORE INSERT ON research_benchmark_records
+WHEN EXISTS (
+    SELECT 1 FROM research_benchmark_records WHERE record_id = NEW.record_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'research benchmark records are append-only');
+END;
 """
 
 

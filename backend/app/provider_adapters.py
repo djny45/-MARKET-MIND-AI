@@ -569,6 +569,46 @@ class CoinGeckoCryptoAdapter(_HttpAdapter):
 
 
 # ---------------------------------------------------------------------------
+# Commodities: deliberately disabled until an authorised provider is approved
+# ---------------------------------------------------------------------------
+
+class CommoditiesAdapter(_HttpAdapter):
+    """Read-only placeholder; never calls an unapproved public quote endpoint."""
+
+    capability = ProviderCapability(
+        name="commodities-provider-not-configured",
+        market_group="commodities",
+        asset_classes=("commodities",),
+        native_granularity="none",
+        preferred_status=DataStatus.UNAVAILABLE,
+        requires_attestation=True,
+        licensing_note=(
+            "No commodities provider is configured. Gold, silver and crude "
+            "quotes remain unavailable until a parent/guardian-arranged "
+            "provider entitlement and permitted-use review are recorded."
+        ),
+        limitations=(
+            "No live, delayed or historical quote fetch is implemented.",
+            "WTI and Brent futures require explicit contract-month identity.",
+            "Spot metals, MCX contracts and tokenized instruments are distinct.",
+        ),
+    )
+
+    def fetch_quote(
+        self, *, symbol: str, name: str, asset_class: str = "commodities",
+        exchange: str = "OTC", currency: str = "USD",
+        attested_sources: Iterable[str] = (), instrument_id: str | None = None,
+    ) -> MarketQuote:
+        now = _utc_now()
+        return self.unavailable(
+            symbol=symbol, name=name, asset_class=asset_class,
+            market_group="commodities", exchange=exchange, currency=currency,
+            reason="no authorised commodities data provider is configured",
+            timestamp=now, instrument_id=instrument_id,
+        )
+
+
+# ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
 
@@ -577,29 +617,30 @@ ADAPTERS: dict[str, _HttpAdapter] = {
     "india": IndiaEquitiesAdapter(),
     "forex": EcbForexAdapter(),
     "crypto": CoinGeckoCryptoAdapter(),
+    "commodities": CommoditiesAdapter(),
 }
 
 
 def adapters_for(market_group: str | None = None) -> list[_HttpAdapter]:
     if market_group is None:
-        return [ADAPTERS[key] for key in ("us", "india", "forex", "crypto")]
+        return [ADAPTERS[key] for key in ("us", "india", "forex", "crypto", "commodities")]
     adapter = ADAPTERS.get(market_group.strip().lower())
     if adapter is None:
-        raise ValueError("market_group must be one of india, us, crypto, forex")
+        raise ValueError("market_group must be one of india, us, crypto, forex, commodities")
     return [adapter]
 
 
 def adapter_manifest() -> dict[str, Any]:
     """Capability manifest for the terminal UI and the provider status endpoint."""
     return {
-        "mode": "four_market_normalized_adapters",
-        "market_groups": ["us", "india", "forex", "crypto"],
+        "mode": "multi_market_normalized_adapters",
+        "market_groups": ["us", "india", "forex", "crypto", "commodities"],
         "adapters": [adapter.capability.to_payload() for adapter in adapters_for()],
         "credentials_required": False,
         "credentials_exposed": False,
         "live_claims_require_attestation": True,
         "note": (
-            "All four adapters are public and unauthenticated. A source may only "
+            "Configured public adapters are unauthenticated where stated. The commodities adapter is disabled. A source may only "
             "claim LIVE or DELAYED when the operator attests its exact adapter "
             "name; otherwise the same observation is labelled HISTORICAL. "
             "Failed fetches return UNAVAILABLE with a reason, never a price."

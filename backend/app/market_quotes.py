@@ -89,6 +89,8 @@ class MarketQuote(BaseModel):
     exchange: str = Field(min_length=1, max_length=64)
     currency: str = Field(min_length=3, max_length=12)
     instrument_id: str | None = Field(default=None, max_length=96)
+    price_unit: str | None = Field(default=None, max_length=80)
+    benchmark: str | None = Field(default=None, max_length=120)
 
     last: float | None = Field(default=None, gt=0)
     bid: float | None = Field(default=None, gt=0)

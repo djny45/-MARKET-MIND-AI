@@ -475,7 +475,7 @@ class StagingConfigPatchRequest(BaseModel):
 
 class AgentResearchMessageRequest(BaseModel):
  agent_id: str = Field(min_length=1, max_length=96)
- market_group: Literal["india", "us", "crypto", "forex"]
+ market_group: Literal["india", "us", "crypto", "forex", "commodities"]
  topic: Literal["macro", "correlation", "volatility", "liquidity", "breadth", "event", "data_quality", "research_note", "regime"]
  instrument_id: str | None = Field(default=None, max_length=96)
  source_refs: list[str] = Field(default_factory=list, max_length=20)

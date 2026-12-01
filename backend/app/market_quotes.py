@@ -131,7 +131,7 @@ class MarketQuote(BaseModel):
             return None
         normalized = value.strip().lower()
         if normalized not in MARKET_GROUPS:
-            raise ValueError("market_group must be one of india, us, crypto, forex, commodities, commodities")
+            raise ValueError("market_group must be one of india, us, crypto, forex, commodities")
         return normalized
 
     @field_validator("currency")

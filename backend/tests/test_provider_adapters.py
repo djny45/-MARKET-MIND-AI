@@ -76,12 +76,45 @@ class AdapterManifestTests(unittest.TestCase):
 class CommoditiesAdapterTests(unittest.TestCase):
     def test_provider_is_disabled_and_returns_unavailable_without_network(self):
         adapter = CommoditiesAdapter()
-        with patch.object(adapter, "_get_json", side_effect=AssertionError("network must not run")):
+        # Guard every HTTP seam, including the lowest-level transport, so a
+        # future implementation cannot accidentally bypass the test patch.
+        with (
+            patch.object(adapter, "_get", side_effect=AssertionError("HTTP must not run")),
+            patch.object(adapter, "_get_json", side_effect=AssertionError("HTTP must not run")),
+            patch.object(adapter, "_raw_get", side_effect=AssertionError("network must not run")),
+        ):
             quote = adapter.fetch_quote(symbol="XAUUSD", name="Gold Spot")
         self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
         self.assertIsNone(quote.last)
         self.assertEqual(quote.market_group, "commodities")
         self.assertIn("no authorised", quote.reason)
+
+    def test_every_default_commodity_watch_symbol_stays_unavailable(self):
+        adapter = CommoditiesAdapter()
+        instruments = (
+            ("XAUUSD", "Gold Spot", "OTC", "USD"),
+            ("XAGUSD", "Silver Spot", "OTC", "USD"),
+            ("WTI", "WTI Crude Oil Futures", "NYMEX", "USD"),
+            ("BRENT", "Brent Crude Oil Futures", "ICE", "USD"),
+            ("MCXGOLD", "MCX Gold Futures", "MCX", "INR"),
+            ("MCXSILVER", "MCX Silver Futures", "MCX", "INR"),
+            ("MCXCRUDE", "MCX Crude Oil Futures", "MCX", "INR"),
+        )
+        with (
+            patch.object(adapter, "_get", side_effect=AssertionError("HTTP must not run")),
+            patch.object(adapter, "_get_json", side_effect=AssertionError("HTTP must not run")),
+            patch.object(adapter, "_raw_get", side_effect=AssertionError("network must not run")),
+        ):
+            for symbol, name, exchange, currency in instruments:
+                with self.subTest(symbol=symbol):
+                    quote = adapter.fetch_quote(
+                        symbol=symbol, name=name, exchange=exchange, currency=currency,
+                    )
+                    self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+                    self.assertIsNone(quote.last)
+                    self.assertEqual(quote.market_group, "commodities")
+                    self.assertEqual(quote.currency, currency)
+                    self.assertIn("no authorised", quote.reason)
 
 
 class StatusResolutionTests(unittest.TestCase):

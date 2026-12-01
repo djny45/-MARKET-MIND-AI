@@ -27,6 +27,8 @@ class IdentityAndSessionTests(unittest.TestCase):
         self.assertEqual(di.session_for("us")["timezone"], "America/New_York")
         self.assertEqual(di.session_for("india")["timezone"], "Asia/Kolkata")
         self.assertEqual(di.session_for("crypto")["session"], "continuous")
+        self.assertEqual(di.session_for("commodities")["market_group"], "commodities")
+        self.assertEqual(di.session_for("commodities")["session"], "spot_reference_or_exchange_contract")
         self.assertEqual(di.session_for("gold")["market_group"], "gold")
 
 

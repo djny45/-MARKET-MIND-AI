@@ -697,11 +697,17 @@ def quotes_for_instruments(
             # Serialize calls to the same public provider; this avoids the
             # 429 burst observed when three crypto symbols were fetched at once.
             with lock_for(adapter.capability.name):
-                return adapter.fetch_quote(
+                quote = adapter.fetch_quote(
                     symbol=symbol, name=name, asset_class=asset_class,
                     exchange=exchange, currency=currency,
                     attested_sources=attested, instrument_id=instrument_id,
                 )
+                # Preserve catalogue metadata on every row without treating
+                # it as a quote or deriving any market price from it.
+                return quote.model_copy(update={
+                    "price_unit": instrument.get("price_unit"),
+                    "benchmark": instrument.get("benchmark"),
+                })
         except Exception as exc:  # noqa: BLE001 - containment is the point
             # One adapter bug must never blank the whole terminal. The failure
             # becomes an explicit UNAVAILABLE row naming the exception type.

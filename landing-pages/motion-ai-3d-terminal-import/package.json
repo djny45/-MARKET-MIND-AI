@@ -30,6 +30,7 @@
     "typescript": "5.9.3"
   },
   "overrides": {
-    "esbuild": "0.25.12"
+    "esbuild": "0.25.12",
+    "cross-spawn": "7.1.0"
   }
 }

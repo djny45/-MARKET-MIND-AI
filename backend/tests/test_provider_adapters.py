@@ -74,47 +74,81 @@ class AdapterManifestTests(unittest.TestCase):
 
 
 class CommoditiesAdapterTests(unittest.TestCase):
-    def test_provider_is_disabled_and_returns_unavailable_without_network(self):
+    def test_missing_backend_key_returns_unavailable_without_network(self):
         adapter = CommoditiesAdapter()
-        # Guard every HTTP seam, including the lowest-level transport, so a
-        # future implementation cannot accidentally bypass the test patch.
-        with (
-            patch.object(adapter, "_get", side_effect=AssertionError("HTTP must not run")),
-            patch.object(adapter, "_get_json", side_effect=AssertionError("HTTP must not run")),
-            patch.object(adapter, "_raw_get", side_effect=AssertionError("network must not run")),
+        with patch.dict("os.environ", {}, clear=True), patch.object(
+            adapter, "_raw_get", side_effect=AssertionError("transport must not run without a key")
         ):
             quote = adapter.fetch_quote(symbol="XAUUSD", name="Gold Spot")
         self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
         self.assertIsNone(quote.last)
-        self.assertEqual(quote.market_group, "commodities")
-        self.assertIn("no authorised", quote.reason)
+        self.assertIn("SIFTING_API_KEY", quote.reason)
 
-    def test_every_default_commodity_watch_symbol_stays_unavailable(self):
+    def test_live_quote_uses_midpoint_and_preserves_event_time(self):
         adapter = CommoditiesAdapter()
-        instruments = (
-            ("XAUUSD", "Gold Spot", "OTC", "USD"),
-            ("XAGUSD", "Silver Spot", "OTC", "USD"),
-            ("WTI", "WTI Crude Oil Futures", "NYMEX", "USD"),
-            ("BRENT", "Brent Crude Oil Futures", "ICE", "USD"),
-            ("MCXGOLD", "MCX Gold Futures", "MCX", "INR"),
-            ("MCXSILVER", "MCX Silver Futures", "MCX", "INR"),
-            ("MCXCRUDE", "MCX Crude Oil Futures", "MCX", "INR"),
-        )
-        with (
-            patch.object(adapter, "_get", side_effect=AssertionError("HTTP must not run")),
-            patch.object(adapter, "_get_json", side_effect=AssertionError("HTTP must not run")),
-            patch.object(adapter, "_raw_get", side_effect=AssertionError("network must not run")),
-        ):
-            for symbol, name, exchange, currency in instruments:
-                with self.subTest(symbol=symbol):
-                    quote = adapter.fetch_quote(
-                        symbol=symbol, name=name, exchange=exchange, currency=currency,
-                    )
-                    self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
-                    self.assertIsNone(quote.last)
-                    self.assertEqual(quote.market_group, "commodities")
-                    self.assertEqual(quote.currency, currency)
-                    self.assertIn("no authorised", quote.reason)
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        payload = {"s": "XAUUSD", "b": "2387.42", "a": "2387.62", "t": now_ms}
+        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \
+             patch.object(adapter, "_get_json", return_value=payload) as get_json:
+            quote = adapter.fetch_quote(
+                symbol="XAUUSD", name="Gold Spot",
+                attested_sources=("siftingio-commodities",),
+            )
+        self.assertEqual(quote.status, DataStatus.LIVE)
+        self.assertEqual(quote.last, 2387.52)
+        self.assertEqual(quote.bid, 2387.42)
+        self.assertEqual(quote.ask, 2387.62)
+        self.assertEqual(quote.source, "siftingio-commodities")
+        self.assertEqual(int(quote.timestamp.timestamp() * 1000), now_ms)
+        self.assertIn("/commodities/XAUUSD", get_json.call_args.args[0])
+
+    def test_unattested_provider_is_not_labelled_live(self):
+        adapter = CommoditiesAdapter()
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \
+             patch.object(adapter, "_get_json", return_value={
+                 "s": "XAGUSD", "b": "30.1", "a": "30.2", "t": now_ms,
+             }):
+            quote = adapter.fetch_quote(symbol="XAGUSD", name="Silver Spot")
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
+
+    def test_wti_and_brent_reference_aliases_map_to_provider_symbols(self):
+        adapter = CommoditiesAdapter()
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \
+             patch.object(adapter, "_get_json", return_value={
+                 "s": "WTIUSD", "b": "70.0", "a": "70.2", "t": now_ms,
+             }) as get_json:
+            quote = adapter.fetch_quote(
+                symbol="WTI", name="WTI reference",
+                attested_sources=("siftingio-commodities",),
+            )
+        self.assertEqual(quote.status, DataStatus.LIVE)
+        self.assertIn("/commodities/WTIUSD", get_json.call_args.args[0])
+        self.assertEqual(quote.exchange, "SiftingIO reference")
+
+    def test_mcx_contracts_remain_unavailable_without_exact_contract_mapping(self):
+        adapter = CommoditiesAdapter()
+        for symbol in ("MCXGOLD", "MCXSILVER", "MCXCRUDE"):
+            with self.subTest(symbol=symbol), patch.object(
+                adapter, "_get_json", side_effect=AssertionError("unsupported contracts must not be fetched")
+            ):
+                quote = adapter.fetch_quote(symbol=symbol, name=symbol, exchange="MCX", currency="INR")
+                self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+                self.assertIsNone(quote.last)
+                self.assertIn("MCX", quote.reason)
+
+    def test_crossed_or_missing_quote_is_unavailable(self):
+        adapter = CommoditiesAdapter()
+        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \
+             patch.object(adapter, "_get_json", return_value={
+                 "s": "XAUUSD", "b": "2400", "a": "2399", "t": 1790000000000,
+             }):
+            quote = adapter.fetch_quote(symbol="XAUUSD", name="Gold Spot")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
+        self.assertIn("crossed", quote.reason)
+
 
 
 class StatusResolutionTests(unittest.TestCase):

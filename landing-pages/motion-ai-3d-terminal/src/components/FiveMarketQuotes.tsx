@@ -95,7 +95,7 @@ export function FiveMarketQuotes() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void load(controller.signal);
+    const initialRequest = Promise.resolve().then(() => load(controller.signal));
     const timer = setInterval(() => void load(), 60_000);
     return () => {
       controller.abort();

@@ -161,7 +161,7 @@ def build_terminal_snapshot(
     }
     return {
         "generated_at": reference.astimezone(timezone.utc).isoformat(),
-        "mode": "four_market_research_terminal",
+        "mode": "five_market_research_terminal",
         "market_groups": groups,
         "markets": markets,
         "totals": totals,

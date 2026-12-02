@@ -97,12 +97,12 @@ export default function SkillLibraryPanel({ api }: Props) {
           <label className="skill-filter-label">FILTER BY MODE</label>
           <select className="skill-mode-filter" value={mode} onChange={event => setMode(event.target.value)}>
             <option value="all">All modes</option>
-            {modes.map(item => <option key={item} value={item}>{item.replaceAll('_', ' ')}</option>)}
+            {modes.map(item => <option key={item} value={item}>{item.replace(/_/g, ' ')}</option>)}
           </select>
           <div className="skill-library-list">
             {filtered.map(skill => (
               <button className={selected?.id === skill.id ? 'skill-library-item selected' : 'skill-library-item'} key={skill.id} onClick={() => void openSkill(skill)}>
-                <span><b>{skill.id}</b><small>{skill.description}</small><small>{skill.mode.replaceAll('_', ' ')} · {skill.requires_external_tools ? 'external tools required' : 'self-contained'}</small></span>
+                <span><b>{skill.id}</b><small>{skill.description}</small><small>{skill.mode.replace(/_/g, ' ')} · {skill.requires_external_tools ? 'external tools required' : 'self-contained'}</small></span>
                 <span className={skill.available ? 'status-ok' : 'status-off'}>{skill.available ? 'AVAILABLE' : 'MISSING'}</span>
               </button>
             ))}
@@ -117,7 +117,7 @@ export default function SkillLibraryPanel({ api }: Props) {
             <h2>{selected.id}</h2>
             <p>{selected.description}</p>
             <div className="overview-status">
-              <span>{selected.mode?.replaceAll('_', ' ')}</span>
+              <span>{selected.mode?.replace(/_/g, ' ')}</span>
               <span>{selected.requires_external_tools ? 'EXTERNAL TOOLS REQUIRED' : 'NO EXTERNAL TOOLS REQUIRED'}</span>
               <span>BROKER EXECUTION {selected.broker_execution === false ? 'FALSE' : 'DISABLED'}</span>
             </div>

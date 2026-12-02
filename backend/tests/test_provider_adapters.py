@@ -134,6 +134,21 @@ class CommoditiesAdapterTests(unittest.TestCase):
         self.assertIn("/commodities/WTIUSD", get_json.call_args.args[0])
         self.assertEqual(quote.exchange, "SiftingIO reference")
 
+    def test_brent_reference_alias_maps_to_provider_symbol(self):
+        adapter = CommoditiesAdapter()
+        now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \\
+             patch.object(adapter, "_get_json", return_value={
+                 "s": "UKOUSD", "b": "74.0", "a": "74.2", "t": now_ms,
+             }) as get_json:
+            quote = adapter.fetch_quote(
+                symbol="BRENT", name="Brent reference",
+                attested_sources=("siftingio-commodities",),
+            )
+        self.assertEqual(quote.status, DataStatus.LIVE)
+        self.assertIn("/commodities/UKOUSD", get_json.call_args.args[0])
+        self.assertEqual(quote.exchange, "SiftingIO reference")
+
     def test_mcx_contracts_remain_unavailable_without_exact_contract_mapping(self):
         adapter = CommoditiesAdapter()
         for symbol in ("MCXGOLD", "MCXSILVER", "MCXCRUDE"):

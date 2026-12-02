@@ -22,8 +22,8 @@ Design rules enforced here, not left to callers:
   same observation is labelled ``HISTORICAL``. Labels are never self-assigned.
 * **Event time and ingestion time stay separate.** Every quote keeps the
   provider's own observation timestamp alongside ``retrieved_at``.
-* **No credentials.** All four endpoints are public and unauthenticated. This
-  module reads no secret and logs none.
+* **Credentials stay server-side.** The SiftingIO commodity adapter reads
+  ``SIFTING_API_KEY`` only from the backend environment and never serializes it.
 
 Network access is confined to ``_get_json``/``_get_text`` so tests can patch a
 single seam per adapter and never touch the internet.
@@ -34,6 +34,7 @@ import csv
 import io
 import json
 import math
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -72,6 +73,7 @@ class ProviderCapability:
     requires_attestation: bool
     licensing_note: str
     limitations: tuple[str, ...] = ()
+    credentials_required: bool = False
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -83,7 +85,7 @@ class ProviderCapability:
             "requires_attestation": self.requires_attestation,
             "licensing_note": self.licensing_note,
             "limitations": list(self.limitations),
-            "credentials_required": False,
+            "credentials_required": self.credentials_required,
         }
 
 
@@ -573,38 +575,119 @@ class CoinGeckoCryptoAdapter(_HttpAdapter):
 # ---------------------------------------------------------------------------
 
 class CommoditiesAdapter(_HttpAdapter):
-    """Read-only placeholder; never calls an unapproved public quote endpoint."""
+    """Authenticated read-only commodity quote snapshots from SiftingIO.
+
+    Only spot/reference symbols are mapped. MCX and expiry-specific futures
+    remain unavailable until their exact contract identifiers are configured.
+    """
 
     capability = ProviderCapability(
-        name="commodities-provider-not-configured",
+        name="siftingio-commodities",
         market_group="commodities",
         asset_classes=("commodities",),
-        native_granularity="none",
-        preferred_status=DataStatus.UNAVAILABLE,
+        native_granularity="timestamped_top_of_book_snapshot",
+        preferred_status=DataStatus.LIVE,
         requires_attestation=True,
+        credentials_required=True,
         licensing_note=(
-            "No commodities provider is configured. Gold, silver and crude "
-            "quotes remain unavailable until a parent/guardian-arranged "
-            "provider entitlement and permitted-use review are recorded."
+            "SiftingIO API data is accessed with a server-side key. Free-tier "
+            "use is limited to internal, non-commercial projects; display and "
+            "redistribution rights depend on the subscription terms."
         ),
         limitations=(
-            "No live, delayed or historical quote fetch is implemented.",
-            "WTI and Brent futures require explicit contract-month identity.",
-            "Spot metals, MCX contracts and tokenized instruments are distinct.",
+            "REST quote snapshots only; no MCX or expiry-specific futures mapping.",
+            "WTI and Brent are reference series, not exchange-traded futures contracts.",
+            "LIVE status requires explicit operator attestation and a fresh provider timestamp.",
         ),
     )
+
+    _SYMBOLS = {
+        "XAUUSD": "XAUUSD",
+        "XAGUSD": "XAGUSD",
+        "WTI": "WTIUSD",
+        "WTIUSD": "WTIUSD",
+        "BRENT": "UKOUSD",
+        "UKOUSD": "UKOUSD",
+        "NATGAS": "NATGAS",
+    }
+
+    def _raw_get(self, url: str, *, accept: str) -> str:
+        """Authenticated transport; the key is sent only as a request header."""
+        api_key = os.environ.get("SIFTING_API_KEY", "").strip()
+        if not api_key:
+            raise ProviderError("SIFTING_API_KEY is not configured on the backend")
+        request = urllib.request.Request(
+            url,
+            headers={
+                "User-Agent": USER_AGENT,
+                "Accept": accept,
+                "X-API-Key": api_key,
+            },
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+                raw = response.read(MAX_RESPONSE_BYTES)
+        except urllib.error.HTTPError as exc:
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            detail = f"{self.capability.name} returned HTTP {exc.code}"
+            if retry_after:
+                detail += f" (Retry-After: {retry_after}s)"
+            raise ProviderError(detail) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ProviderError(f"{self.capability.name} request failed: {type(exc).__name__}") from exc
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ProviderError(f"{self.capability.name} returned non-UTF-8 data") from exc
 
     def fetch_quote(
         self, *, symbol: str, name: str, asset_class: str = "commodities",
         exchange: str = "OTC", currency: str = "USD",
         attested_sources: Iterable[str] = (), instrument_id: str | None = None,
     ) -> MarketQuote:
-        now = _utc_now()
-        return self.unavailable(
+        retrieved_at = _utc_now()
+        requested_symbol = symbol.strip().upper()
+        provider_symbol = self._SYMBOLS.get(requested_symbol)
+        if provider_symbol is None:
+            return self.unavailable(
+                symbol=symbol, name=name, asset_class=asset_class,
+                market_group="commodities", exchange=exchange, currency=currency,
+                reason="no authorised SiftingIO mapping exists for this instrument; MCX and contract-month futures are not mapped",
+                timestamp=retrieved_at, instrument_id=instrument_id,
+            )
+        url = (
+            "https://api.sifting.io/v1/last/quote/commodities/"
+            + urllib.parse.quote(provider_symbol, safe="")
+        )
+        try:
+            payload = self._get_json(url)
+            bid = self._finite(payload.get("b"))
+            ask = self._finite(payload.get("a"))
+            stamp = self._finite(payload.get("t"))
+            if bid is None or ask is None or bid <= 0 or ask <= 0:
+                raise ProviderError("commodity quote omitted a positive bid or ask")
+            if bid > ask:
+                raise ProviderError("commodity quote returned a crossed market")
+            if stamp is None or stamp <= 0:
+                raise ProviderError("commodity quote omitted its event timestamp")
+            observed_at = datetime.fromtimestamp(stamp / 1000.0, tz=timezone.utc)
+            if observed_at > retrieved_at:
+                observed_at = retrieved_at
+        except (ProviderError, ValueError, OverflowError, OSError) as exc:
+            return self.unavailable(
+                symbol=symbol, name=name, asset_class=asset_class,
+                market_group="commodities", exchange=exchange, currency=currency,
+                reason=str(exc), timestamp=retrieved_at, instrument_id=instrument_id,
+            )
+        status = self.resolve_status(attested_sources, preferred=DataStatus.LIVE)
+        return self._quote(
             symbol=symbol, name=name, asset_class=asset_class,
-            market_group="commodities", exchange=exchange, currency=currency,
-            reason="no authorised commodities data provider is configured",
-            timestamp=now, instrument_id=instrument_id,
+            market_group="commodities", exchange="SiftingIO reference",
+            currency=currency, instrument_id=instrument_id,
+            last=(bid + ask) / 2.0, bid=bid, ask=ask,
+            timestamp=observed_at, retrieved_at=retrieved_at,
+            status=status, source=self.capability.name, quote_type="mid",
+            attested_sources=frozenset(attested_sources),
         )
 
 
@@ -636,11 +719,11 @@ def adapter_manifest() -> dict[str, Any]:
         "mode": "multi_market_normalized_adapters",
         "market_groups": ["us", "india", "forex", "crypto", "commodities"],
         "adapters": [adapter.capability.to_payload() for adapter in adapters_for()],
-        "credentials_required": False,
+        "credentials_required": any(item.capability.credentials_required for item in adapters_for()),
         "credentials_exposed": False,
         "live_claims_require_attestation": True,
         "note": (
-            "Configured public adapters are unauthenticated where stated. The commodities adapter is disabled. A source may only "
+            "SiftingIO commodities requires the server-side SIFTING_API_KEY. A source may only "
             "claim LIVE or DELAYED when the operator attests its exact adapter "
             "name; otherwise the same observation is labelled HISTORICAL. "
             "Failed fetches return UNAVAILABLE with a reason, never a price."

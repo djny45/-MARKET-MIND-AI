@@ -2,10 +2,15 @@ import { loadSnapshot } from "@/lib/snapshot";
 
 export const dynamic = "force-dynamic";
 
+type ProviderBackedOrigin = "provider-live" | "provider-delayed";
+
+function isProviderBackedOrigin(origin: string): origin is ProviderBackedOrigin {
+  return origin === "provider-live" || origin === "provider-delayed";
+}
+
 /**
- * Returns only database-backed snapshots. The current database engine marks
- * its output as database-simulated, not provider-backed market data, so it is
- * rejected here rather than presented as operational quotes.
+ * Returns only provider-backed snapshots. Demo and database-simulated data
+ * remain unavailable on the operational market endpoint.
  */
 export async function GET() {
   try {
@@ -29,7 +34,7 @@ export async function GET() {
       );
     }
 
-    if (snapshot.dataOrigin !== "provider-live" && snapshot.dataOrigin !== "provider-delayed") {
+    if (!isProviderBackedOrigin(snapshot.dataOrigin)) {
       return Response.json(
         {
           status: "unavailable",

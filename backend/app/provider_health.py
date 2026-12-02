@@ -150,19 +150,21 @@ class ProviderHealthRegistry:
 
         previous_health = self.health(observation)
         previous_state = observation.lifecycle_state
-        observation.lifecycle_state = kind
         current_event_at = _as_aware(observation.last_lifecycle_event_at)
-        if current_event_at is None or timestamp > current_event_at:
+        is_latest = current_event_at is None or timestamp > current_event_at
+        if is_latest:
+            observation.lifecycle_state = kind
             observation.last_lifecycle_event_at = timestamp
 
-        if kind in {"disconnected", "reconnecting", "provider_error"}:
-            observation.consecutive_failures = max(1, observation.consecutive_failures)
-            if kind == "provider_error":
-                observation.last_error = "provider lifecycle error"
-        # A connect or heartbeat is transport evidence only. A new market-data
-        # batch must still arrive and pass the existing source/status checks.
+            if kind in {"disconnected", "reconnecting", "provider_error"}:
+                observation.consecutive_failures = max(1, observation.consecutive_failures)
+                if kind == "provider_error":
+                    observation.last_error = "provider lifecycle error"
+            # A connect or heartbeat is transport evidence only. A new market-data
+            # batch must still arrive and pass the existing source/status checks.
+
         current_health = self.health(observation)
-        if previous_state != kind or previous_health != current_health:
+        if is_latest and (previous_state != kind or previous_health != current_health):
             self._transitions.append({
                 "provider": observation.name,
                 "event_id": stable_id,

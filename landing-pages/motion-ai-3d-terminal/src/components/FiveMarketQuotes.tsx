@@ -9,6 +9,8 @@ type Quote = {
   price_unit?: string | null;
   benchmark?: string | null;
   last: number | null;
+  bid?: number | null;
+  ask?: number | null;
   change_pct: number | null;
   timestamp: string;
   retrieved_at: string;
@@ -43,7 +45,10 @@ const MARKET_LABELS: Record<string, string> = {
 
 function formatPrice(quote: Quote): string {
   if (quote.last === null || !Number.isFinite(quote.last)) return "—";
-  return `${quote.last.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${quote.currency}`;
+  const value = `${quote.last.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${quote.currency}`;
+  return quote.source === "siftingio-commodities" && quote.bid !== undefined && quote.ask !== undefined
+    ? `MIDPOINT · ${value}`
+    : value;
 }
 
 function formatTime(value: string): string {

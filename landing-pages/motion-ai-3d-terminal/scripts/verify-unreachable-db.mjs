@@ -100,8 +100,14 @@ try {
         check("health never claims ok", body?.ok === false);
       } else {
         const body = parseJson(result.text);
-        check(`${route.path} HTTP 200 in demo mode`, result.status === 200, `status=${result.status}`);
-        check(`${route.path} labels data as demo-synthetic`, body?.dataOrigin === "demo-synthetic", `origin=${body?.dataOrigin}`);
+        if (route.path === "/api/market") {
+          check("operational market endpoint rejects unverified demo data", result.status === 503, `status=${result.status}`);
+          check("operational market endpoint marks response unavailable", body?.status === "unavailable" && body?.operational === false);
+          check("operational market endpoint omits synthetic quote arrays", !Array.isArray(body?.instruments) && !Array.isArray(body?.signals));
+        } else {
+          check(`${route.path} HTTP 200 in demo mode`, result.status === 200, `status=${result.status}`);
+          check(`${route.path} labels data as demo-synthetic`, body?.dataOrigin === "demo-synthetic", `origin=${body?.dataOrigin}`);
+        }
       }
     } catch (error) {
       check(`${route.path} responds within ${DEADLINE_MS}ms`, false, error instanceof Error ? error.message : String(error));

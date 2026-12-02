@@ -1,4 +1,4 @@
-"""Tests for the four-market provider adapters.
+"""Tests for the multi-market provider adapters.
 
 Network is never touched: each adapter's single HTTP seam is patched. The
 assertions focus on the safety properties that matter for a research terminal:
@@ -60,13 +60,20 @@ class AdapterManifestTests(unittest.TestCase):
         self.assertEqual(sorted(groups), ["commodities", "crypto", "forex", "india", "us"])
         self.assertEqual(len(groups), len(set(groups)))
 
-    def test_manifest_claims_no_credentials_and_requires_attestation(self):
+    def test_manifest_declares_server_side_credentials_and_attestation(self):
         manifest = adapter_manifest()
-        self.assertFalse(manifest["credentials_required"])
+        self.assertTrue(manifest["credentials_required"])
         self.assertFalse(manifest["credentials_exposed"])
         self.assertTrue(manifest["live_claims_require_attestation"])
-        for adapter in manifest["adapters"]:
-            self.assertFalse(adapter["credentials_required"])
+        credentials = {
+            item["market_group"]: item["credentials_required"]
+            for item in manifest["adapters"]
+        }
+        self.assertTrue(credentials["commodities"])
+        self.assertFalse(credentials["crypto"])
+        self.assertFalse(credentials["forex"])
+        self.assertFalse(credentials["india"])
+        self.assertFalse(credentials["us"])
 
     def test_unknown_market_group_is_rejected(self):
         with self.assertRaises(ValueError):

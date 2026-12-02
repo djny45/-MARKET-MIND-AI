@@ -1,7 +1,7 @@
-"""Four-market terminal service: assemble verified quotes into one board.
+"""Five-market terminal service: assemble verified quotes into one board.
 
 This is the only layer that knows how to turn the reference catalogue plus the
-four provider adapters into a terminal payload. It is deliberately strict:
+five provider adapters into a terminal payload. It is deliberately strict:
 
 * Instruments come from the persistent instrument master, never from a
   hardcoded ticker list in the frontend.

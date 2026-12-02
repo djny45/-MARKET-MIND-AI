@@ -573,7 +573,22 @@ jobs:
         with:
           node-version: '22'
       - run: cd frontend && npm ci
-      - run: cd frontend && npx playwright install --with-deps chromium
+            - name: Install Chromium and OS dependencies (retry transient package mirror failures)
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if npx playwright install --with-deps chromium; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Playwright dependency installation failed; retrying ($attempt/3) after a short delay."
+              sleep $((attempt * 15))
+            fi
+          done
+          echo "Playwright browser installation failed after three attempts."
+          exit 1
       - run: cd frontend && npm run test:e2e
       - if: always()
         uses: actions/upload-artifact@v4

@@ -1163,7 +1163,8 @@ def provider_status():
 def nodes():
  return {"nodes":list(NODE_TYPES.values())}
 
-@app.get("/api/terminal/four-market")
+@app.get("/api/terminal/five-market")
+@app.get("/api/terminal/four-market")  # Backward-compatible legacy route.
 def four_market_terminal(markets: str | None = None, symbols: str | None = None,
                           refresh: bool = False):
  """Assemble verified quotes for the five research markets as one board.
@@ -1214,7 +1215,8 @@ def four_market_terminal(markets: str | None = None, symbols: str | None = None,
  )
  return snapshot
 
-@app.get("/api/terminal/four-market/summary")
+@app.get("/api/terminal/five-market/summary")
+@app.get("/api/terminal/four-market/summary")  # Backward-compatible legacy route.
 def four_market_terminal_summary():
  """Compact per-market freshness summary for the terminal header strip."""
  try:

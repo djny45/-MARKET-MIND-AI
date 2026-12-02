@@ -75,6 +75,19 @@ class FourMarketTerminalApiTests(unittest.TestCase):
                 self.assertIn("timestamp", quote)
                 self.assertIn("retrieved_at", quote)
 
+    def test_five_market_route_alias_matches_legacy_board(self):
+        legacy = self.client.get("/api/terminal/four-market?refresh=true").json()
+        canonical = self.client.get("/api/terminal/five-market?refresh=true").json()
+        self.assertEqual(canonical["mode"], "five_market_research_terminal")
+        self.assertEqual(canonical["market_groups"], legacy["market_groups"])
+        self.assertEqual(canonical["totals"], legacy["totals"])
+
+    def test_five_market_summary_route_alias_matches_legacy_summary(self):
+        legacy = self.client.get("/api/terminal/four-market/summary").json()
+        canonical = self.client.get("/api/terminal/five-market/summary").json()
+        self.assertEqual(canonical["markets"], legacy["markets"])
+        self.assertEqual(canonical["totals"], legacy["totals"])
+
     def test_offline_board_never_invents_a_price(self):
         body = self.client.get("/api/terminal/four-market?refresh=true").json()
         for market in body["markets"]:

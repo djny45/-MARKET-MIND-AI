@@ -137,7 +137,7 @@ class CommoditiesAdapterTests(unittest.TestCase):
     def test_brent_reference_alias_maps_to_provider_symbol(self):
         adapter = CommoditiesAdapter()
         now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \\
+        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \
              patch.object(adapter, "_get_json", return_value={
                  "s": "UKOUSD", "b": "74.0", "a": "74.2", "t": now_ms,
              }) as get_json:

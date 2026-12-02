@@ -25,7 +25,7 @@
       ],
       "parameters": {
         "method": "GET",
-        "url": "={{ $env.MARKET_MIND_API_BASE_URL + '/api/terminal/four-market?refresh=true' }}",
+        "url": "={{ $env.MARKET_MIND_API_BASE_URL + '/api/terminal/five-market?refresh=true' }}",
         "options": {
           "timeout": 15000
         },

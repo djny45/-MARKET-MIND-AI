@@ -174,7 +174,7 @@ class CommoditiesAdapterTests(unittest.TestCase):
     def test_provider_symbol_mismatch_is_unavailable(self):
         adapter = CommoditiesAdapter()
         now_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \\
+        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \
              patch.object(adapter, "_get_json", return_value={
                  "s": "XAGUSD", "b": "2387.42", "a": "2387.62", "t": now_ms,
              }):
@@ -186,7 +186,7 @@ class CommoditiesAdapterTests(unittest.TestCase):
     def test_stale_commodity_quote_is_unavailable(self):
         adapter = CommoditiesAdapter()
         old_ms = int((datetime.now(timezone.utc) - timedelta(minutes=3)).timestamp() * 1000)
-        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \\
+        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \
              patch.object(adapter, "_get_json", return_value={
                  "s": "XAUUSD", "b": "2387.42", "a": "2387.62", "t": old_ms,
              }):
@@ -198,7 +198,7 @@ class CommoditiesAdapterTests(unittest.TestCase):
     def test_future_commodity_timestamp_is_unavailable(self):
         adapter = CommoditiesAdapter()
         future_ms = int((datetime.now(timezone.utc) + timedelta(minutes=3)).timestamp() * 1000)
-        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \\
+        with patch.dict("os.environ", {"SIFTING_API_KEY": "test-secret"}), \
              patch.object(adapter, "_get_json", return_value={
                  "s": "XAUUSD", "b": "2387.42", "a": "2387.62", "t": future_ms,
              }):

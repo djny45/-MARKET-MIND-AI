@@ -673,7 +673,9 @@ class CommoditiesAdapter(_HttpAdapter):
             if not isinstance(payload, dict):
                 raise ProviderError("commodity quote response was not an object")
             returned_symbol = str(payload.get("s") or "").strip().upper()
-            if returned_symbol != provider_symbol.upper():
+            normalized_returned_symbol = returned_symbol.replace("/", "").replace("_", "").replace("-", "")
+            normalized_expected_symbol = provider_symbol.upper().replace("/", "").replace("_", "").replace("-", "")
+            if normalized_returned_symbol != normalized_expected_symbol:
                 raise ProviderError(
                     f"commodity quote symbol mismatch: expected {provider_symbol}, received {returned_symbol or 'missing'}"
                 )

@@ -85,6 +85,43 @@ class ProviderHealthTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ProviderHealthRegistry().register("   ")
 
+    def test_disconnect_degrades_previously_healthy_provider(self):
+        registry = ProviderHealthRegistry()
+        registry.record_success(batch(source="licensed-provider", status=DataStatus.LIVE, age_seconds=5))
+        registry.record_lifecycle_event("licensed-provider", "disconnected",
+                                        event_at=datetime.now(timezone.utc))
+        provider = registry.report()["providers"][0]
+        self.assertEqual(provider["health"], DEGRADED)
+        self.assertEqual(provider["lifecycle_state"], "disconnected")
+
+    def test_duplicate_disconnect_is_suppressed(self):
+        registry = ProviderHealthRegistry()
+        event_at = datetime.now(timezone.utc)
+        registry.record_lifecycle_event("provider-a", "disconnected", event_at=event_at,
+                                        event_id="disconnect-1")
+        registry.record_lifecycle_event("provider-a", "disconnected", event_at=event_at,
+                                        event_id="disconnect-1")
+        self.assertEqual(len(registry.report()["transitions"]), 1)
+
+    def test_heartbeat_does_not_attest_live_status(self):
+        registry = ProviderHealthRegistry()
+        registry.record_lifecycle_event("unattested-provider", "heartbeat",
+                                        event_at=datetime.now(timezone.utc))
+        provider = registry.report()["providers"][0]
+        self.assertIsNone(provider["status"])
+        self.assertEqual(provider["health"], DEGRADED)
+
+    def test_out_of_order_lifecycle_timestamp_does_not_move_last_event_backwards(self):
+        registry = ProviderHealthRegistry()
+        later = datetime.now(timezone.utc)
+        earlier = later - timedelta(minutes=1)
+        registry.record_lifecycle_event("provider-b", "disconnected", event_at=later,
+                                        event_id="later")
+        registry.record_lifecycle_event("provider-b", "connected", event_at=earlier,
+                                        event_id="earlier")
+        provider = registry.report()["providers"][0]
+        self.assertEqual(provider["last_lifecycle_event_at"], later.isoformat())
+
 
 if __name__ == "__main__":
     unittest.main()

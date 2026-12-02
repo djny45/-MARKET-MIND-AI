@@ -9,6 +9,8 @@ provider still requires an explicit license review and operator approval.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
+import json
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
@@ -48,6 +50,8 @@ class ProviderObservation:
     consecutive_failures: int = 0
     observations: int = 0
     warnings: list[str] = field(default_factory=list)
+    lifecycle_state: str = "unknown"
+    last_lifecycle_event_at: datetime | None = None
 
 
 def _aware_now() -> datetime:
@@ -79,6 +83,8 @@ class ProviderHealthRegistry:
     def __init__(self, licensing_gate: DataLicensingGate | None = None):
         self.licensing_gate = licensing_gate or DataLicensingGate()
         self._providers: dict[str, ProviderObservation] = {}
+        self._lifecycle_event_ids: set[tuple[str, str]] = set()
+        self._transitions: list[dict[str, Any]] = []
 
     def register(self, name: str, status: DataStatus | str | None = None) -> ProviderObservation:
         key = str(name).strip()
@@ -112,6 +118,63 @@ class ProviderHealthRegistry:
         observation.last_error = str(error)[:500]
         observation.consecutive_failures += 1
         observation.observations += 1
+        return observation
+
+
+    def record_lifecycle_event(
+        self,
+        provider: str,
+        event_type: str,
+        *,
+        event_at: datetime | None = None,
+        event_id: str | None = None,
+    ) -> ProviderObservation:
+        """Record provider connection lifecycle evidence without attesting data status."""
+        allowed = {"connected", "disconnected", "heartbeat", "reconnecting", "provider_error"}
+        kind = str(event_type).strip().lower()
+        if kind not in allowed:
+            raise ValueError(f"unsupported provider lifecycle event: {event_type}")
+        if event_at is not None and (event_at.tzinfo is None or event_at.utcoffset() is None):
+            raise ValueError("event_at must be timezone-aware")
+        timestamp = _as_aware(event_at) or _aware_now()
+        observation = self.register(provider)
+        stable_id = str(event_id).strip() if event_id is not None else hashlib.sha256(
+            json.dumps([observation.name, kind, timestamp.isoformat()], separators=(",", ":")).encode()
+        ).hexdigest()
+        if not stable_id:
+            raise ValueError("event_id must not be empty")
+        dedupe_key = (observation.name, stable_id)
+        if dedupe_key in self._lifecycle_event_ids:
+            return observation
+        self._lifecycle_event_ids.add(dedupe_key)
+
+        previous_health = self.health(observation)
+        previous_state = observation.lifecycle_state
+        current_event_at = _as_aware(observation.last_lifecycle_event_at)
+        is_latest = current_event_at is None or timestamp > current_event_at
+        if is_latest:
+            observation.lifecycle_state = kind
+            observation.last_lifecycle_event_at = timestamp
+
+            if kind in {"disconnected", "reconnecting", "provider_error"}:
+                observation.consecutive_failures = max(1, observation.consecutive_failures)
+                if kind == "provider_error":
+                    observation.last_error = "provider lifecycle error"
+            # A connect or heartbeat is transport evidence only. A new market-data
+            # batch must still arrive and pass the existing source/status checks.
+
+        current_health = self.health(observation)
+        if is_latest and (previous_state != kind or previous_health != current_health):
+            self._transitions.append({
+                "provider": observation.name,
+                "event_id": stable_id,
+                "event_type": kind,
+                "event_at": timestamp.isoformat(),
+                "previous_health": previous_health,
+                "health": current_health,
+                "previous_lifecycle_state": previous_state,
+                "lifecycle_state": kind,
+            })
         return observation
 
     def freshness(
@@ -159,6 +222,8 @@ class ProviderHealthRegistry:
                 "freshness": freshness,
                 "age_seconds": age,
                 "health": health,
+                "lifecycle_state": observation.lifecycle_state,
+                "last_lifecycle_event_at": observation.last_lifecycle_event_at.isoformat() if observation.last_lifecycle_event_at else None,
                 "consecutive_failures": observation.consecutive_failures,
                 "observations": observation.observations,
                 "last_error": observation.last_error or None,
@@ -170,6 +235,7 @@ class ProviderHealthRegistry:
             })
         return {
             "providers": providers,
+            "transitions": list(self._transitions),
             "research_only": True,
             "broker_execution": False,
             "live_provider_activation": "requires_license_review_and_operator_approval",

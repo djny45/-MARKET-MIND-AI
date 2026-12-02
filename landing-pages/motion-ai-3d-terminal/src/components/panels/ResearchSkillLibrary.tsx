@@ -47,12 +47,8 @@ export function ResearchSkillLibrary() {
   }, []);
 
   useEffect(() => {
-    if (!selected) {
-      setDetail(null);
-      return;
-    }
+    if (!selected) return;
     const controller = new AbortController();
-    setDetailLoading(true);
     fetch(`/api/skills/${encodeURIComponent(selected)}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const payload = await response.json().catch(() => null);
@@ -115,7 +111,11 @@ export function ResearchSkillLibrary() {
             <button
               key={skill.id}
               type="button"
-              onClick={() => setSelected(skill.id)}
+              onClick={() => {
+                setDetail(null);
+                setDetailLoading(true);
+                setSelected(skill.id);
+              }}
               aria-pressed={selected === skill.id}
               className={`w-full rounded-md border p-2 text-left transition-colors ${selected === skill.id ? "border-iris/50 bg-iris/10" : "border-line/50 bg-carbon/30 hover:border-line-bright"}`}
             >

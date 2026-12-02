@@ -15,6 +15,7 @@ import { formatCompact, formatPrice, type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
+import { OrderFlowLab } from "@/components/panels/OrderFlowLab";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 
 const CLOCKS = [
@@ -352,6 +353,8 @@ export function TerminalShell({
         </div>
 
         {researchBars ? <ResearchBarStrip data={researchBars} /> : null}
+
+        <OrderFlowLab />
 
         <MarketStrip
           sessions={snapshot.sessions}

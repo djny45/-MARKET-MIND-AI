@@ -14,6 +14,8 @@ import { FOCUS_COLOR, formatSignedPct } from "@/lib/ui";
 import { formatCompact, formatPrice, type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
+import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
+import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
 import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 
@@ -361,6 +363,9 @@ export function TerminalShell({
           selectedMarket={selectedMarket}
           onMarketChange={handleMarketChange}
         />
+
+        <FiveMarketQuotes />
+        <ResearchSkillLibrary />
 
         <div className="grid grid-cols-12 gap-3">
           <div className="order-2 col-span-12 xl:order-1 xl:col-span-3">

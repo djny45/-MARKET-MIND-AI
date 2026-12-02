@@ -61,6 +61,10 @@ export default function IntelligencePanel({ api }: Props) {
   }, [api])
 
   useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    const timer = window.setInterval(() => { void load() }, 30_000)
+    return () => window.clearInterval(timer)
+  }, [load])
 
   const fmt = (value: unknown) =>
     value === null || value === undefined ? '—'
@@ -75,15 +79,25 @@ export default function IntelligencePanel({ api }: Props) {
           <h2>Crypto · Gold · Order Flow · Sentiment</h2>
           <p>Official public endpoints only. Every observation carries source, event time and retrieval time. Third-party undocumented endpoints are not used.</p>
         </div>
-        <button type="button" className="soft-btn" onClick={() => void load()} disabled={state === 'loading'}>
-          {state === 'loading' ? 'LOADING…' : 'REFRESH INTELLIGENCE'}
-        </button>
+        <div className="intel-actions">
+          <span className="research-note">AUTO-REFRESH 30s · STATUS LABELS ARE SOURCE-VERIFIED</span>
+          <button type="button" className="soft-btn" onClick={() => void load()} disabled={state === 'loading'}>
+            {state === 'loading' ? 'LOADING…' : 'REFRESH INTELLIGENCE'}
+          </button>
+        </div>
       </div>
 
       {state === 'error' && <p className="news-error" role="alert">{error}</p>}
 
       {data && data.venues.length > 0 && (
         <>
+          <div className="overview-status intel-status-strip">
+            <span>UPDATED {data.generated_at}</span>
+            <span>{data.venues.filter(row => row.status === 'live').length} LIVE</span>
+            <span>{data.venues.filter(row => row.status === 'delayed').length} DELAYED</span>
+            <span>{data.venues.filter(row => row.status === 'historical').length} HISTORICAL</span>
+            <span>{data.venues.filter(row => row.status === 'unavailable').length} UNAVAILABLE</span>
+          </div>
           <div className="intel-grid">
             {(data.venues || []).map(row => (
               <article key={row.venue} className={`intel-card ${row.status}`}>

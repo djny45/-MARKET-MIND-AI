@@ -475,7 +475,7 @@ class StagingConfigPatchRequest(BaseModel):
 
 class AgentResearchMessageRequest(BaseModel):
  agent_id: str = Field(min_length=1, max_length=96)
- market_group: Literal["india", "us", "crypto", "forex"]
+ market_group: Literal["india", "us", "crypto", "forex", "commodities"]
  topic: Literal["macro", "correlation", "volatility", "liquidity", "breadth", "event", "data_quality", "research_note", "regime"]
  instrument_id: str | None = Field(default=None, max_length=96)
  source_refs: list[str] = Field(default_factory=list, max_length=20)
@@ -1163,10 +1163,11 @@ def provider_status():
 def nodes():
  return {"nodes":list(NODE_TYPES.values())}
 
-@app.get("/api/terminal/four-market")
+@app.get("/api/terminal/five-market")
+@app.get("/api/terminal/four-market")  # Backward-compatible legacy route.
 def four_market_terminal(markets: str | None = None, symbols: str | None = None,
                           refresh: bool = False):
- """Assemble verified quotes for the four research markets as one board.
+ """Assemble verified quotes for the five research markets as one board.
 
  Each quote carries its own source, event timestamp, retrieval time and a
  status label bound to operator attestation. A provider failure becomes an
@@ -1214,7 +1215,8 @@ def four_market_terminal(markets: str | None = None, symbols: str | None = None,
  )
  return snapshot
 
-@app.get("/api/terminal/four-market/summary")
+@app.get("/api/terminal/five-market/summary")
+@app.get("/api/terminal/four-market/summary")  # Backward-compatible legacy route.
 def four_market_terminal_summary():
  """Compact per-market freshness summary for the terminal header strip."""
  try:
@@ -1231,13 +1233,13 @@ def four_market_terminal_summary():
 
 @app.get("/api/terminal/providers")
 def four_market_providers():
- """Declared capabilities of the four market adapters and the label legend."""
+ """Declared capabilities of the five market adapters and the label legend."""
  return {
   "providers": adapter_manifest(),
   "legend": freshness_legend(),
   "market_groups": list(TERMINAL_MARKET_GROUPS),
   "attested_sources": sorted(attested_data_sources()),
-  "credentials_required": False,
+  "credentials_required": any(item["credentials_required"] for item in adapter_manifest()["adapters"]),
   "execution": {"paper_trading": False, "broker_execution": False, "real_money": False},
  }
 

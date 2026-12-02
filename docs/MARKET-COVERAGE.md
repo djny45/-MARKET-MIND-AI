@@ -38,9 +38,9 @@ Every normalized event should carry provider, instrument ID, venue, event type, 
 Stale, delayed, corrected, out-of-order or unlicensed data must be flagged. Never silently substitute one venue's price for another.
 
 
-## Four primary market groups
+## Five primary market groups
 
-The product organizes coverage into four top-level groups while retaining asset class as a separate dimension:
+The product organizes coverage into five top-level groups while retaining asset class as a separate dimension:
 
 | Market group | Initial reference examples | Coverage caveat |
 |---|---|---|
@@ -48,6 +48,7 @@ The product organizes coverage into four top-level groups while retaining asset 
 | US | NASDAQ/NYSE-listed equities and ETFs; S&P 500 and Treasury yield references | Reference examples only; venue data rights vary |
 | Crypto | BTC, ETH and SOL reference pairs | Venue-specific symbols and quote currencies must be mapped independently |
 | Forex | EURUSD, USDJPY, GBPUSD, USDINR and other major pairs | OTC market; no single consolidated tape |
+| Commodities | Spot gold and silver references; WTI, Brent and MCX futures | Spot and futures are distinct; futures require contract month and appropriate data entitlement |
 
 The API uses `market_group` for these domains and retains `market` for asset class. Example: `GET /api/instruments?market_group=india&market=equities`.
 

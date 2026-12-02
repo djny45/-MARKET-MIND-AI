@@ -13,6 +13,7 @@ import CoverageTools from './CoverageTools'
 import FourMarketTerminal from './FourMarketTerminal'
 import FourMarketChart from './FourMarketChart'
 import IntelligencePanel from './IntelligencePanel'
+import SkillLibraryPanel from './SkillLibraryPanel'
 import ResearchViews from './ResearchViews'
 import CommunicationPanel from './CommunicationPanel'
 import DailyIntelligencePanel from './DailyIntelligencePanel'
@@ -351,6 +352,7 @@ export default function App() {
   {id:'AGENT_POSITIONS',label:'AGENT POSITIONS',icon:Activity},
   {id:'LEARNING',label:'LEARNING LAB',icon:BrainCircuit},
   {id:'WORKERS',label:'AGENT DIRECTORY',icon:BrainCircuit},
+   {id:'SKILLS',label:'SKILL LIBRARY',icon:Boxes},
   {id:'RUNS',label:'RUNS',icon:History,action:refreshExecutionRuns},
   {id:'SCREENER',label:'SCREENER',icon:Search,action:loadMarketOverview},
   {id:'COVERAGE',label:'COVERAGE',icon:Grid2X2,action:loadMarketOverview},
@@ -589,7 +591,7 @@ export default function App() {
    <div className="sidebar-bottom"><ShieldCheck size={15}/><span>Governed research environment<small>Data provenance · audit trail</small></span></div>
    <AuthPanel api={API} onIdentity={setIdentity}/>
   </aside>
-  {activeTab==='DAILY'?<DailyIntelligencePanel api={API}/>:activeTab==='MARKETS'?<section className="terminal-stack"><FourMarketTerminal api={API} onSelectSymbol={(symbol:string)=>{setResearchSymbol(symbol);setActiveTab('RESEARCH')}}/><FourMarketChart api={API}/><IntelligencePanel api={API}/><ResearchViews api={API}/><CommunicationPanel api={API}/></section>:opsPanel?<section className="overview-area">
+  {activeTab==='SKILLS'?<SkillLibraryPanel api={API}/>:activeTab==='DAILY'?<DailyIntelligencePanel api={API}/>:activeTab==='MARKETS'?<section className="terminal-stack"><FourMarketTerminal api={API} onSelectSymbol={(symbol:string)=>{setResearchSymbol(symbol);setActiveTab('RESEARCH')}}/><FourMarketChart api={API}/><IntelligencePanel api={API}/><ResearchViews api={API}/><CommunicationPanel api={API}/></section>:opsPanel?<section className="overview-area">
     <div className="overview-heading"><div><span className="eyebrow">MARKET-MIND-AI / OPERATIONS</span><h1>{activeTab.replace(/_/g,' ')}</h1><p>Live backend status. No synthetic or fabricated values are presented as market data.</p></div></div>
     <div className="coverage-main">{opsPanel}</div>
    </section>:activeTab==='SCREENER'||activeTab==='COVERAGE'?<section className="overview-area">

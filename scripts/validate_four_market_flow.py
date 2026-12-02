@@ -11,7 +11,8 @@ from app.main import app
 client = TestClient(app)
 rows = []
 for group, symbol in [
-    ("us", "AAPL"), ("india", "RELIANCE"), ("forex", "EURUSD"), ("crypto", "BTCUSD")
+    ("us", "AAPL"), ("india", "RELIANCE"), ("forex", "EURUSD"),
+    ("crypto", "BTCUSD"), ("commodities", "XAUUSD")
 ]:
     body = client.get(
         f"/api/terminal/four-market?markets={group}&symbols={group}:{symbol}&refresh=true"

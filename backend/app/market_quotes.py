@@ -1,4 +1,4 @@
-"""Normalized, provider-neutral market quotes for the four research markets.
+"""Normalized, provider-neutral market quotes for the five research markets.
 
 A quote is the smallest honest unit of market data: one symbol, one venue, one
 price, one timestamp, and an explicit label saying *what kind* of observation
@@ -32,7 +32,7 @@ from .market_data import DataStatus
 
 #: The four first-class research domains. Kept identical to
 #: ``instruments._RAW_INSTRUMENTS`` market-group values on purpose.
-MARKET_GROUPS: tuple[str, ...] = ("india", "us", "crypto", "forex")
+MARKET_GROUPS: tuple[str, ...] = ("india", "us", "crypto", "forex", "commodities")
 
 #: Display label for each status. The UI renders these verbatim so an operator
 #: can never read "live" out of a historical or synthetic observation.
@@ -89,6 +89,8 @@ class MarketQuote(BaseModel):
     exchange: str = Field(min_length=1, max_length=64)
     currency: str = Field(min_length=3, max_length=12)
     instrument_id: str | None = Field(default=None, max_length=96)
+    price_unit: str | None = Field(default=None, max_length=80)
+    benchmark: str | None = Field(default=None, max_length=120)
 
     last: float | None = Field(default=None, gt=0)
     bid: float | None = Field(default=None, gt=0)
@@ -129,7 +131,7 @@ class MarketQuote(BaseModel):
             return None
         normalized = value.strip().lower()
         if normalized not in MARKET_GROUPS:
-            raise ValueError("market_group must be one of india, us, crypto, forex")
+            raise ValueError("market_group must be one of india, us, crypto, forex, commodities")
         return normalized
 
     @field_validator("currency")

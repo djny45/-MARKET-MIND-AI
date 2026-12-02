@@ -670,6 +670,13 @@ class CommoditiesAdapter(_HttpAdapter):
         )
         try:
             payload = self._get_json(url)
+            if not isinstance(payload, dict):
+                raise ProviderError("commodity quote response was not an object")
+            returned_symbol = str(payload.get("s") or "").strip().upper()
+            if returned_symbol != provider_symbol.upper():
+                raise ProviderError(
+                    f"commodity quote symbol mismatch: expected {provider_symbol}, received {returned_symbol or 'missing'}"
+                )
             bid = self._finite(payload.get("b"))
             ask = self._finite(payload.get("a"))
             stamp = self._finite(payload.get("t"))
@@ -681,7 +688,9 @@ class CommoditiesAdapter(_HttpAdapter):
                 raise ProviderError("commodity quote omitted its event timestamp")
             observed_at = datetime.fromtimestamp(stamp / 1000.0, tz=timezone.utc)
             if observed_at > retrieved_at:
-                observed_at = retrieved_at
+                raise ProviderError("commodity quote event timestamp is in the future")
+            if (retrieved_at - observed_at).total_seconds() > 60:
+                raise ProviderError("commodity quote is stale: event timestamp is older than 60 seconds")
         except (ProviderError, ValueError, OverflowError, OSError) as exc:
             return self.unavailable(
                 symbol=symbol, name=name, asset_class=asset_class,

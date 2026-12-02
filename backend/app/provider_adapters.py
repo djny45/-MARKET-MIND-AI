@@ -648,6 +648,14 @@ class CommoditiesAdapter(_HttpAdapter):
     ) -> MarketQuote:
         retrieved_at = _utc_now()
         requested_symbol = symbol.strip().upper()
+        api_key = os.environ.get("SIFTING_API_KEY", "").strip()
+        if not api_key:
+            return self.unavailable(
+                symbol=symbol, name=name, asset_class=asset_class,
+                market_group="commodities", exchange=exchange, currency=currency,
+                reason="SIFTING_API_KEY is not configured on the backend",
+                timestamp=retrieved_at, instrument_id=instrument_id,
+            )
         provider_symbol = self._SYMBOLS.get(requested_symbol)
         if provider_symbol is None:
             return self.unavailable(

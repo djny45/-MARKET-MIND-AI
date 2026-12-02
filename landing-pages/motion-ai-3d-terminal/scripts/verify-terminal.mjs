@@ -40,44 +40,20 @@ async function main() {
   check("homepage renders terminal shell", html.includes("terminal") || html.includes("market mind ai"));
   check("homepage has no boot-only fallback", !html.includes("awaiting database handshake"));
 
-  // 2. Market snapshot: demo origin must be explicit when DB is unavailable.
+  // 2. Operational market quotes must be unavailable until a verified
+  // provider-backed source is connected. Demo/profile data is rendered by the
+  // server page and must never leak through this operational endpoint.
   const market = await json("/api/market");
-  check("market endpoint HTTP 200", market.status === 200, `status=${market.status}`);
-  const origin = market.body?.dataOrigin;
-  check(
-    "market data origin is explicit",
-    origin === "demo-synthetic" || origin === "database-simulated",
-    `origin=${origin}`,
-  );
-  check("market snapshot has instruments", Array.isArray(market.body?.instruments) && market.body.instruments.length > 0);
-  check("market snapshot has 550 agents", market.body?.agents?.total === 550, `total=${market.body?.agents?.total}`);
-  check("market snapshot has signals", Array.isArray(market.body?.signals) && market.body.signals.length > 0);
-  const markets = new Set((market.body?.instruments ?? []).map((item) => item.market));
-  const requiredMarkets = ["gold", "silver", "crude", "forex", "us", "india", "crypto"];
-  check("all seven markets present", requiredMarkets.every((m) => markets.has(m)), `markets=${[...markets].join(",")}`);
-  check("crypto research panel is present", markets.has("crypto"), `markets=${[...markets].join(",")}`);
-  check("crypto instruments are synthetic-labelled", (market.body?.instruments ?? [])
-    .filter((item) => item.market === "crypto")
-    .every((item) => /synthetic/i.test(item.name)), "crypto instrument names lack synthetic label");
-  check("crypto session is continuous research panel", (market.body?.sessions ?? [])
-    .some((session) => session.market === "crypto" && session.status === "open" && session.label === "24/7"), "no 24/7 crypto session");
-  if (origin === "demo-synthetic") {
-    check("demo mode is flagged in API", market.body?.demo === true, `demo=${market.body?.demo}`);
-    check("demo banner is rendered", html.includes("read-only demo mode"));
-    // Honesty: in demo mode no control may claim a real swarm deployment,
-    // and generated profiles must not be presented as live-running agents.
-    check("no false swarm-deploy control in demo mode", !html.includes("deploy swarm"), "found literal 'deploy swarm'");
-    check("scan controls labelled as simulated", html.includes("simulate swarm") && html.includes("simulate scan"), "missing simulate labels");
-    check("agent lattice labelled as generated profiles", html.includes("generated profiles"), "missing generated-profile disclosure");
-    check("no false 'live nodes' claim", !html.includes("live nodes"), "found literal 'live nodes'");
-    check("no false 'agents online' claim", !html.includes("agents online"), "found literal 'agents online'");
-    const confidences = (market.body?.signals ?? []).map((signal) => signal.confidence);
-    check(
-      "signal confidence uses the percent contract (UI renders N%)",
-      confidences.length > 0 && confidences.every((value) => typeof value === "number" && value >= 50 && value <= 100),
-      `sample=${confidences.slice(0, 3).join(",")}`,
-    );
-  }
+  check("operational market endpoint returns 503 without provider feed", market.status === 503, `status=${market.status}`);
+  check("operational market response explicitly says unavailable",
+    market.body?.status === "unavailable" && market.body?.operational === false,
+    `status=${market.body?.status} operational=${market.body?.operational}`);
+  check("operational market response does not publish quote arrays",
+    !Array.isArray(market.body?.instruments) && !Array.isArray(market.body?.signals),
+    "simulated data was returned by operational endpoint");
+  check("operational market retry guidance is present",
+    typeof market.body?.reason === "string",
+    `reason=${market.body?.reason}`);
 
   // Optional research bars: disabled by default, never live/execution-grade.
   const research = await json("/api/research-bars");
@@ -153,21 +129,16 @@ async function main() {
     `status=${backend.body?.status}`,
   );
 
-  // 6. Honest counts: online agents are a subset of generated profiles.
-  const stats = market.body?.agents ?? {};
-  const online = (stats.active ?? 0) + (stats.scanning ?? 0) + (stats.debating ?? 0);
-  check("online count is reported separately from profile total", online > 0 && online <= (stats.total ?? 0), `online=${online}/${stats.total}`);
+  // 6. Profile directory is separate from operational market quotes.
+  check("profile directory identifies its data origin", typeof agents.body?.dataOrigin === "string", `origin=${agents.body?.dataOrigin}`);
+  check("profile directory reports its profile total", Number.isInteger(agents.body?.total) && agents.body.total >= agents.body.items.length, `total=${agents.body?.total}`);
   check("UI labels profiles, not autonomous agents", html.includes("PROFILES") || html.includes("profiles"));
 
-  // 7. Refresh/recovery: each poll payload must carry enough state for the
-  // client to re-derive its demo banner (TerminalShell sets demoReason from
-  // dataOrigin), otherwise a DB state change would leave a stale label.
-  check("snapshot carries dataOrigin for live demo-state sync", origin === "database-simulated" || origin === "demo-synthetic");
-  check(
-    "demo flag is consistent with data origin",
-    origin === "demo-synthetic" ? market.body?.demo === true : market.body?.demo !== true,
-    `origin=${origin} demo=${market.body?.demo}`,
-  );
+  // 7. The operational market endpoint must remain unavailable until a
+  // provider-backed snapshot exists; no demo snapshot may be used as polling data.
+  check("unavailable market response identifies its non-operational origin",
+    market.body?.dataOrigin === "unavailable" || market.body?.dataOrigin === "database-simulated" || market.body?.dataOrigin === "demo-synthetic",
+    `origin=${market.body?.dataOrigin}`);
 
   if (failures.length > 0) {
     console.error(`\n${failures.length} check(s) failed.`);

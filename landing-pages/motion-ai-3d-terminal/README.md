@@ -34,7 +34,7 @@ src/app/
   globals.css              design system (dark, iris/aqua, mono)
   icon.svg
   api/
-    market/route.ts        GET  /api/market   -> getSnapshot()
+    market/route.ts        GET  /api/market   -> provider-backed snapshot only; HTTP 503 otherwise
     agents/route.ts        GET  /api/agents   -> listAgents()  (q/focus/status/sort/page/perPage)
     agents/[id]/route.ts   GET  /api/agents/:id -> getAgentDetail()
     signals/route.ts       GET  /api/signals  -> getRecentSignals() (limit 1..80)
@@ -103,7 +103,7 @@ npm run dev                     # http://localhost:3000
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | No | PostgreSQL connection string. If unset/unreachable the app still boots in labelled read-only synthetic demo mode; `/api/health` reports the real state and data endpoints return HTTP 200 with `dataOrigin: "demo-synthetic"`. |
+| `DATABASE_URL` | No | PostgreSQL connection string. If unset/unreachable the app still boots in labelled read-only synthetic demo mode; `/api/health` reports the real state. The initial page and profile/research endpoints may show explicitly labelled synthetic data. The operational `/api/market` endpoint returns HTTP 503 without a verified provider-backed feed; it never publishes synthetic quote arrays. |
 | `DATABASE_TIMEOUT_MS` | No | Hard deadline for every browser-facing database request (default 4000 ms), applied by `withDatabaseTimeout()` on all data routes. Prevents an unreachable database from hanging the page forever. |
 | `MARKET_MIND_API_URL` | No | Optional FastAPI backend base URL. Empty = fully self-contained local demo. |
 | `MARKET_MIND_API_TOKEN` | No | Optional bearer token for a backend that requires it. Never commit. |
@@ -139,7 +139,7 @@ Verify the unreachable-database regression:
 
 | Method | Path | Query / body | Notes |
 | --- | --- | --- | --- |
-| GET | `/api/market` | — | `getSnapshot()`; `no-store` |
+| GET | `/api/market` | — | Provider-backed snapshot only; HTTP 503 (`status: "unavailable"`, `operational: false`) unless a verified `provider-live` or `provider-delayed` source is connected; `no-store` |
 | GET | `/api/agents` | `q, focus, status, sort, page, perPage` | `listAgents()`; `no-store` |
 | GET | `/api/agents/[id]` | — | `getAgentDetail()` |
 | GET | `/api/signals` | `limit` (clamped 1–80) | `getRecentSignals()` |

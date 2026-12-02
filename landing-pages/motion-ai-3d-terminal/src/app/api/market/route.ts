@@ -2,17 +2,79 @@ import { loadSnapshot } from "@/lib/snapshot";
 
 export const dynamic = "force-dynamic";
 
+type ProviderBackedOrigin = "provider-live" | "provider-delayed";
+
+function isProviderBackedOrigin(origin: string): origin is ProviderBackedOrigin {
+  return origin === "provider-live" || origin === "provider-delayed";
+}
+
 /**
- * Returns a snapshot. When the database is unavailable this returns a
- * clearly-labelled synthetic demo snapshot with HTTP 200 so the terminal
- * remains usable; `demo: true` and `dataOrigin: "demo-synthetic"` distinguish
- * it from database-backed simulation. Never claims live market data.
+ * Returns only provider-backed snapshots. Demo and database-simulated data
+ * remain unavailable on the operational market endpoint.
  */
 export async function GET() {
-  const { snapshot, demo, reason } = await loadSnapshot();
-  return Response.json(
-    // reason is a fixed, non-sensitive string; detailed errors stay in server logs.
-    { ...snapshot, demo, demoReason: reason },
-    { headers: { "Cache-Control": "no-store, max-age=0" } },
-  );
+  try {
+    const { snapshot, demo, reason } = await loadSnapshot();
+
+    if (demo) {
+      return Response.json(
+        {
+          status: "unavailable",
+          operational: false,
+          dataOrigin: "unavailable",
+          reason: reason ?? "database unavailable",
+        },
+        {
+          status: 503,
+          headers: {
+            "Cache-Control": "no-store, max-age=0",
+            "Retry-After": "15",
+          },
+        },
+      );
+    }
+
+    if (!isProviderBackedOrigin(snapshot.dataOrigin)) {
+      return Response.json(
+        {
+          status: "unavailable",
+          operational: false,
+          dataOrigin: snapshot.dataOrigin,
+          reason: "No verified provider-backed market feed is connected.",
+        },
+        {
+          status: 503,
+          headers: {
+            "Cache-Control": "no-store, max-age=0",
+            "Retry-After": "15",
+          },
+        },
+      );
+    }
+
+    return Response.json(
+      {
+        ...snapshot,
+        status: "available",
+        operational: true,
+      },
+      { headers: { "Cache-Control": "no-store, max-age=0" } },
+    );
+  } catch {
+    return Response.json(
+      {
+        status: "unavailable",
+        operational: false,
+        dataOrigin: "unavailable",
+        reason: "Market data service is temporarily unavailable.",
+      },
+      {
+        status: 503,
+        headers: {
+          "Cache-Control": "no-store, max-age=0",
+          "Retry-After": "15",
+        },
+      },
+    );
+  }
 }

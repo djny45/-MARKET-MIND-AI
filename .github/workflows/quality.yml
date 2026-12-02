@@ -573,7 +573,7 @@ jobs:
         with:
           node-version: '22'
       - run: cd frontend && npm ci
-            - name: Install Chromium and OS dependencies (retry transient package mirror failures)
+      - name: Install Chromium and OS dependencies (retry transient package mirror failures)
         working-directory: frontend
         shell: bash
         run: |

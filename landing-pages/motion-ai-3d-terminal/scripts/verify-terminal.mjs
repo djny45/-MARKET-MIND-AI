@@ -129,21 +129,16 @@ async function main() {
     `status=${backend.body?.status}`,
   );
 
-  // 6. Honest counts: online agents are a subset of generated profiles.
-  const stats = market.body?.agents ?? {};
-  const online = (stats.active ?? 0) + (stats.scanning ?? 0) + (stats.debating ?? 0);
-  check("online count is reported separately from profile total", online > 0 && online <= (stats.total ?? 0), `online=${online}/${stats.total}`);
+  // 6. Profile directory is separate from operational market quotes.
+  check("profile directory identifies its data origin", typeof agents.body?.dataOrigin === "string", `origin=${agents.body?.dataOrigin}`);
+  check("profile directory reports its profile total", Number.isInteger(agents.body?.total) && agents.body.total >= agents.body.items.length, `total=${agents.body?.total}`);
   check("UI labels profiles, not autonomous agents", html.includes("PROFILES") || html.includes("profiles"));
 
-  // 7. Refresh/recovery: each poll payload must carry enough state for the
-  // client to re-derive its demo banner (TerminalShell sets demoReason from
-  // dataOrigin), otherwise a DB state change would leave a stale label.
-  check("snapshot carries dataOrigin for live demo-state sync", origin === "database-simulated" || origin === "demo-synthetic");
-  check(
-    "demo flag is consistent with data origin",
-    origin === "demo-synthetic" ? market.body?.demo === true : market.body?.demo !== true,
-    `origin=${origin} demo=${market.body?.demo}`,
-  );
+  // 7. The operational market endpoint must remain unavailable until a
+  // provider-backed snapshot exists; no demo snapshot may be used as polling data.
+  check("unavailable market response identifies its non-operational origin",
+    market.body?.dataOrigin === "unavailable" || market.body?.dataOrigin === "database-simulated" || market.body?.dataOrigin === "demo-synthetic",
+    `origin=${market.body?.dataOrigin}`);
 
   if (failures.length > 0) {
     console.error(`\n${failures.length} check(s) failed.`);

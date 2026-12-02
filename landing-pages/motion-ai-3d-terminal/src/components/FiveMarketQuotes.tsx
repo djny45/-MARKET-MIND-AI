@@ -64,7 +64,7 @@ function statusTone(status: string): string {
 export function FiveMarketQuotes() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -85,16 +85,17 @@ export function FiveMarketQuotes() {
       setSnapshot(payload as Snapshot);
       setError(null);
       setCheckedAt(new Date().toISOString());
+      setLoading(false);
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
       setError(cause instanceof Error ? cause.message : "Research API unavailable");
-    } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true);
     void load(controller.signal);
     const timer = setInterval(() => void load(), 60_000);
     return () => {

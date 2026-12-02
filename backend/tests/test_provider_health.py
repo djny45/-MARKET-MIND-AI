@@ -122,6 +122,18 @@ class ProviderHealthTests(unittest.TestCase):
         provider = registry.report()["providers"][0]
         self.assertEqual(provider["last_lifecycle_event_at"], later.isoformat())
 
+    def test_out_of_order_event_does_not_replace_current_lifecycle_state(self):
+        registry = ProviderHealthRegistry()
+        later = datetime.now(timezone.utc)
+        earlier = later - timedelta(minutes=1)
+        registry.record_lifecycle_event("provider-c", "disconnected", event_at=later,
+                                        event_id="later-state")
+        registry.record_lifecycle_event("provider-c", "connected", event_at=earlier,
+                                        event_id="stale-state")
+        provider = registry.report()["providers"][0]
+        self.assertEqual(provider["lifecycle_state"], "disconnected")
+        self.assertEqual(provider["last_lifecycle_event_at"], later.isoformat())
+
 
 if __name__ == "__main__":
     unittest.main()

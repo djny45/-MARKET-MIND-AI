@@ -64,7 +64,7 @@ function statusTone(status: string): string {
 export function FiveMarketQuotes() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -95,7 +95,6 @@ export function FiveMarketQuotes() {
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
     void load(controller.signal);
     const timer = setInterval(() => void load(), 60_000);
     return () => {

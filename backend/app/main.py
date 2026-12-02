@@ -1166,7 +1166,7 @@ def nodes():
 @app.get("/api/terminal/four-market")
 def four_market_terminal(markets: str | None = None, symbols: str | None = None,
                           refresh: bool = False):
- """Assemble verified quotes for the four research markets as one board.
+ """Assemble verified quotes for the five research markets as one board.
 
  Each quote carries its own source, event timestamp, retrieval time and a
  status label bound to operator attestation. A provider failure becomes an
@@ -1231,7 +1231,7 @@ def four_market_terminal_summary():
 
 @app.get("/api/terminal/providers")
 def four_market_providers():
- """Declared capabilities of the four market adapters and the label legend."""
+ """Declared capabilities of the five market adapters and the label legend."""
  return {
   "providers": adapter_manifest(),
   "legend": freshness_legend(),

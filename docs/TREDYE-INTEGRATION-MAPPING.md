@@ -192,3 +192,55 @@ existing modules only (checklist: `TREDYE-MASTER-EXECUTION-CHECKLIST.md`):
 Browser evidence: `docs/external-evidence/screenshots/research-views-options.png`,
 `four-market-master-execution-full.png`, `research-views-evidence.json`
 (7 tabs, real Deribit options payload, 0 console errors).
+
+
+---
+
+## Retrospective source audit — 2 December 2026
+
+The full four-page `tredye_full_reverse_engineering_report.pdf` (analysis dated
+26 November 2026) is now available in the project owner's Library and has been
+reviewed. This supplements the original implementation note above: the
+original implementation workspace did not contain the PDF, so the earlier
+implementation was not based on a complete PDF review.
+
+### Source-derived requirements and current boundary
+
+| Report finding | MARKET-MIND-AI evidence / status | Audit result |
+| --- | --- | --- |
+| Public crypto feeds: OKX primary; Coinbase, Bybit, Kraken, Deribit and Hyperliquid | `exchange_intelligence.py` contains bounded public endpoint adapters and snapshot functions; provider status is HISTORICAL without attestation | **PARTIAL** — snapshot/reference research exists; this is not equivalent to Tredye's browser-side live feed |
+| BTC/ETH spot, perpetual, futures and venue-specific instruments | Current adapter endpoints are predominantly fixed BTC examples; instrument registry has distinct contracts | **PARTIAL** — do not imply full multi-asset/venue coverage without per-instrument endpoint tests |
+| Gold instruments: XAU-USDT-SWAP, XAUT-USDT and PAXG-USDT | CoinGecko PAXG reference is tokenized gold; commodity board's adapter is deliberately disabled and returns UNAVAILABLE | **GAP** — no verified XAU spot or gold perpetual feed; PAXG is not a substitute |
+| OKX order books, liquidations, funding, OI, candles, taker volume, long/short ratios and mark price | Research functions and stored-event analytics exist; some endpoints were observed unavailable (HTTP 404) and order-book snapshots are not a full depth stream | **PARTIAL** — preserve explicit unavailable states; do not claim every Tredye metric is available |
+| Deribit options chain, DVOL and perpetual summaries | Public research functions exist in `exchange_intelligence.py` | **PARTIAL** — requires endpoint-level freshness, symbol coverage and provenance checks before any LIVE claim |
+| Hyperliquid funding and open interest | Adapter capability is declared; inspect actual functions and tests before claiming complete coverage | **NOT VERIFIED IN THIS AUDIT** |
+| Coinbase USD/INR reference rate and trade stream | USD/INR reference endpoint exists; it is not an executable FX quote | **PARTIAL** — trade-stream coverage is not established by the reference-rate function |
+| Alternative.me Fear & Greed | Daily public sentiment adapter exists | **IMPLEMENTED AS HISTORICAL RESEARCH**, not a trading signal |
+| Seven research views: Overview, Money flow, Order flow, OI/Funding & Basis, Options, Liquidations, Backtest | Existing research views and APIs are documented in the implementation record | **PARTIAL** — view presence does not prove every source metric is populated or live |
+| Live order-flow trade dots sized by notional, directional colouring and liquidation markers | Existing trade-flow calculations and chart markers are present | **PARTIAL** — stored-event analytics/visualization are not proof of a continuous live stream |
+| NSE data only after a user connects their own broker; credentials and prices stay client-side; sample data otherwise | MARKET-MIND-AI intentionally has no broker OAuth, broker credentials, live NSE broker feed or execution path | **OUT OF SCOPE BY DESIGN** — keep broker connections disabled and do not copy/store credentials |
+| Strictly read-only; no order placement, modification or cancellation | MARKET-MIND-AI remains research-only | **RETAINED SAFETY BOUNDARY** |
+
+### Required next acceptance work
+
+1. Add fixture-backed, per-instrument coverage tests for the existing public
+   adapters (BTC, ETH and each supported gold representation); never treat a
+   successful BTC probe as proof of all-symbol support.
+2. Verify each advertised OKX/Deribit/Hyperliquid metric against its exact
+   endpoint, response schema, event timestamp, retrieval timestamp and
+   failure-state behavior. Keep HTTP 404 or unsupported endpoints explicitly
+   unavailable.
+3. Distinguish snapshot polling from WebSocket/streaming data in API contracts
+   and UI labels. A cached REST snapshot must not be described as a live stream.
+4. Keep gold spot, tokenized gold and gold derivatives as separate instrument
+   classes. Do not label PAXG as XAU spot or as an MCX contract.
+5. Keep Indian broker/NSE integration out of scope unless a separately
+   approved, user-controlled, read-only architecture is designed and reviewed.
+   No broker secrets, OAuth tokens or account data may be routed through agents.
+6. Preserve provider licensing/attestation gates. Public endpoint accessibility
+   alone is not permission to redistribute data or claim a LIVE feed.
+
+This audit is based on the supplied reverse-engineering report and the
+repository files reviewed on 2 December 2026. The report itself states that
+full REA decompilation and AgentEnv capture were not performed; its observations
+are therefore not a complete source-code specification.

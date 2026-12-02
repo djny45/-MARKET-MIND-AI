@@ -8,7 +8,7 @@ const TIMEOUT_MS = 8000;
  * Server-side, read-only proxy for the normalized five-market research board.
  * Provider credentials and backend tokens never enter the browser bundle.
  */
-export async function GET(request: Request) {
+export async function GET() {
   const base = process.env.MARKET_MIND_API_URL?.replace(/\/$/, "");
   if (!base) {
     return NextResponse.json(
@@ -30,13 +30,13 @@ export async function GET(request: Request) {
       cache: "no-store",
       signal: controller.signal,
     });
-    const payload = await upstream.json().catch(() => null);
     if (!upstream.ok) {
       return NextResponse.json(
         { status: "unavailable", detail: `Research API returned HTTP ${upstream.status}`, markets: [] },
         { status: upstream.status, headers: { "Cache-Control": "no-store" } },
       );
     }
+    const payload = await upstream.json();
     return NextResponse.json(payload, {
       headers: { "Cache-Control": "no-store" },
     });

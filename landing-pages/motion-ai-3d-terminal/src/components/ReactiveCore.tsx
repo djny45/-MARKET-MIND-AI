@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Scene } from "@/components/Scene";
 import { Chip } from "@/components/ui";
 import {
@@ -11,6 +11,9 @@ import {
 import { MARKETS, formatPrice, type MarketKey } from "@/lib/market";
 import type { AgentStats, ConsensusView, InstrumentView, SignalView } from "@/lib/types";
 import { deriveSceneTelemetry } from "@/lib/scene";
+
+type AgentMapRecord = { id: number; codename: string; role: string; focus: string; specialty: string; status: string };
+type AgentMapSnapshot = { dataOrigin: "database-simulated"; asOf: string; expectedAgentCount: number; returnedAgentCount: number; complete: boolean; statusCounts: Record<string, number>; agents: AgentMapRecord[] };
 
 /**
  * The single reactive 3D element of the terminal.
@@ -54,20 +57,49 @@ export function ReactiveCore({
   // ---- swarm → scene telemetry -------------------------------------------
   const { working, activity, energy, speed, opacity } = deriveSceneTelemetry(stats, signals.length);
 
-  // Stable, memoised lattice of all 550 agents (grouped per desk).
+  // Load the persistent-ID roster. If unavailable, keep the existing aggregate
+  // lattice but label it as preview data rather than implying a verified roster.
+  const [agentMap, setAgentMap] = useState<AgentMapSnapshot | null>(null);
+  const [agentMapUnavailable, setAgentMapUnavailable] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const refresh = async () => {
+      try {
+        const response = await fetch("/api/agent-map", { cache: "no-store" });
+        if (!response.ok) throw new Error("Agent map unavailable");
+        const snapshot = (await response.json()) as AgentMapSnapshot;
+        if (!snapshot.complete || snapshot.returnedAgentCount !== 550 || snapshot.agents.length !== 550) {
+          throw new Error("Incomplete agent map");
+        }
+        if (alive) { setAgentMap(snapshot); setAgentMapUnavailable(false); }
+      } catch {
+        if (alive) { setAgentMap(null); setAgentMapUnavailable(true); }
+      }
+    };
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 30_000);
+    return () => { alive = false; window.clearInterval(interval); };
+  }, []);
+
   const lattice = useMemo(() => {
+    if (agentMap?.complete) {
+      return agentMap.agents.map((agent) => ({
+        key: String(agent.id), agentId: agent.id, codename: agent.codename, status: agent.status,
+        color: FOCUS_COLOR[agent.focus] ?? "#8a90ac",
+      }));
+    }
     const groups = stats.byFocus.filter((row) => row.count > 0);
-    const cells: { key: string; color: string; focus: string }[] = [];
+    const cells: { key: string; agentId?: number; codename?: string; status?: string; color: string }[] = [];
     groups.forEach((group) => {
       const color = FOCUS_COLOR[group.focus] ?? "#8a90ac";
-      for (let i = 0; i < group.count; i += 1) {
-        cells.push({ key: `${group.focus}-${i}`, color, focus: group.focus });
-      }
+      for (let i = 0; i < group.count; i += 1) cells.push({ key: `${group.focus}-${i}`, color });
     });
-    return cells;
-  }, [stats.byFocus]);
+    return cells.slice(0, 550);
+  }, [agentMap, stats.byFocus]);
 
   const visibleLattice = lattice.slice(0, 550);
+  const verifiedAgentMap = agentMap?.complete === true;
   const consensusView = consensus.find((item) => item.market === selectedMarket);
   const biasColor =
     consensusView?.bias === "long" ? "#5fe6a6" : consensusView?.bias === "short" ? "#fd7f95" : "#f6c76b";
@@ -109,7 +141,7 @@ export function ReactiveCore({
               </span>
             </div>
             <p className="mt-1 font-mono text-[9px] tracking-[0.15em] text-muted uppercase">
-              {stats.total.toLocaleString()} generated profiles driving one shader
+              {verifiedAgentMap ? "550 persistent IDs" : "aggregate preview profiles"} driving one shader
               <span className="text-iris"> · {Math.round(energy * 100)}% energy</span>
             </p>
           </div>
@@ -150,8 +182,8 @@ export function ReactiveCore({
         {/* ── agent lattice: every one of the 550, tinted per desk ──────── */}
         <div className="pointer-events-none absolute inset-x-3.5 bottom-[74px]">
           <div className="mb-1 flex items-center justify-between font-mono text-[8px] tracking-[0.14em] text-muted/80 uppercase">
-            <span>agent lattice · {visibleLattice.length} generated profiles</span>
-            <span className="text-aqua/80">desk tinted</span>
+            <span>agent lattice · {visibleLattice.length} {verifiedAgentMap ? "persistent agents" : "preview profiles"}</span>
+            <span className="text-aqua/80">{verifiedAgentMap ? "stable IDs · database-simulated" : agentMapUnavailable ? "roster unavailable · preview only" : "loading roster"}</span>
           </div>
           <div
             className="grid gap-[2px]"
@@ -161,10 +193,12 @@ export function ReactiveCore({
             {visibleLattice.map((cell, index) => (
               <span
                 key={cell.key}
+                title={cell.agentId ? `Agent ${cell.agentId} · ${cell.codename} · ${cell.status}` : "Aggregate preview profile"}
+                data-agent-id={cell.agentId}
                 className="h-[3px] w-full rounded-[1px]"
                 style={{
                   background: cell.color,
-                  opacity: 0.24 + ((index * 37) % 11) / 16 + activity * 0.35,
+                  opacity: cell.status === "active" ? 0.72 : cell.status ? 0.34 : 0.24 + ((index * 37) % 11) / 16 + activity * 0.2,
                   boxShadow: index % 23 === 0 ? `0 0 5px ${cell.color}` : undefined,
                 }}
               />

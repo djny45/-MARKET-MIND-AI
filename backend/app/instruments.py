@@ -58,8 +58,8 @@ _RAW_INSTRUMENTS = [
     ("XAU-USDT-SWAP", "Gold / Tether Perpetual Swap", "commodities", "crypto", "OKX", "USDT", "commodity_swap"),
     ("XAUT-USDT", "Tether Gold / Tether Spot", "commodities", "crypto", "OKX", "USDT", "tokenized_gold"),
     ("PAXG-USDT", "Pax Gold / Tether Spot", "commodities", "crypto", "OKX", "USDT", "tokenized_gold"),
-    ("WTI", "WTI Crude Oil Futures", "commodities", "commodities", "NYMEX", "USD", "commodity_future"),
-    ("BRENT", "Brent Crude Oil Futures", "commodities", "commodities", "ICE", "USD", "commodity_future"),
+    ("WTI", "WTI Crude Oil Reference", "commodities", "commodities", "OTC", "USD", "commodity_reference"),
+    ("BRENT", "Brent Crude Oil Reference", "commodities", "commodities", "OTC", "USD", "commodity_reference"),
 ]
 
 # Derivatives, tokenized instruments and spot metals must never be treated as
@@ -70,6 +70,7 @@ _CONTRACT_CLASSES = {
     "tokenized_gold": "exchange-traded token representing gold; not spot or futures",
     "spot_metal": "spot/reference metal quotation, not an exchange contract",
     "commodity_future": "exchange-traded commodity futures contract; contract month required",
+    "commodity_reference": "provider benchmark reference series; not an exchange-traded futures contract",
     "future": "exchange-traded futures contract; contract month required",
     "spot_crypto": "spot reference pair, not a derivative",
 }
@@ -97,8 +98,8 @@ _COMMODITY_UNITS = {
     "MCXGOLD": {"price_unit": "INR per 10 grams", "benchmark": "MCX gold futures; contract month required"},
     "MCXSILVER": {"price_unit": "INR per kilogram", "benchmark": "MCX silver futures; contract month required"},
     "MCXCRUDE": {"price_unit": "INR per barrel", "benchmark": "MCX crude oil futures; contract month required"},
-    "WTI": {"price_unit": "USD per barrel", "benchmark": "NYMEX WTI futures; contract month required"},
-    "BRENT": {"price_unit": "USD per barrel", "benchmark": "ICE Brent futures; contract month required"},
+    "WTI": {"price_unit": "USD per barrel", "benchmark": "WTI crude oil reference series; not a dated futures contract"},
+    "BRENT": {"price_unit": "USD per barrel", "benchmark": "Brent crude oil reference series; not a dated futures contract"},
 }
 
 INSTRUMENTS = [_make_instrument(row) for row in _RAW_INSTRUMENTS]

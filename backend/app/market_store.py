@@ -62,13 +62,37 @@ def _connect():
     version = connection.execute(
         "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
     ).fetchone()[0]
-    if version > 1:
+    if version > 2:
         connection.close()
         raise sqlite3.DatabaseError("database_schema_version_is_newer_than_this_application")
     if version < 1:
         connection.execute(
             "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
             (1, datetime.now(timezone.utc).isoformat()),
+        )
+        version = 1
+    if version < 2:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS provider_lifecycle_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                provider TEXT NOT NULL,
+                event_id TEXT NOT NULL,
+                event_type TEXT NOT NULL CHECK (
+                    event_type IN ('connected', 'disconnected', 'heartbeat', 'reconnecting', 'provider_error')
+                ),
+                event_at TEXT NOT NULL,
+                received_at TEXT NOT NULL,
+                payload_digest TEXT,
+                UNIQUE(provider, event_id)
+            )
+        """)
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_provider_lifecycle_events_latest "
+            "ON provider_lifecycle_events(provider, event_at DESC, received_at DESC, id DESC)"
+        )
+        connection.execute(
+            "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+            (2, datetime.now(timezone.utc).isoformat()),
         )
     connection.execute(
         "CREATE INDEX IF NOT EXISTS idx_market_bars_lookup "

@@ -1237,7 +1237,7 @@ def four_market_providers():
   "legend": freshness_legend(),
   "market_groups": list(TERMINAL_MARKET_GROUPS),
   "attested_sources": sorted(attested_data_sources()),
-  "credentials_required": False,
+  "credentials_required": any(item["credentials_required"] for item in adapter_manifest()["adapters"]),
   "execution": {"paper_trading": False, "broker_execution": False, "real_money": False},
  }
 

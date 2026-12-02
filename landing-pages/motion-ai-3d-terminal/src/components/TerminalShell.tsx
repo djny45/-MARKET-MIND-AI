@@ -84,16 +84,35 @@ export function TerminalShell({
     const poll = async () => {
       try {
         const response = await fetch("/api/market", { signal: controller.signal, cache: "no-store" });
-        if (!response.ok) throw new Error("snapshot failed");
-        const payload = (await response.json()) as MarketSnapshot & { demo?: boolean; demoReason?: string | null };
+
+        if (response.status === 503) {
+          const unavailable = (await response.json()) as {
+            status?: string;
+            operational?: boolean;
+            reason?: string;
+          };
+          if (cancelled) return;
+          if (unavailable.status === "unavailable" && unavailable.operational === false) {
+            setConnection("offline");
+            return;
+          }
+          throw new Error("invalid unavailable market response");
+        }
+
+        if (!response.ok) throw new Error("market feed request failed");
+        const payload = (await response.json()) as MarketSnapshot & {
+          status?: string;
+          operational?: boolean;
+        };
+
         if (cancelled) return;
+        if (payload.operational !== true || payload.status !== "available") {
+          setConnection("offline");
+          return;
+        }
+
         setSnapshot(payload);
-        // Keep the demo banner and data-origin labels in sync with each poll.
-        setDemoReason(
-          payload.dataOrigin === "demo-synthetic"
-            ? (payload.demoReason ?? "database unavailable")
-            : null,
-        );
+        setDemoReason(null);
         setConnection("simulated");
       } catch (error) {
         if ((error as Error).name === "AbortError" || cancelled) return;

@@ -8,10 +8,10 @@ Add a fifth first-class market group, `commodities`, to the MARKET-MIND-AI resea
 |---|---|---|---|---|
 | `commodities:gold:spot` | Gold | Spot gold; provider-native benchmark must be recorded | USD | troy ounce |
 | `commodities:silver:spot` | Silver | Spot silver; provider-native benchmark must be recorded | USD | troy ounce |
-| `commodities:crude:WTI` | Crude oil (WTI) | West Texas Intermediate; contract/month or cash reference must be explicit | USD | barrel |
-| `commodities:crude:BRENT` | Crude oil (Brent) | Brent; contract/month or cash reference must be explicit | USD | barrel |
+| `commodities:crude:WTI` | Crude oil (WTI) | Provider WTI reference series; not a dated NYMEX futures contract | USD | barrel |
+| `commodities:crude:BRENT` | Crude oil (Brent) | Provider Brent reference series; not a dated ICE futures contract | USD | barrel |
 
-WTI and Brent are distinct benchmarks and must never be silently combined. If the chosen source reports futures, preserve the contract month and expiry; do not label a futures quote as spot. Provider-native symbol, venue/market, contract identity, currency, unit and timezone must be retained.
+WTI and Brent are distinct benchmarks and must never be silently combined. The current SiftingIO adapter maps WTI to `WTIUSD` and Brent to `UKOUSD` as provider reference series; neither is represented as a dated NYMEX/ICE futures contract. If a future source reports exchange-traded futures, preserve the contract month and expiry; do not label a futures quote as spot or as a generic reference series. Provider-native symbol, venue/market, contract identity, currency, unit and timezone must be retained.
 
 ## Terminal requirements
 

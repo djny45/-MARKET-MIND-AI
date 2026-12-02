@@ -1,6 +1,6 @@
-"""Four-market provider adapters behind one normalized contract.
+"""Multi-market provider adapters behind one normalized contract.
 
-Each adapter covers exactly one of the four first-class research domains:
+Each adapter covers exactly one first-class research domain:
 
 ============================  ====================  ==============================
 Market group                  Adapter               Native observation
@@ -9,6 +9,7 @@ Market group                  Adapter               Native observation
 ``india``                     ``yahoo-india-nse-bse`` NSE ``.NS`` / BSE ``.BO`` series
 ``forex``                     ``ecb-reference-rates`` ECB daily reference fixing
 ``crypto``                    ``coingecko-public``  public spot snapshot
+``commodities``                ``siftingio-commodities`` authenticated reference quote
 ============================  ====================  ==============================
 
 Design rules enforced here, not left to callers:

@@ -189,7 +189,7 @@ class TerminalAssemblyTests(unittest.TestCase):
             snapshot = build_terminal_snapshot(INSTRUMENTS, market_groups=["us"], now=NOW)
         self.assertFalse(snapshot["execution"]["broker_execution"])
         self.assertFalse(snapshot["execution"]["real_money"])
-        self.assertEqual(snapshot["mode"], "four_market_research_terminal")
+        self.assertEqual(snapshot["mode"], "five_market_research_terminal")
 
     def test_legend_documents_every_status(self):
         with patch("app.four_market_terminal.quotes_for_instruments", return_value=[]):

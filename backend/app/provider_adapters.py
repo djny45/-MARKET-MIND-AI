@@ -306,17 +306,17 @@ class IndiaEquitiesAdapter(_HttpAdapter):
         market_group="india",
         asset_classes=("equities", "indices"),
         native_granularity="1d",
-        preferred_status=DataStatus.DELAYED,
-        requires_attestation=True,
+        preferred_status=DataStatus.HISTORICAL,
+        requires_attestation=False,
         licensing_note=(
             "NSE and BSE publish distinct real-time, snapshot, end-of-day and "
             "historical products under their own data policy. A public webpage "
             "or an unofficial endpoint is not redistribution permission; "
-            "attestation and a licence review are required before claiming "
-            "live or delayed status for Indian exchange data."
+            "daily close/history only; it must not be presented as an intraday quote."
         ),
         limitations=(
             "Yahoo coverage of Indian symbols is incomplete and unofficial.",
+            "This chart adapter returns historical daily closes only, not a live quote.",
             "NSE/BSE session, holiday and corporate-action handling is not applied.",
             "Symbol suffixes are a provider convention, not an exchange identity.",
         ),
@@ -349,7 +349,7 @@ class IndiaEquitiesAdapter(_HttpAdapter):
                 market_group="india", exchange=exchange, currency=currency,
                 reason=str(exc), timestamp=retrieved_at, instrument_id=instrument_id,
             )
-        status = self.resolve_status(attested_sources)
+        status = DataStatus.HISTORICAL
         change = round((close - previous) / previous * 100, 4) if previous and previous > 0 else None
         return self._quote(
             symbol=symbol, name=name, asset_class=asset_class, market_group="india",
@@ -358,7 +358,6 @@ class IndiaEquitiesAdapter(_HttpAdapter):
             retrieved_at=retrieved_at, status=status,
             source=self.capability.name, quote_type="close",
             exchange_timezone=tz_name,
-            delay_seconds=0 if status is DataStatus.LIVE else None,
             attested_sources=frozenset(attested_sources),
         )
 

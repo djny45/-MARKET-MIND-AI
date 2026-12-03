@@ -47,6 +47,13 @@ class BinancePublicFeedTests(unittest.TestCase):
         self.assertEqual(snapshot["trade_count"], 1)
         self.assertTrue(snapshot["research_only"])
 
+
+    def test_freshness_is_tracked_per_symbol(self):
+        self.feed._connected = True
+        self.feed.ingest_message(json.dumps(self.event))
+        self.assertEqual(self.feed.snapshot("BTCUSDT")["status"], "live")
+        self.assertEqual(self.feed.snapshot("ETHUSDT")["status"], "unavailable")
+
     def test_snapshot_rejects_unconfigured_symbol_and_bad_limit(self):
         with self.assertRaises(ValueError):
             self.feed.snapshot("BNBUSDT")

@@ -259,5 +259,35 @@ class TerminalCacheTests(unittest.TestCase):
         self.assertEqual(spy.call_count, 2)
 
 
+
+class YahooCloseClassificationTests(unittest.TestCase):
+    """A Yahoo daily chart close must not be presented as a live tick."""
+
+    def test_us_daily_chart_close_is_historical_even_with_attestation(self):
+        from app.provider_adapters import UsEquitiesAdapter
+
+        payload = {
+            "chart": {
+                "error": None,
+                "result": [{
+                    "timestamp": [1796169600, 1796256000],
+                    "meta": {"exchangeTimezoneName": "America/New_York"},
+                    "indicators": {"quote": [{"close": [200.0, 201.0]}]},
+                }],
+            },
+        }
+        adapter = UsEquitiesAdapter()
+        with patch.object(adapter, "_get_json", return_value=payload):
+            quote = adapter.fetch_quote(
+                symbol="AAPL", name="Apple Inc.", instrument_id="us:AAPL",
+                attested_sources=("yahoo-us-equities",),
+            )
+
+        self.assertEqual(quote.quote_type, "close")
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
+        self.assertIsNotNone(quote.timestamp)
+        self.assertIsNotNone(quote.retrieved_at)
+
+
 if __name__ == "__main__":
     unittest.main()

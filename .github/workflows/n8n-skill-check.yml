@@ -28,3 +28,4 @@ jobs:
       - name: Check bundled fixture
         run: |
           python .agents/skills/n8n-workflow-check/scripts/check_workflow.py .agents/skills/n8n-workflow-check/assets/validated-events.json
+\n      - name: Check MARKET-MIND-AI health monitor export\n        run: python .agents/skills/n8n-workflow-check/scripts/check_workflow.py automation/n8n/market-mind-data-health-monitor.json\n      - name: Test health monitor Code node against fixtures\n        run: node automation/n8n/test_market_mind_data_health_monitor.mjs\n

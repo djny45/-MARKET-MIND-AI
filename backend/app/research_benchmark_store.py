@@ -18,6 +18,31 @@ CREATE TABLE IF NOT EXISTS research_benchmark_records (
     schema_version INTEGER NOT NULL,
     record_json TEXT NOT NULL
 );
+
+-- Protect archived records against accidental in-app mutation. A database
+-- owner can still alter schema, so retrieval-time hashes remain necessary.
+CREATE TRIGGER IF NOT EXISTS research_benchmark_records_no_update
+BEFORE UPDATE ON research_benchmark_records
+BEGIN
+    SELECT RAISE(ABORT, 'research benchmark records are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS research_benchmark_records_no_delete
+BEFORE DELETE ON research_benchmark_records
+BEGIN
+    SELECT RAISE(ABORT, 'research benchmark records are append-only');
+END;
+
+-- INSERT OR REPLACE can otherwise bypass the UPDATE/DELETE guards when
+-- recursive triggers are disabled. Reject an existing content-derived ID first.
+CREATE TRIGGER IF NOT EXISTS research_benchmark_records_no_duplicate_insert
+BEFORE INSERT ON research_benchmark_records
+WHEN EXISTS (
+    SELECT 1 FROM research_benchmark_records WHERE record_id = NEW.record_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'research benchmark records are append-only');
+END;
 """
 
 
@@ -35,7 +60,7 @@ class BenchmarkRecordStore:
         if self.database_path != ":memory:":
             Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
-            connection.execute(_SCHEMA)
+            connection.executescript(_SCHEMA)
 
     def close(self) -> None:
         """Release the retained in-memory connection; safe to call repeatedly."""
@@ -87,8 +112,18 @@ class BenchmarkRecordStore:
         record_json = serialize_benchmark_record(benchmark_result)
         record = json.loads(record_json)
         with self._connect() as connection:
+            existing = connection.execute(
+                "SELECT record_json FROM research_benchmark_records WHERE record_id = ?",
+                (record["record_id"],),
+            ).fetchone()
+            if existing is not None:
+                # Preserve idempotent saves without issuing a duplicate INSERT:
+                # the append-only trigger correctly rejects every duplicate ID.
+                if existing["record_json"] != record_json:
+                    raise ValueError("benchmark record ID collision with different content")
+                return record["record_id"]
             connection.execute(
-                """INSERT OR IGNORE INTO research_benchmark_records
+                """INSERT INTO research_benchmark_records
                    (record_id, benchmark_id, schema_version, record_json)
                    VALUES (?, ?, ?, ?)""",
                 (

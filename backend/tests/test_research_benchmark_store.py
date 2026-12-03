@@ -27,6 +27,33 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
             retrieved = store.get(first_id)
             self.assertEqual(retrieved["result"], result)
 
+    def test_records_reject_update_and_delete(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "history.sqlite"
+            store = BenchmarkRecordStore(database)
+            record_id = store.save(benchmark_result())
+            import sqlite3
+            with sqlite3.connect(database) as connection:
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+                    connection.execute(
+                        "UPDATE research_benchmark_records SET record_json = ? WHERE record_id = ?",
+                        ("{}", record_id),
+                    )
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+                    connection.execute(
+                        "DELETE FROM research_benchmark_records WHERE record_id = ?",
+                        (record_id,),
+                    )
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+                    connection.execute(
+                        """INSERT OR REPLACE INTO research_benchmark_records
+                           (record_id, benchmark_id, schema_version, record_json)
+                           VALUES (?, ?, ?, ?)""",
+                        (record_id, "tampered", 1, "{}"),
+                    )
+            self.assertEqual(store.get(record_id)["result"], benchmark_result())
+            self.assertEqual(len(store.list_records()), 1)
+
     def test_distinct_results_are_stored_separately(self):
         with tempfile.TemporaryDirectory() as directory:
             store = BenchmarkRecordStore(Path(directory) / "history.sqlite")
@@ -42,6 +69,7 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
             record_id = store.save(benchmark_result())
             import sqlite3
             with sqlite3.connect(database) as connection:
+                connection.execute("DROP TRIGGER research_benchmark_records_no_update")
                 connection.execute(
                     "UPDATE research_benchmark_records SET benchmark_id = ? WHERE record_id = ?",
                     ("tampered", record_id),
@@ -56,6 +84,7 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
             record_id = store.save(benchmark_result())
             import sqlite3
             with sqlite3.connect(database) as connection:
+                connection.execute("DROP TRIGGER research_benchmark_records_no_update")
                 connection.execute(
                     "UPDATE research_benchmark_records SET record_json = ? WHERE record_id = ?",
                     ("{broken", record_id),
@@ -71,6 +100,7 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
             import json
             import sqlite3
             with sqlite3.connect(database) as connection:
+                connection.execute("DROP TRIGGER research_benchmark_records_no_update")
                 row = connection.execute(
                     "SELECT record_json FROM research_benchmark_records WHERE record_id = ?",
                     (record_id,),

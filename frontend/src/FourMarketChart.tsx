@@ -59,11 +59,17 @@ type Analytics = {
 }
 
 const TITLES: Record<string, string> = {
-  us: 'UNITED STATES', india: 'INDIA · NSE / BSE',
-  forex: 'FOREX · OTC', crypto: 'CRYPTOCURRENCY',
+  us: 'UNITED STATES · YAHOO FINANCE', india: 'INDIA · NSE / BSE · YAHOO FINANCE',
+  forex: 'FOREX · OTC', crypto: 'CRYPTOCURRENCY · BINANCE / PUBLIC AGGREGATE', commodities: 'COMMODITIES · GOLD / SILVER / CRUDE',
 }
 
 const SYMBOLS: Record<string, { value: string; venue: string }[]> = {
+  commodities: [
+    { value: 'XAUUSD', venue: 'OTC' }, { value: 'XAGUSD', venue: 'OTC' },
+    { value: 'WTI', venue: 'NYMEX' }, { value: 'BRENT', venue: 'ICE' },
+    { value: 'MCXGOLD', venue: 'MCX' }, { value: 'MCXSILVER', venue: 'MCX' },
+    { value: 'MCXCRUDE', venue: 'MCX' },
+  ],
   us: [
     { value: 'AAPL', venue: 'NASDAQ' }, { value: 'MSFT', venue: 'NASDAQ' },
     { value: 'NVDA', venue: 'NASDAQ' }, { value: 'SPY', venue: 'NYSE' },
@@ -85,7 +91,7 @@ const SYMBOLS: Record<string, { value: string; venue: string }[]> = {
 }
 
 export default function FourMarketChart({ api, markets }: Props) {
-  const groups = markets && markets.length ? markets : ['us', 'india', 'forex', 'crypto']
+  const groups = markets && markets.length ? markets : ['us', 'india', 'forex', 'crypto', 'commodities']
   const [marketGroup, setMarketGroup] = useState(groups[0])
   const [symbol, setSymbol] = useState(SYMBOLS[groups[0]][0].value)
   const [interval, setInterval] = useState('1d')

@@ -41,7 +41,7 @@ const ROUTES = {
 describe('Exchange intelligence panel', () => {
   it('shows verified public venue data with source and status', async () => {
     const { user } = setupApp(ROUTES)
-    await clickTab(user, 'FOUR MARKETS')
+    await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
     const panel = await screen.findByRole('region', { name: 'Exchange intelligence panel' })
 
     expect(within(panel).getByText('OKX')).toBeInTheDocument()
@@ -53,7 +53,7 @@ describe('Exchange intelligence panel', () => {
 
   it('states the research/educational and regulatory boundary', async () => {
     const { user } = setupApp(ROUTES)
-    await clickTab(user, 'FOUR MARKETS')
+    await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
     const panel = await screen.findByRole('region', { name: 'Exchange intelligence panel' })
 
     expect(await within(panel).findByText(/not a broker or investment adviser/)).toBeInTheDocument()
@@ -64,7 +64,7 @@ describe('Exchange intelligence panel', () => {
 
   it('states that Tredye endpoints are not used and broker credentials are isolated', async () => {
     const { user } = setupApp(ROUTES)
-    await clickTab(user, 'FOUR MARKETS')
+    await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
     const panel = await screen.findByRole('region', { name: 'Exchange intelligence panel' })
 
     expect(await within(panel).findByText(/TREDYE ENDPOINTS USED false/)).toBeInTheDocument()
@@ -79,7 +79,7 @@ describe('Exchange intelligence panel', () => {
       ...ROUTES,
       'GET /api/intelligence/board': () => json({ detail: 'provider unavailable' }, 502),
     })
-    await clickTab(user, 'FOUR MARKETS')
+    await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
     const panel = await screen.findByRole('region', { name: 'Exchange intelligence panel' })
 
     expect(await within(panel).findByRole('alert')).toHaveTextContent('provider unavailable')

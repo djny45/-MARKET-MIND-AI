@@ -65,7 +65,7 @@ describe('Four-market OHLCV chart', () => {
       'GET /api/terminal/bars/intervals': () => json(intervals()),
       'POST /api/terminal/bars/ingest': () => json(ingestion()),
     })
-    await clickTab(user, 'FOUR MARKETS')
+    await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
     const chart = await screen.findByRole('region', { name: 'Four-market OHLCV chart' })
 
     await user.click(within(chart).getByRole('button', { name: 'LOAD CANDLES' }))
@@ -86,7 +86,7 @@ describe('Four-market OHLCV chart', () => {
       'GET /api/terminal/bars/intervals': () => json(intervals()),
       'POST /api/terminal/bars/ingest': () => json(ingestion()),
     })
-    await clickTab(user, 'FOUR MARKETS')
+    await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
     const chart = await screen.findByRole('region', { name: 'Four-market OHLCV chart' })
     await user.click(within(chart).getByRole('button', { name: 'LOAD CANDLES' }))
 
@@ -100,7 +100,7 @@ describe('Four-market OHLCV chart', () => {
       'GET /api/terminal/bars/intervals': () => json(intervals()),
       'POST /api/terminal/bars/ingest': () => json({ detail: 'CoinGecko returned no usable OHLC candles' }, 400),
     })
-    await clickTab(user, 'FOUR MARKETS')
+    await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
     const chart = await screen.findByRole('region', { name: 'Four-market OHLCV chart' })
     await user.click(within(chart).getByRole('button', { name: 'LOAD CANDLES' }))
 
@@ -114,7 +114,7 @@ describe('Four-market OHLCV chart', () => {
       'GET /api/terminal/bars/intervals': () => json(intervals()),
       'POST /api/terminal/bars/ingest': () => json(ingestion({ market_group: 'forex', interval: '1d' })),
     })
-    await clickTab(user, 'FOUR MARKETS')
+    await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
     const chart = await screen.findByRole('region', { name: 'Four-market OHLCV chart' })
     await user.selectOptions(within(chart).getByLabelText('Chart market'), 'forex')
 
@@ -129,7 +129,7 @@ describe('Four-market OHLCV chart', () => {
       'GET /api/terminal/bars/intervals': () => json(intervals()),
       'POST /api/terminal/bars/ingest': () => json(ingestion()),
     })
-    await clickTab(user, 'FOUR MARKETS')
+    await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
     const chart = await screen.findByRole('region', { name: 'Four-market OHLCV chart' })
     await user.selectOptions(within(chart).getByLabelText('Chart market'), 'india')
     await user.selectOptions(within(chart).getByLabelText('Chart instrument'), 'RELIANCE')

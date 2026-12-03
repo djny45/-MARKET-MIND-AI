@@ -201,14 +201,15 @@ class UsEquitiesAdapter(_HttpAdapter):
         market_group="us",
         asset_classes=("equities", "funds", "indices"),
         native_granularity="1d",
-        preferred_status=DataStatus.DELAYED,
-        requires_attestation=True,
+        preferred_status=DataStatus.HISTORICAL,
+        requires_attestation=False,
         licensing_note=(
             "Community-facing Yahoo chart endpoint. Best-effort and unofficial; "
-            "attestation is required before claiming live or delayed status."
+            "this adapter exposes daily close snapshots only and never claims live or delayed status."
         ),
         limitations=(
             "Unofficial endpoint; upstream availability and terms can change.",
+            "Daily close snapshots only; not a streaming intraday quote feed.",
             "Not execution-grade and not a licensed real-time feed.",
         ),
     )
@@ -237,7 +238,9 @@ class UsEquitiesAdapter(_HttpAdapter):
                 market_group="us", exchange=exchange, currency=currency,
                 reason=str(exc), timestamp=retrieved_at, instrument_id=instrument_id,
             )
-        status = self.resolve_status(attested_sources)
+        # This adapter consumes 1d chart bars. Operator attestation cannot turn
+        # a completed daily close into an intraday or streaming quote.
+        status = DataStatus.HISTORICAL
         change = None
         if previous and previous > 0:
             change = round((close - previous) / previous * 100, 4)
@@ -310,17 +313,16 @@ class IndiaEquitiesAdapter(_HttpAdapter):
         market_group="india",
         asset_classes=("equities", "indices"),
         native_granularity="1d",
-        preferred_status=DataStatus.DELAYED,
-        requires_attestation=True,
+        preferred_status=DataStatus.HISTORICAL,
+        requires_attestation=False,
         licensing_note=(
-            "NSE and BSE publish distinct real-time, snapshot, end-of-day and "
-            "historical products under their own data policy. A public webpage "
-            "or an unofficial endpoint is not redistribution permission; "
-            "attestation and a licence review are required before claiming "
-            "live or delayed status for Indian exchange data."
+            "Yahoo provides unofficial daily close snapshots for Indian symbols only; "
+            "this adapter never claims live or delayed status. Exchange-specific "
+            "licence review remains necessary before redistribution."
         ),
         limitations=(
             "Yahoo coverage of Indian symbols is incomplete and unofficial.",
+            "Daily close snapshots only; not a streaming intraday quote feed.",
             "NSE/BSE session, holiday and corporate-action handling is not applied.",
             "Symbol suffixes are a provider convention, not an exchange identity.",
         ),
@@ -353,7 +355,9 @@ class IndiaEquitiesAdapter(_HttpAdapter):
                 market_group="india", exchange=exchange, currency=currency,
                 reason=str(exc), timestamp=retrieved_at, instrument_id=instrument_id,
             )
-        status = self.resolve_status(attested_sources)
+        # This adapter consumes 1d chart bars. Operator attestation cannot turn
+        # a completed daily close into an intraday or streaming quote.
+        status = DataStatus.HISTORICAL
         change = round((close - previous) / previous * 100, 4) if previous and previous > 0 else None
         return self._quote(
             symbol=symbol, name=name, asset_class=asset_class, market_group="india",

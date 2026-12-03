@@ -21,6 +21,39 @@ _INTERVALS = {"15m": "15m", "1h": "1h", "4h": "1h", "1d": "1d"}
 _PERIODS = {"15m": "5d", "1h": "1mo", "4h": "3mo", "1d": "5y"}
 
 
+def _aggregate_four_hour(bars: list[OHLCVBar]) -> list[OHLCVBar]:
+    """Aggregate aligned one-hour bars into UTC 4h candles.
+
+    Only complete four-hour buckets with four hourly observations are kept.
+    Incomplete buckets are omitted rather than presented as full 4h candles.
+    """
+    from datetime import timedelta
+
+    buckets: dict[datetime, list[OHLCVBar]] = {}
+    for bar in bars:
+        stamp = bar.timestamp.astimezone(timezone.utc)
+        bucket = stamp.replace(hour=(stamp.hour // 4) * 4, minute=0, second=0, microsecond=0)
+        buckets.setdefault(bucket, []).append(bar)
+    aggregated: list[OHLCVBar] = []
+    for start, rows in sorted(buckets.items()):
+        rows.sort(key=lambda row: row.timestamp)
+        if len(rows) != 4:
+            continue
+        expected = [start + timedelta(hours=offset) for offset in range(4)]
+        actual = [row.timestamp.astimezone(timezone.utc) for row in rows]
+        if actual != expected:
+            continue
+        aggregated.append(OHLCVBar(
+            timestamp=start,
+            open=rows[0].open,
+            high=max(row.high for row in rows),
+            low=min(row.low for row in rows),
+            close=rows[-1].close,
+            volume=sum(row.volume for row in rows),
+        ))
+    return aggregated
+
+
 class YahooFinanceAdapter:
     """Fetch Yahoo chart OHLCV data without an API key; best-effort only."""
 
@@ -72,6 +105,8 @@ class YahooFinanceAdapter:
                 ))
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise ValueError("Yahoo response did not contain valid OHLCV chart data") from exc
+        if interval == "4h":
+            bars = _aggregate_four_hour(bars)
         bars = bars[-limit:]
         if not bars:
             raise ValueError(f"No OHLCV bars returned for {symbol}; verify symbol and provider availability")
@@ -85,7 +120,7 @@ class YahooFinanceAdapter:
             warnings=[
                 "Best-effort Yahoo Finance chart data; provider availability and licensing may change.",
                 "Historical research data only; not guaranteed real-time or suitable for execution.",
-                "Requested 4h bars are sourced from 1h data and are not aggregated.",
+                "4h candles are aggregated from four complete UTC-aligned 1h bars; incomplete buckets are omitted.",
             ] if interval == "4h" else [
                 "Best-effort Yahoo Finance chart data; provider availability and licensing may change.",
                 "Historical research data only; not guaranteed real-time or suitable for execution.",

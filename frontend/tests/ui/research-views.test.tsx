@@ -38,7 +38,6 @@ describe('Market structure research views', () => {
     const { user } = setupApp(ROUTES)
     await clickTab(user, 'FOUR MARKETS')
     const views = await screen.findByRole('region', { name: 'Market structure research views' })
-
     for (const label of ['OVERVIEW', 'MONEY FLOW', 'ORDER BOOK', 'FOOTPRINT / DELTA / CVD',
                          'LEVEL-2 DEPTH', 'OI / FUNDING / BASIS', 'OPTIONS',
                          'LIQUIDATIONS', 'BACKTESTING']) {
@@ -46,13 +45,12 @@ describe('Market structure research views', () => {
     }
   })
 
-  it('does not request footprint data unless labelled sample mode is enabled', async () => {
+  it('shows disconnected-feed guidance without sending a sample request', async () => {
     const { user, calls } = setupApp(ROUTES)
     await clickTab(user, 'FOUR MARKETS')
     const views = await screen.findByRole('region', { name: 'Market structure research views' })
     await user.click(within(views).getByRole('tab', { name: 'FOOTPRINT / DELTA / CVD' }))
-
-    expect(await within(views).findByRole('alert')).toHaveTextContent('No exchange trade stream')
+    expect(within(views).getByText(/No exchange trade stream is connected/)).toBeInTheDocument()
     expect(calls.some(c => c.url.includes('/api/research/orderflow/footprint'))).toBe(false)
   })
 
@@ -63,7 +61,6 @@ describe('Market structure research views', () => {
     await user.click(within(views).getByRole('tab', { name: 'FOOTPRINT / DELTA / CVD' }))
     await user.click(within(views).getByRole('checkbox', { name: 'Use clearly labelled sample data' }))
     await user.click(within(views).getByRole('button', { name: 'LOAD VIEW' }))
-
     expect(await within(views).findByTestId('research-view-payload')).toHaveTextContent('exchange_aggressor_trade_footprint_v1')
     expect(within(views).getByText(/SAMPLE INPUT.*Not a live exchange observation/)).toBeInTheDocument()
     expect(calls.some(c => c.url.includes('/api/research/orderflow/footprint') && c.init?.method === 'POST')).toBe(true)
@@ -76,7 +73,6 @@ describe('Market structure research views', () => {
     await user.click(within(views).getByRole('tab', { name: 'LEVEL-2 DEPTH' }))
     await user.click(within(views).getByRole('checkbox', { name: 'Use clearly labelled sample data' }))
     await user.click(within(views).getByRole('button', { name: 'LOAD VIEW' }))
-
     expect(await within(views).findByTestId('research-view-payload')).toHaveTextContent('level2_depth_imbalance_v1')
     expect(within(views).getByText(/SAMPLE INPUT.*Not a live exchange observation/)).toBeInTheDocument()
     expect(calls.some(c => c.url.includes('/api/research/orderflow/book-imbalance') && c.init?.method === 'POST')).toBe(true)

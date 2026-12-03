@@ -339,6 +339,170 @@
           }
         ]
       }
+    },
+    {
+      "name": "fresh-and-stale-historical-quotes-require-attention",
+      "expected_status": "attention_required",
+      "snapshot": {
+        "generated_at": "2026-12-03T12:00:00Z",
+        "execution": {
+          "paper_trading": false,
+          "broker_execution": false,
+          "real_money": false
+        },
+        "markets": [
+          {
+            "market_group": "us",
+            "market_status": "fresh",
+            "requested": 1,
+            "quotes": [
+              {
+                "symbol": "TEST",
+                "status": "historical",
+                "last": 100,
+                "stale": false
+              },
+              {
+                "symbol": "TEST_STALE",
+                "status": "historical",
+                "last": 99,
+                "stale": true
+              }
+            ]
+          },
+          {
+            "market_group": "india",
+            "market_status": "fresh",
+            "requested": 1,
+            "quotes": [
+              {
+                "symbol": "TEST",
+                "status": "historical",
+                "last": 100,
+                "stale": false
+              }
+            ]
+          },
+          {
+            "market_group": "forex",
+            "market_status": "fresh",
+            "requested": 1,
+            "quotes": [
+              {
+                "symbol": "TEST",
+                "status": "historical",
+                "last": 100,
+                "stale": false
+              }
+            ]
+          },
+          {
+            "market_group": "crypto",
+            "market_status": "fresh",
+            "requested": 1,
+            "quotes": [
+              {
+                "symbol": "TEST",
+                "status": "historical",
+                "last": 100,
+                "stale": false
+              }
+            ]
+          },
+          {
+            "market_group": "commodities",
+            "market_status": "fresh",
+            "requested": 1,
+            "quotes": [
+              {
+                "symbol": "TEST",
+                "status": "historical",
+                "last": 100,
+                "stale": false
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "stale-live-flag-cannot-be-counted-as-fresh",
+      "expected_status": "attention_required",
+      "snapshot": {
+        "generated_at": "2026-12-03T12:00:00Z",
+        "execution": {
+          "paper_trading": false,
+          "broker_execution": false,
+          "real_money": false
+        },
+        "markets": [
+          {
+            "market_group": "us",
+            "market_status": "fresh",
+            "requested": 1,
+            "quotes": [
+              {
+                "symbol": "TEST_STALE_LIVE",
+                "status": "live",
+                "last": 101,
+                "stale": true
+              }
+            ]
+          },
+          {
+            "market_group": "india",
+            "market_status": "fresh",
+            "requested": 1,
+            "quotes": [
+              {
+                "symbol": "TEST",
+                "status": "historical",
+                "last": 100,
+                "stale": false
+              }
+            ]
+          },
+          {
+            "market_group": "forex",
+            "market_status": "fresh",
+            "requested": 1,
+            "quotes": [
+              {
+                "symbol": "TEST",
+                "status": "historical",
+                "last": 100,
+                "stale": false
+              }
+            ]
+          },
+          {
+            "market_group": "crypto",
+            "market_status": "fresh",
+            "requested": 1,
+            "quotes": [
+              {
+                "symbol": "TEST",
+                "status": "historical",
+                "last": 100,
+                "stale": false
+              }
+            ]
+          },
+          {
+            "market_group": "commodities",
+            "market_status": "fresh",
+            "requested": 1,
+            "quotes": [
+              {
+                "symbol": "TEST",
+                "status": "historical",
+                "last": 100,
+                "stale": false
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

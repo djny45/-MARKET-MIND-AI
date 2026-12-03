@@ -484,7 +484,7 @@ _BINANCE_SYMBOL_MAP = {
 
 
 class BinanceCryptoAdapter(_HttpAdapter):
-    """Read-only Binance public spot 24h ticker snapshot. USD aliases are explicitly USDT."""
+    """Read-only Binance public spot price snapshot; not a timestamped last trade."""
 
     capability = ProviderCapability(
         name="binance-public-crypto",
@@ -501,7 +501,7 @@ class BinanceCryptoAdapter(_HttpAdapter):
             "Spot symbols only; no futures, account, order or signing endpoints.",
             "BTCUSD/ETHUSD/SOLUSD aliases resolve to USDT markets, not literal USD.",
             "USDT is a stablecoin quote asset and may diverge from USD.",
-            "REST snapshot adapter; continuous WebSocket transport is a separate service.",
+            "REST price snapshot only; no exchange event timestamp is available from this endpoint.",
         ),
     )
 
@@ -510,7 +510,7 @@ class BinanceCryptoAdapter(_HttpAdapter):
 
     def _ticker_url(self, exchange_symbol: str) -> str:
         query = urllib.parse.urlencode({"symbol": exchange_symbol})
-        return f"https://data-api.binance.vision/api/v3/ticker/24hr?{query}"
+        return f"https://data-api.binance.vision/api/v3/ticker/price?{query}"
 
     def fetch_quote(
         self, *, symbol: str, name: str, asset_class: str = "spot_crypto",
@@ -537,18 +537,16 @@ class BinanceCryptoAdapter(_HttpAdapter):
                     f"Binance symbol mismatch: expected {exchange_symbol}, received {returned or 'missing'}"
                 )
             price = self._finite(payload.get("lastPrice"))
-            event_ms = self._finite(payload.get("closeTime"))
-            change_pct = self._finite(payload.get("priceChangePercent"))
+            # This endpoint returns a price snapshot but no exchange event
+            # timestamp. Retrieval time is retained separately; this must not
+            # be represented as a last-trade event or used to claim LIVE.
+            if "price" not in payload:
+                raise ProviderError("Binance price snapshot omitted price")
+            price = self._finite(payload.get("price"))
             if price is None or price <= 0:
-                raise ProviderError("Binance ticker omitted a positive lastPrice")
-            if event_ms is None or event_ms <= 0:
-                raise ProviderError("Binance ticker omitted a valid closeTime")
-            observed_at = datetime.fromtimestamp(event_ms / 1000.0, tz=timezone.utc)
-            if observed_at > retrieved_at:
-                raise ProviderError("Binance ticker closeTime is later than retrieval time")
-            age_seconds = (retrieved_at - observed_at).total_seconds()
-            if age_seconds > 90:
-                raise ProviderError(f"Binance ticker is stale ({int(age_seconds)} seconds old)")
+                raise ProviderError("Binance price snapshot omitted a positive price")
+            change_pct = None
+            observed_at = retrieved_at
         except (ProviderError, ValueError, OverflowError, OSError) as exc:
             return self.unavailable(
                 symbol=symbol, name=name, asset_class=asset_class, market_group="crypto",
@@ -562,7 +560,7 @@ class BinanceCryptoAdapter(_HttpAdapter):
             instrument_id=instrument_id, last=price,
             change_pct=change_pct, timestamp=observed_at,
             retrieved_at=retrieved_at, status=status,
-            source=self.capability.name, quote_type="last_trade",
+            source=self.capability.name, quote_type="indicative",
             attested_sources=frozenset(attested_sources),
         )
 

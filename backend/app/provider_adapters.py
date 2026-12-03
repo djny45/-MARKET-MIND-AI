@@ -720,7 +720,7 @@ ADAPTERS: dict[str, _HttpAdapter] = {
     "us": UsEquitiesAdapter(),
     "india": IndiaEquitiesAdapter(),
     "forex": EcbForexAdapter(),
-    "crypto": CoinGeckoCryptoAdapter(),
+    "crypto": BinanceCryptoAdapter(),
     "commodities": CommoditiesAdapter(),
 }
 

@@ -65,6 +65,25 @@ class YahooFinanceAdapterTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(ValueError, "No OHLCV bars"):
                 await adapter.get_bars("AAPL")
 
+    async def test_four_hour_bars_require_four_aligned_hourly_observations(self):
+        from app.yahoo_finance_adapter import _aggregate_four_hour
+        from app.market_data import OHLCVBar
+        start = datetime(2026, 12, 1, 0, tzinfo=timezone.utc)
+        rows = [
+            OHLCVBar(timestamp=start.replace(hour=hour), open=100 + hour,
+                     high=105 + hour, low=98 + hour, close=103 + hour, volume=10)
+            for hour in range(4)
+        ]
+        aggregated = _aggregate_four_hour(rows)
+        self.assertEqual(len(aggregated), 1)
+        self.assertEqual(aggregated[0].timestamp, start)
+        self.assertEqual(aggregated[0].open, 100)
+        self.assertEqual(aggregated[0].high, 108)
+        self.assertEqual(aggregated[0].low, 98)
+        self.assertEqual(aggregated[0].close, 106)
+        self.assertEqual(aggregated[0].volume, 40)
+        self.assertEqual(_aggregate_four_hour(rows[:3]), [])
+
     def test_timeout_bounds_are_validated(self):
         with self.assertRaises(ValueError):
             YahooFinanceAdapter(timeout_seconds=0.1)

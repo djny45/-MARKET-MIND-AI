@@ -140,7 +140,7 @@ export function ReactiveCore({
           <div className="font-mono text-[12px] font-semibold tracking-[0.12em] text-amber-200">
             NO VERIFIED QUOTE
           </div>
-          <div className="font-mono text-[8px] tracking-[0.1em] text-muted uppercase" style={{ color: (instrument?.changePct ?? 0) >= 0 ? "#5fe6a6" : "#fd7f95" }}>
+          <div className="font-mono text-[8px] tracking-[0.1em] text-muted uppercase">
             simulated model values · no price feed
             <span className="ml-2 text-muted">{consensusView?.bias.toUpperCase() ?? "NEUTRAL"}</span>
           </div>

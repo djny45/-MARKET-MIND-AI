@@ -536,7 +536,6 @@ class BinanceCryptoAdapter(_HttpAdapter):
                 raise ProviderError(
                     f"Binance symbol mismatch: expected {exchange_symbol}, received {returned or 'missing'}"
                 )
-            price = self._finite(payload.get("lastPrice"))
             # This endpoint returns a price snapshot but no exchange event
             # timestamp. Retrieval time is retained separately; this must not
             # be represented as a last-trade event or used to claim LIVE.
@@ -553,7 +552,10 @@ class BinanceCryptoAdapter(_HttpAdapter):
                 exchange=exchange, currency=quote_asset,
                 reason=str(exc), timestamp=retrieved_at, instrument_id=instrument_id,
             )
-        status = self.resolve_status(attested_sources)
+        # The REST price snapshot has no exchange event time. Keep the conservative
+        # HISTORICAL label even when the endpoint is attested; DELAYED/LIVE is
+        # reserved for a timestamped market-event stream.
+        status = DataStatus.HISTORICAL
         return self._quote(
             symbol=exchange_symbol, name=name, asset_class=asset_class,
             market_group="crypto", exchange="BINANCE_SPOT", currency=quote_asset,

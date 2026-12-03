@@ -371,6 +371,76 @@ class EcbForexAdapterTests(unittest.TestCase):
         self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
 
 
+class BinanceCryptoAdapterTests(unittest.TestCase):
+    def test_symbol_aliases_explicitly_resolve_to_usdt(self):
+        adapter = BinanceCryptoAdapter()
+        self.assertEqual(adapter.provider_symbol("BTCUSD"), ("BTCUSDT", "USDT"))
+        self.assertEqual(adapter.provider_symbol("ETHUSDT"), ("ETHUSDT", "USDT"))
+        self.assertEqual(adapter.provider_symbol("SOLUSD"), ("SOLUSDT", "USDT"))
+        self.assertIsNone(adapter.provider_symbol("DOGEUSD"))
+
+    def test_successful_snapshot_keeps_binance_event_time_and_usdt_currency(self):
+        adapter = BinanceCryptoAdapter()
+        stamp = int(datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc).timestamp() * 1000)
+        payload = {
+            "symbol": "BTCUSDT", "lastPrice": "91234.5",
+            "closeTime": stamp, "priceChangePercent": "1.25",
+        }
+        with patch.object(adapter, "_get_json", return_value=payload):
+            quote = adapter.fetch_quote(symbol="BTCUSD", name="Bitcoin / Tether")
+        self.assertEqual(quote.last, 91234.5)
+        self.assertEqual(quote.currency, "USDT")
+        self.assertEqual(quote.symbol, "BTCUSDT")
+        self.assertEqual(quote.source, "binance-public-crypto")
+        self.assertEqual(quote.timestamp, datetime.fromtimestamp(stamp / 1000, tz=timezone.utc))
+        self.assertEqual(quote.quote_type, "last_trade")
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
+
+    def test_attestation_is_required_for_delayed_label(self):
+        adapter = BinanceCryptoAdapter()
+        stamp = int(datetime.now(timezone.utc).timestamp() * 1000)
+        payload = {"symbol": "BTCUSDT", "lastPrice": "100", "closeTime": stamp,
+                   "priceChangePercent": "0"}
+        with patch.object(adapter, "_get_json", return_value=payload):
+            quote = adapter.fetch_quote(
+                symbol="BTCUSDT", name="Bitcoin / Tether",
+                attested_sources=["binance-public-crypto"],
+            )
+        self.assertEqual(quote.status, DataStatus.DELAYED)
+
+    def test_unmapped_symbol_is_unavailable(self):
+        quote = BinanceCryptoAdapter().fetch_quote(symbol="DOGEUSD", name="Dogecoin")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
+
+    def test_mismatched_symbol_is_unavailable(self):
+        adapter = BinanceCryptoAdapter()
+        with patch.object(adapter, "_get_json", return_value={
+            "symbol": "ETHUSDT", "lastPrice": "100", "closeTime": 1796292000000,
+        }):
+            quote = adapter.fetch_quote(symbol="BTCUSD", name="Bitcoin")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
+        self.assertIn("symbol mismatch", quote.reason)
+
+    def test_stale_quote_is_unavailable(self):
+        adapter = BinanceCryptoAdapter()
+        stale_stamp = int((datetime.now(timezone.utc) - timedelta(minutes=5)).timestamp() * 1000)
+        with patch.object(adapter, "_get_json", return_value={
+            "symbol": "BTCUSDT", "lastPrice": "100", "closeTime": stale_stamp,
+        }):
+            quote = adapter.fetch_quote(symbol="BTCUSD", name="Bitcoin")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIn("stale", quote.reason)
+
+    def test_transport_failure_is_unavailable(self):
+        adapter = BinanceCryptoAdapter()
+        with patch.object(adapter, "_get_json", side_effect=ProviderError("Binance timeout")):
+            quote = adapter.fetch_quote(symbol="BTCUSD", name="Bitcoin")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
+
+
 class CoinGeckoAdapterTests(unittest.TestCase):
     def test_known_symbol_maps_to_coin_id(self):
         adapter = CoinGeckoCryptoAdapter()

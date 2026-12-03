@@ -470,13 +470,3 @@ function AssetCard({ instrument, onOpenDesk }: { instrument: InstrumentView; onO
   );
 }
 
-function Row({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
-  return (
-    <div className="flex items-center justify-between border-b border-line/30 pb-0.5">
-      <span className="tracking-[0.08em] text-muted/80 uppercase">{label}</span>
-      <span className="tabular-nums" style={{ color: valueColor ?? "rgba(232,236,245,0.85)" }}>
-        {value}
-      </span>
-    </div>
-  );
-}

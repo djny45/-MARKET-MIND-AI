@@ -139,6 +139,5 @@ export function setupLearningLab(agents: any[] = [], routes: Record<string, Rout
 }
 
 export async function clickTab(user: ReturnType<typeof userEvent.setup>, name: string) {
-  const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  await user.click(await screen.findByRole('button', { name: new RegExp(`^${escapedName}$`) }))
+  await user.click(await screen.findByRole('button', { name, exact: true }))
 }

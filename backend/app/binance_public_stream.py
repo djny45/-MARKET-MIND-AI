@@ -147,23 +147,21 @@ class BinanceSpotPublicFeed:
         return WS_BASE + quote(streams, safe="/@")
 
     def status(self, *, source_attested: bool = False) -> dict[str, Any]:
+        if not self._status["connected"]:
+            data_status = "unavailable"
+        elif self._status["sequence_integrity"] == "gap_detected":
+            data_status = "degraded"
+        elif not source_attested:
+            data_status = "unattested"
+        elif self._status["last_event_at"] is None:
+            data_status = "pending"
+        else:
+            data_status = "live"
         return {
             **self._status,
             "buffered_trades": len(self._trades),
-            "data_status": (
-                "live"
-                if self._status["connected"]
-                and source_attested
-                and self._status["sequence_integrity"] == "continuous_since_first_event"
-                and self._status["last_event_at"] is not None
-                else "unattested"
-            ),
-            "live_claim_allowed": bool(
-                self._status["connected"]
-                and source_attested
-                and self._status["sequence_integrity"] == "continuous_since_first_event"
-                and self._status["last_event_at"] is not None
-            ),
+            "data_status": data_status,
+            "live_claim_allowed": data_status == "live",
             "research_only": True,
             "broker_execution": False,
         }

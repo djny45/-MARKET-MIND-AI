@@ -119,7 +119,7 @@ export function FiveMarketQuotes() {
         <div>
           <div className="font-mono text-[9px] tracking-[0.18em] text-aqua uppercase">Verified provider observations</div>
           <h2 className="mt-1 font-mono text-sm tracking-[0.12em] text-ink uppercase">Five-market price board</h2>
-          <p className="mt-1 text-[10px] text-muted">Read-only quotes · source timestamps · no order execution</p>
+          <p className="mt-1 text-[10px] text-muted">Read-only provider observations · source timestamps · no order execution</p>
         </div>
         <div className="text-right font-mono text-[9px] text-muted">
           <div>{loading ? "CONNECTING…" : error ? "SOURCE UNAVAILABLE" : "API CONNECTED"}</div>
@@ -129,7 +129,7 @@ export function FiveMarketQuotes() {
 
       {error ? (
         <div role="status" className="rounded-md border border-rose-400/30 bg-rose-400/5 p-3 font-mono text-[10px] text-rose-200">
-          Live research feed unavailable: {error}. Existing simulated terminal values are kept separate.
+          Verified quote provider unavailable: {error}. No market price is being substituted.
         </div>
       ) : null}
 

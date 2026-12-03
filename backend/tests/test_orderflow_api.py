@@ -9,6 +9,24 @@ class OrderFlowResearchAPITests(unittest.TestCase):
     def setUpClass(cls):
         cls.client = TestClient(app)
 
+
+    def test_live_feed_endpoint_reports_unavailable_without_connection(self):
+        response = self.client.get("/api/research/orderflow/live?symbol=BTCUSDT")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["status"], "unavailable")
+        self.assertEqual(payload["trade_count"], 0)
+        self.assertEqual(payload["trades"], [])
+        self.assertTrue(payload["research_only"])
+        self.assertFalse(payload["broker_execution"])
+
+    def test_live_feed_status_never_claims_connection_when_disabled(self):
+        response = self.client.get("/api/research/orderflow/live/status")
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertFalse(payload["connected"])
+        self.assertEqual(payload["status"], "unavailable")
+
     def test_footprint_endpoint_returns_supplied_trade_aggregation(self):
         response = self.client.post(
             "/api/research/orderflow/footprint",

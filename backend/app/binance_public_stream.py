@@ -134,6 +134,10 @@ class BinanceSpotPublicFeed:
             "last_event_at": None,
             "last_error_type": None,
             "buffered_trades": 0,
+            "sequence_integrity": "not_established",
+            "sequence_gap_count": 0,
+            "duplicate_count": 0,
+            "last_aggregate_trade_id": {},
             "note": "Public market-data only. No account or order access.",
         }
 
@@ -146,8 +150,20 @@ class BinanceSpotPublicFeed:
         return {
             **self._status,
             "buffered_trades": len(self._trades),
-            "data_status": "live" if self._status["connected"] and source_attested else "unattested",
-            "live_claim_allowed": bool(self._status["connected"] and source_attested),
+            "data_status": (
+                "live"
+                if self._status["connected"]
+                and source_attested
+                and self._status["sequence_integrity"] == "continuous_since_first_event"
+                and self._status["last_event_at"] is not None
+                else "unattested"
+            ),
+            "live_claim_allowed": bool(
+                self._status["connected"]
+                and source_attested
+                and self._status["sequence_integrity"] == "continuous_since_first_event"
+                and self._status["last_event_at"] is not None
+            ),
             "research_only": True,
             "broker_execution": False,
         }
@@ -158,7 +174,8 @@ class BinanceSpotPublicFeed:
             raise ValueError("symbol is not enabled on this public feed")
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5000:
             raise ValueError("limit must be between 1 and 5000")
-        return [item.copy() for item in list(self._trades)[-limit:] if item["symbol"] == normalized]
+        selected = [item.copy() for item in self._trades if item["symbol"] == normalized]
+        return selected[-limit:]
 
     async def start(self) -> None:
         if self._task and not self._task.done():
@@ -204,6 +221,17 @@ class BinanceSpotPublicFeed:
                         payload = json.loads(raw)
                         trade = normalize_agg_trade(payload)
                         if trade["symbol"] in self.symbols:
+                            previous_id = self._status["last_aggregate_trade_id"].get(trade["symbol"])
+                            current_id = trade["aggregate_trade_id"]
+                            if previous_id is not None and current_id <= previous_id:
+                                self._status["duplicate_count"] += 1
+                                continue
+                            if previous_id is not None and current_id != previous_id + 1:
+                                self._status["sequence_gap_count"] += 1
+                                self._status["sequence_integrity"] = "gap_detected"
+                            elif previous_id is None and self._status["sequence_integrity"] == "not_established":
+                                self._status["sequence_integrity"] = "continuous_since_first_event"
+                            self._status["last_aggregate_trade_id"][trade["symbol"]] = current_id
                             self._trades.append(trade)
                             self._status["last_event_at"] = trade["received_at"]
                     if not self._stop_event.is_set():

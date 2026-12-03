@@ -839,14 +839,10 @@ def quotes_for_instruments(
     attested_sources: Iterable[str] = (),
     max_workers: int = 4,
 ) -> list[MarketQuote]:
-    """Fetch normalized quotes for reference instruments, one market group each.
+    """Fetch source-attributed quotes, keeping exchange and aggregation separate.
 
-    A per-symbol failure is contained: it becomes an UNAVAILABLE quote so one
-    dead provider cannot blank the terminal. Different providers are fetched in
-    parallel (the original sequential loop took ~20s), but requests to the SAME
-    provider are serialized: a three-symbol crypto burst caused CoinGecko HTTP
-    429 during validation. A provider that cannot be reached yields
-    UNAVAILABLE with a reason, never a fabricated price.
+    Instruments can declare `provider` to select an exact adapter. Without
+    it, the canonical market-group provider is used (Binance for crypto).
     """
     attested = tuple(attested_sources)
     import threading
@@ -854,12 +850,19 @@ def quotes_for_instruments(
     provider_locks: dict[str, threading.Lock] = {}
 
     def lock_for(name: str) -> threading.Lock:
-        # One lock per adapter. Different providers never contend.
         return provider_locks.setdefault(name, threading.Lock())
 
     def fetch_one(instrument: dict[str, Any]) -> MarketQuote:
         group = str(instrument.get("market_group") or "").strip().lower()
-        adapter = ADAPTERS.get(group)
+        requested_provider = str(instrument.get("provider") or "").strip().lower()
+        if requested_provider:
+            adapter = next(
+                (candidate for candidate in adapters_for(group)
+                 if candidate.capability.name == requested_provider),
+                None,
+            )
+        else:
+            adapter = ADAPTERS.get(group)
         symbol = str(instrument.get("symbol") or "").strip().upper()
         name = str(instrument.get("name") or symbol)
         asset_class = str(instrument.get("market") or "equity")
@@ -867,38 +870,31 @@ def quotes_for_instruments(
         currency = str(instrument.get("currency") or "USD")
         instrument_id = instrument.get("instrument_id")
         if adapter is None:
-            # The market group is not one of the four supported domains, so it
-            # cannot be echoed into a validated field. The row is still reported
-            # with no price and an explicit reason.
             return unavailable_quote(
                 symbol=symbol or "UNKNOWN", name=name or "Unknown instrument",
-                asset_class=asset_class, market_group=None,
+                asset_class=asset_class, market_group=group if group in MARKET_GROUPS else None,
                 exchange=exchange, currency=currency,
                 source="unrouted-market-group",
-                reason=f"no adapter is registered for market group {group!r}",
+                reason=(f"requested provider {requested_provider!r} is not registered "
+                        f"for market group {group!r}" if requested_provider
+                        else f"no adapter is registered for market group {group!r}"),
                 timestamp=_utc_now(), instrument_id=instrument_id,
             )
         try:
-            # Serialize calls to the same public provider; this avoids the
-            # 429 burst observed when three crypto symbols were fetched at once.
             with lock_for(adapter.capability.name):
                 quote = adapter.fetch_quote(
                     symbol=symbol, name=name, asset_class=asset_class,
                     exchange=exchange, currency=currency,
                     attested_sources=attested, instrument_id=instrument_id,
                 )
-                # Preserve catalogue metadata on every row without treating
-                # it as a quote or deriving any market price from it.
                 return quote.model_copy(update={
                     "price_unit": instrument.get("price_unit"),
                     "benchmark": instrument.get("benchmark"),
                 })
-        except Exception as exc:  # noqa: BLE001 - containment is the point
-            # One adapter bug must never blank the whole terminal. The failure
-            # becomes an explicit UNAVAILABLE row naming the exception type.
+        except Exception as exc:  # noqa: BLE001 - isolate a single provider failure
             return unavailable_quote(
                 symbol=symbol or "UNKNOWN", name=name or "Unknown instrument",
-                asset_class=asset_class, market_group=group,
+                asset_class=asset_class, market_group=group if group in MARKET_GROUPS else None,
                 exchange=exchange, currency=currency,
                 source=adapter.capability.name,
                 reason=f"adapter error ({type(exc).__name__}); no price is implied",
@@ -912,5 +908,4 @@ def quotes_for_instruments(
     from concurrent.futures import ThreadPoolExecutor
 
     with ThreadPoolExecutor(max_workers=min(max_workers, len(instruments))) as pool:
-        # executor.map preserves the caller's order, so the board stays stable.
         return list(pool.map(fetch_one, instruments))

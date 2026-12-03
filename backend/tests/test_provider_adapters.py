@@ -579,6 +579,29 @@ class BinanceAdapterRegistryTests(unittest.TestCase):
 
 
 
+class ExplicitCryptoProviderRoutingTests(unittest.TestCase):
+    def test_crypto_instrument_can_select_coingecko_without_blending(self):
+        with patch.object(
+            ADAPTERS["crypto_aggregated"], "fetch_quote",
+            return_value=MarketQuote(
+                symbol="BTCUSD", name="Bitcoin", asset_class="digital_assets",
+                market_group="crypto", exchange="Multi-venue", currency="USD",
+                last=50000, timestamp=datetime.now(timezone.utc),
+                retrieved_at=datetime.now(timezone.utc), status=DataStatus.HISTORICAL,
+                source="coingecko-public", quote_type="mid",
+            ),
+        ) as aggregator, patch.object(ADAPTERS["crypto"], "fetch_quote") as exchange:
+            rows = quotes_for_instruments([{
+                "symbol":"BTCUSD", "name":"Bitcoin", "market":"digital_assets",
+                "market_group":"crypto", "venue":"Multi-venue", "currency":"USD",
+                "provider":"coingecko-public",
+            }])
+        aggregator.assert_called_once()
+        exchange.assert_not_called()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].source, "coingecko-public")
+
+
 class BinanceAndCoinGeckoRegistryTests(unittest.TestCase):
     def test_both_crypto_sources_remain_available_without_collapsing_groups(self):
         self.assertIsInstance(ADAPTERS["crypto"], BinanceCryptoAdapter)

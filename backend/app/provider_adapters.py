@@ -209,6 +209,7 @@ class UsEquitiesAdapter(_HttpAdapter):
         ),
         limitations=(
             "Unofficial endpoint; upstream availability and terms can change.",
+            "Daily close snapshots only; not a streaming intraday quote feed.",
             "Not execution-grade and not a licensed real-time feed.",
         ),
     )
@@ -321,6 +322,7 @@ class IndiaEquitiesAdapter(_HttpAdapter):
         ),
         limitations=(
             "Yahoo coverage of Indian symbols is incomplete and unofficial.",
+            "Daily close snapshots only; not a streaming intraday quote feed.",
             "NSE/BSE session, holiday and corporate-action handling is not applied.",
             "Symbol suffixes are a provider convention, not an exchange identity.",
         ),

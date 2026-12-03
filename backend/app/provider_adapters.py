@@ -804,10 +804,10 @@ ADAPTERS: dict[str, _HttpAdapter] = {
 
 def adapters_for(market_group: str | None = None) -> list[_HttpAdapter]:
     if market_group is None:
-        return [ADAPTERS[key] for key in ("us", "india", "forex", "crypto", "commodities")]
+        return [ADAPTERS[key] for key in ("us", "india", "forex", "crypto", "crypto_aggregated", "commodities")]
     adapter = ADAPTERS.get(market_group.strip().lower())
     if adapter is None:
-        raise ValueError("market_group must be one of india, us, crypto, forex, commodities")
+        raise ValueError("market_group must be one of us, india, forex, crypto, crypto_aggregated, commodities")
     return [adapter]
 
 
@@ -815,7 +815,7 @@ def adapter_manifest() -> dict[str, Any]:
     """Capability manifest for the terminal UI and the provider status endpoint."""
     return {
         "mode": "multi_market_normalized_adapters",
-        "market_groups": ["us", "india", "forex", "crypto", "commodities"],
+        "market_groups": ["us", "india", "forex", "crypto", "crypto_aggregated", "commodities"],
         "adapters": [adapter.capability.to_payload() for adapter in adapters_for()],
         "credentials_required": any(item.capability.credentials_required for item in adapters_for()),
         "credentials_exposed": False,

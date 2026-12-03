@@ -215,16 +215,26 @@ class StatusResolutionTests(unittest.TestCase):
             adapter.resolve_status([]), DataStatus.HISTORICAL
         )
 
-    def test_attested_source_may_claim_preferred_status(self):
+    def test_yahoo_daily_close_capability_is_historical_even_when_attested(self):
         adapter = UsEquitiesAdapter()
+        self.assertEqual(adapter.capability.preferred_status, DataStatus.HISTORICAL)
+        self.assertFalse(adapter.capability.requires_attestation)
         self.assertEqual(
-            adapter.resolve_status(["yahoo-us-equities"]), DataStatus.DELAYED
+            adapter.resolve_status(["yahoo-us-equities"]), DataStatus.HISTORICAL
         )
 
-    def test_attestation_is_case_insensitive_and_exact(self):
-        adapter = UsEquitiesAdapter()
+    def test_indian_yahoo_daily_close_capability_is_historical_even_when_attested(self):
+        adapter = IndiaEquitiesAdapter()
+        self.assertEqual(adapter.capability.preferred_status, DataStatus.HISTORICAL)
+        self.assertFalse(adapter.capability.requires_attestation)
         self.assertEqual(
-            adapter.resolve_status(["  Yahoo-US-Equities "]), DataStatus.DELAYED
+            adapter.resolve_status(["yahoo-india-nse-bse"]), DataStatus.HISTORICAL
+        )
+
+    def test_attestation_is_case_insensitive_and_exact_for_live_eligible_adapters(self):
+        adapter = CommoditiesAdapter()
+        self.assertEqual(
+            adapter.resolve_status(["  SiftingIO-Commodities "]), DataStatus.LIVE
         )
         # A near-miss must not grant the label.
         self.assertEqual(
@@ -258,14 +268,15 @@ class UsEquitiesAdapterTests(unittest.TestCase):
         self.assertEqual(quote.timestamp.tzinfo, timezone.utc)
         self.assertGreaterEqual(quote.retrieved_at, quote.timestamp)
 
-    def test_attested_fetch_is_labelled_delayed(self):
+    def test_attested_fetch_remains_historical_for_daily_close(self):
         adapter = UsEquitiesAdapter()
         with patch.object(adapter, "_get_json", return_value=_yahoo_payload([100.0, 103.0])):
             quote = adapter.fetch_quote(
                 symbol="AAPL", name="Apple Inc.",
                 attested_sources=["yahoo-us-equities"],
             )
-        self.assertEqual(quote.status, DataStatus.DELAYED)
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
+        self.assertEqual(quote.quote_type.value, "close")
 
     def test_transport_failure_returns_unavailable_not_a_price(self):
         adapter = UsEquitiesAdapter()
@@ -313,6 +324,17 @@ class IndiaEquitiesAdapterTests(unittest.TestCase):
         self.assertEqual(quote.exchange, "NSE")
         self.assertEqual(quote.last, 1450.5)
         self.assertEqual(quote.status, DataStatus.HISTORICAL)
+
+    def test_attested_india_fetch_remains_historical_for_daily_close(self):
+        adapter = IndiaEquitiesAdapter()
+        with patch.object(adapter, "_get_json", return_value=_yahoo_payload([1400.0, 1450.5])):
+            quote = adapter.fetch_quote(
+                symbol="RELIANCE", name="Reliance Industries Ltd.",
+                exchange="NSE", currency="INR",
+                attested_sources=["yahoo-india-nse-bse"],
+            )
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
+        self.assertEqual(quote.quote_type.value, "close")
 
     def test_india_failure_is_unavailable_with_reason(self):
         adapter = IndiaEquitiesAdapter()

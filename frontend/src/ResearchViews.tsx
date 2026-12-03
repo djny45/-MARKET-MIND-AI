@@ -101,10 +101,17 @@ export default function ResearchViews({ api }: Props) {
     if (view === 'footprint' || view === 'level2') {
       setData(null)
       setState('idle')
+      setError('')
+      if (sampleMode) void load()
+      else setError(
+        view === 'footprint'
+          ? 'No exchange trade stream is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.'
+          : 'No live Level-2 snapshot source is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.'
+      )
       return
     }
     void load()
-  }, [view, load])
+  }, [view, load, sampleMode])
 
   return (
     <section className="research-views" aria-label="Market structure research views">
@@ -138,7 +145,7 @@ export default function ResearchViews({ api }: Props) {
               type="checkbox"
               aria-label="Use clearly labelled sample data"
               checked={sampleMode}
-              onChange={event => { setSampleMode(event.target.checked); setData(null); setError('') }}
+              onChange={event => setSampleMode(event.target.checked)}
             />
             USE LABELLED SAMPLE INPUT (NOT LIVE DATA)
           </label>

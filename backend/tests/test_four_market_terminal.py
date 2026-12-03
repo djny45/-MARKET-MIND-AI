@@ -270,7 +270,7 @@ class YahooCloseClassificationTests(unittest.TestCase):
             "chart": {
                 "error": None,
                 "result": [{
-                    "timestamp": [1796169600, 1796256000],
+                    "timestamp": [1764115200, 1764201600],
                     "meta": {"exchangeTimezoneName": "America/New_York"},
                     "indicators": {"quote": [{"close": [200.0, 201.0]}]},
                 }],

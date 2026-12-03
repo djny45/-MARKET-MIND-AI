@@ -475,98 +475,99 @@ def _split_fx_pair(symbol: str) -> tuple[str, str] | None:
 
 
 # ---------------------------------------------------------------------------
-# Crypto: CoinGecko public simple-price snapshot
+# Crypto: Binance public spot market-data snapshot
 # ---------------------------------------------------------------------------
 
-_CRYPTO_ID_MAP = {
-    "BTCUSD": ("bitcoin", "USD"),
-    "BTCUSDT": ("bitcoin", "USD"),
-    "ETHUSD": ("ethereum", "USD"),
-    "ETHUSDT": ("ethereum", "USD"),
-    "SOLUSD": ("solana", "USD"),
+_BINANCE_SYMBOL_MAP = {
+    "BTCUSD": ("BTCUSDT", "USDT"),
+    "BTCUSDT": ("BTCUSDT", "USDT"),
+    "ETHUSD": ("ETHUSDT", "USDT"),
+    "ETHUSDT": ("ETHUSDT", "USDT"),
+    "SOLUSD": ("SOLUSDT", "USDT"),
+    "SOLUSDT": ("SOLUSDT", "USDT"),
 }
 
 
-class CoinGeckoCryptoAdapter(_HttpAdapter):
-    """Public spot snapshot for major crypto assets."""
+class BinanceCryptoAdapter(_HttpAdapter):
+    """Read-only Binance public spot quote. USD aliases are explicitly USDT."""
 
     capability = ProviderCapability(
-        name="coingecko-public",
+        name="binance-public-crypto",
         market_group="crypto",
         asset_classes=("digital_assets",),
-        native_granularity="snapshot",
+        native_granularity="spot_ticker_snapshot",
         preferred_status=DataStatus.DELAYED,
         requires_attestation=True,
         licensing_note=(
-            "CoinGecko public API with rate limits and terms that vary by plan. "
-            "Aggregated across venues, not a single-venue order book."
+            "Public Binance market-data endpoint only. Terms and display/"
+            "redistribution rights must be reviewed before operator attestation."
         ),
         limitations=(
-            "Aggregated cross-venue price; not one exchange's tape.",
-            "No bid/ask, depth or trade classification is provided.",
-            "Public rate limits apply; repeated polling may be throttled.",
+            "Spot symbols only; no futures, account, order or signing endpoints.",
+            "BTCUSD/ETHUSD/SOLUSD aliases resolve to USDT markets, not literal USD.",
+            "USDT is a stablecoin quote asset and may diverge from USD.",
+            "REST snapshot adapter; continuous WebSocket transport is a separate service.",
         ),
     )
 
-    def coin_id(self, symbol: str) -> str | None:
-        entry = _CRYPTO_ID_MAP.get(symbol.strip().upper())
-        return entry[0] if entry else None
+    def provider_symbol(self, symbol: str) -> tuple[str, str] | None:
+        return _BINANCE_SYMBOL_MAP.get(symbol.strip().upper())
 
-    def _url(self, coin_id: str) -> str:
-        query = urllib.parse.urlencode({
-            "ids": coin_id, "vs_currencies": "usd", "include_last_updated_at": "true",
-        })
-        return f"https://api.coingecko.com/api/v3/simple/price?{query}"
-
-    # One batched request serves every crypto symbol in the terminal board.
-    # The constant URL is cached by the existing provider_policy limiter (60s
-    # TTL), so no second cache is needed. Keeping caching in one place also
-    # preserves offline test isolation when _get_json is patched to fail.
-    def _batch_url(self) -> str:
-        ids = ",".join(sorted({value[0] for value in _CRYPTO_ID_MAP.values()}))
-        query = urllib.parse.urlencode({
-            "ids": ids, "vs_currencies": "usd", "include_last_updated_at": "true",
-        })
-        return f"https://api.coingecko.com/api/v3/simple/price?{query}"
+    def _ticker_url(self, exchange_symbol: str) -> str:
+        query = urllib.parse.urlencode({"symbol": exchange_symbol})
+        return f"https://data-api.binance.vision/api/v3/ticker/24hr?{query}"
 
     def fetch_quote(
         self, *, symbol: str, name: str, asset_class: str = "spot_crypto",
-        exchange: str = "Multi-venue", currency: str = "USD",
+        exchange: str = "BINANCE_SPOT", currency: str = "USDT",
         attested_sources: Iterable[str] = (), instrument_id: str | None = None,
     ) -> MarketQuote:
         retrieved_at = _utc_now()
-        coin_id = self.coin_id(symbol)
-        if coin_id is None:
+        mapping = self.provider_symbol(symbol)
+        if mapping is None:
             return self.unavailable(
                 symbol=symbol, name=name, asset_class=asset_class, market_group="crypto",
                 exchange=exchange, currency=currency,
-                reason="symbol is not mapped to a public CoinGecko asset id",
+                reason="symbol is not mapped to the approved Binance public spot watchlist",
                 timestamp=retrieved_at, instrument_id=instrument_id,
             )
+        exchange_symbol, quote_asset = mapping
         try:
-            payload = self._get_json(self._batch_url())
-            entry = payload.get(coin_id) or {}
-            price = self._finite(entry.get("usd"))
-            stamp = self._finite(entry.get("last_updated_at"))
+            payload = self._get_json(self._ticker_url(exchange_symbol))
+            if not isinstance(payload, dict):
+                raise ProviderError("Binance ticker response was not an object")
+            returned = str(payload.get("symbol") or "").strip().upper()
+            if returned != exchange_symbol:
+                raise ProviderError(
+                    f"Binance symbol mismatch: expected {exchange_symbol}, received {returned or 'missing'}"
+                )
+            price = self._finite(payload.get("lastPrice"))
+            event_ms = self._finite(payload.get("closeTime"))
+            change_pct = self._finite(payload.get("priceChangePercent"))
             if price is None or price <= 0:
-                raise ProviderError(f"crypto provider returned no USD price for {coin_id}")
-            if stamp is None:
-                raise ProviderError("crypto provider omitted the observation timestamp")
-            observed_at = datetime.fromtimestamp(int(stamp), tz=timezone.utc)
-        except ProviderError as exc:
+                raise ProviderError("Binance ticker omitted a positive lastPrice")
+            if event_ms is None or event_ms <= 0:
+                raise ProviderError("Binance ticker omitted a valid closeTime")
+            observed_at = datetime.fromtimestamp(event_ms / 1000.0, tz=timezone.utc)
+            if observed_at > retrieved_at:
+                raise ProviderError("Binance ticker closeTime is later than retrieval time")
+            age_seconds = (retrieved_at - observed_at).total_seconds()
+            if age_seconds > 90:
+                raise ProviderError(f"Binance ticker is stale ({int(age_seconds)} seconds old)")
+        except (ProviderError, ValueError, OverflowError, OSError) as exc:
             return self.unavailable(
                 symbol=symbol, name=name, asset_class=asset_class, market_group="crypto",
-                exchange=exchange, currency=currency,
+                exchange=exchange, currency=quote_asset,
                 reason=str(exc), timestamp=retrieved_at, instrument_id=instrument_id,
             )
-        if observed_at > retrieved_at:
-            observed_at = retrieved_at
         status = self.resolve_status(attested_sources)
         return self._quote(
-            symbol=symbol, name=name, asset_class=asset_class, market_group="crypto",
-            exchange=exchange, currency=currency, instrument_id=instrument_id,
-            last=price, timestamp=observed_at, retrieved_at=retrieved_at,
-            status=status, source=self.capability.name, quote_type="mid",
+            symbol=exchange_symbol, name=name, asset_class=asset_class,
+            market_group="crypto", exchange="BINANCE_SPOT", currency=quote_asset,
+            instrument_id=instrument_id, last=price,
+            change_pct=change_pct, timestamp=observed_at,
+            retrieved_at=retrieved_at, status=status,
+            source=self.capability.name, quote_type="last_trade",
             attested_sources=frozenset(attested_sources),
         )
 

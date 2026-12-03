@@ -82,6 +82,7 @@ from urllib.parse import urlparse
 from . import indicators
 from .volume_indicators import calculate_volume_indicators
 from .orderflow_research import aggregate_trade_footprint, order_book_imbalance
+from .binance_public_stream import BinanceSpotPublicFeed, SOURCE_ID as BINANCE_AGGTRADE_SOURCE
 from .liquidity_indicators import calculate_volume_profile
 from .performance import performance_metrics
 from . import workspace
@@ -128,7 +129,7 @@ from fastapi.responses import Response
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
- """Enforce strict configuration, then run guarded task recovery on startup."""
+ """Enforce configuration and start only explicitly enabled public research feeds."""
  report = enforce_environment()
  audit_log.record(
   "startup", None, "environment", "validate_environment",
@@ -140,7 +141,30 @@ async def lifespan(app: FastAPI):
  # register paper-trading routes, or start a simulated execution loop.
  app.state.paper_broker = None
  app.state.paper_trader = None
- yield
+
+ # Public market-data ingestion is opt-in and credential-free. It is isolated
+ # from private exchange/account APIs and does not activate on an ordinary deploy.
+ app.state.binance_public_feed = None
+ feed = None
+ feed_enabled = os.getenv("MARKET_MIND_BINANCE_PUBLIC_FEED_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+ if feed_enabled:
+  try:
+   symbols = [
+    item.strip().upper()
+    for item in os.getenv("MARKET_MIND_BINANCE_SYMBOLS", "BTCUSDT").split(",")
+    if item.strip()
+   ]
+   feed = BinanceSpotPublicFeed(symbols)
+   app.state.binance_public_feed = feed
+   await feed.start()
+  except Exception as exc:
+   app.state.binance_public_feed = None
+   app.state.binance_public_feed_start_error = type(exc).__name__
+ try:
+  yield
+ finally:
+  if feed is not None:
+   await feed.stop()
 
 
 app = FastAPI(
@@ -2845,6 +2869,53 @@ async def news_feed():
 async def news():
  result=await ingest_news()
  return result
+
+@app.get("/api/research/orderflow/binance/status")
+def binance_public_orderflow_status():
+ """Report public-feed state without implying that transport means attested live data."""
+ feed = getattr(app.state, "binance_public_feed", None)
+ if feed is None:
+  return {
+   "enabled": False,
+   "state": "disabled",
+   "connected": False,
+   "source": BINANCE_AGGTRADE_SOURCE,
+   "venue": "BINANCE_SPOT",
+   "data_status": "unavailable",
+   "live_claim_allowed": False,
+   "research_only": True,
+   "broker_execution": False,
+   "note": "Set MARKET_MIND_BINANCE_PUBLIC_FEED_ENABLED=true to opt in to public Spot aggregate trades.",
+  }
+ return feed.status(
+  source_attested=BINANCE_AGGTRADE_SOURCE in attested_data_sources()
+ )
+
+
+@app.get("/api/research/orderflow/binance/trades")
+def binance_public_orderflow_trades(symbol: str = "BTCUSDT", limit: int = 200):
+ """Return a bounded buffer of normalized public trade prints, with provenance."""
+ feed = getattr(app.state, "binance_public_feed", None)
+ if feed is None:
+  raise HTTPException(status_code=503, detail="Binance public feed is disabled or unavailable")
+ try:
+  trades = feed.recent_trades(symbol, limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ source_attested = BINANCE_AGGTRADE_SOURCE in attested_data_sources()
+ status = feed.status(source_attested=source_attested)
+ return {
+  "symbol": symbol.strip().upper(),
+  "count": len(trades),
+  "source": BINANCE_AGGTRADE_SOURCE,
+  "venue": "BINANCE_SPOT",
+  "data_status": status["data_status"],
+  "live_claim_allowed": status["live_claim_allowed"],
+  "trades": trades,
+  "research_only": True,
+  "broker_execution": False,
+ }
+
 
 @app.post("/api/research/orderflow/footprint")
 def research_orderflow_footprint(request: OrderFlowFootprintRequest):

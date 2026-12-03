@@ -60,6 +60,10 @@ POLICIES: dict[str, ProviderPolicy] = {
         name="binance-public-crypto", min_interval_seconds=0.5, burst=2,
         cache_ttl_seconds=2.0, max_backoff_seconds=60.0, max_retries=2,
     ),
+    "binance-public-crypto": ProviderPolicy(
+        name="binance-public-crypto", min_interval_seconds=0.5, burst=2,
+        cache_ttl_seconds=2.0, max_backoff_seconds=60.0, max_retries=2,
+    ),
     "coingecko-public": ProviderPolicy(
         name="coingecko-public", min_interval_seconds=35.0, burst=1,
         cache_ttl_seconds=60.0, max_backoff_seconds=60.0, max_retries=2,

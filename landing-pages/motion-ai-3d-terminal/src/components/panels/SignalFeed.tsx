@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Chip, DirectionPill, Meter, PanelHeader } from "@/components/ui";
 import { FOCUS_COLOR, formatUtcClock } from "@/lib/ui";
-import { MARKETS, formatPrice, type MarketKey } from "@/lib/market";
+import { MARKETS, type MarketKey } from "@/lib/market";
 import type { SignalView } from "@/lib/types";
 
 export function SignalFeed({
@@ -32,8 +32,8 @@ export function SignalFeed({
   return (
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
       <PanelHeader
-        title="Live Agent Signals"
-        subtitle={`${signals.length} in feed`}
+        title="Simulated Agent Signals"
+        subtitle={`${signals.length} generated examples · not live signals`}
         accent="#c4b5fd"
         right={
           <div className="flex items-center gap-1">
@@ -126,7 +126,7 @@ export function SignalFeed({
                 </div>
                 <span className="font-mono text-[8.5px] tabular-nums text-muted">{signal.confidence}%</span>
                 <span className="font-mono text-[8.5px] tabular-nums text-muted/80">
-                  {formatPrice(signal.entry, 2)} → <span className="text-ink/70">{formatPrice(signal.target, 2)}</span>
+                  simulated · no quote levels
                 </span>
                 <button
                   type="button"
@@ -142,7 +142,7 @@ export function SignalFeed({
       </div>
 
       <div className="flex items-center justify-between border-t border-line/70 bg-black/20 px-3 py-1.5">
-        <span className="label">stopped {formatPrice(visible[0]?.stop ?? 0, 2)} · confidence weighted</span>
+        <span className="label">synthetic examples · not actionable market levels</span>
         <span className="font-mono text-[8.5px] tracking-[0.12em] text-mint uppercase">
           {visible.filter((signal) => signal.direction === "bullish").length}L /{" "}
           {visible.filter((signal) => signal.direction === "bearish").length}S

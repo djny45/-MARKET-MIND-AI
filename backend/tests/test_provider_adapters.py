@@ -559,6 +559,15 @@ class ExchangeTimezoneTests(unittest.TestCase):
             )
 
 
+class BinanceAdapterRegistryTests(unittest.TestCase):
+    def test_crypto_registry_uses_binance_public_provider(self):
+        self.assertIsInstance(ADAPTERS["crypto"], BinanceCryptoAdapter)
+        manifest = adapter_manifest()
+        crypto = next(item for item in manifest["adapters"] if item["market_group"] == "crypto")
+        self.assertEqual(crypto["name"], "binance-public-crypto")
+        self.assertTrue(crypto["requires_attestation"])
+
+
 class QuoteRoutingTests(unittest.TestCase):
     def test_unknown_market_group_is_contained_as_unavailable(self):
         quotes = quotes_for_instruments([{

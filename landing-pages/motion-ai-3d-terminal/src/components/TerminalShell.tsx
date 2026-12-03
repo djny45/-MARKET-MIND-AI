@@ -3,15 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactiveCore } from "@/components/ReactiveCore";
 import { AgentDrawer } from "@/components/AgentDrawer";
-import { Sparkline } from "@/components/Sparkline";
 import { AgentDirectory } from "@/components/panels/AgentDirectory";
 import { ConsensusBoard } from "@/components/panels/ConsensusBoard";
 import { CoreTelemetry } from "@/components/panels/CoreTelemetry";
 import { MarketStrip, TickerTape } from "@/components/panels/MarketStrip";
 import { SignalFeed } from "@/components/panels/SignalFeed";
 import { Watchlist } from "@/components/panels/Watchlist";
-import { FOCUS_COLOR, formatSignedPct } from "@/lib/ui";
-import { formatCompact, formatPrice, type MarketKey } from "@/lib/market";
+import { FOCUS_COLOR } from "@/lib/ui";
+import { type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
@@ -445,75 +444,27 @@ export function TerminalShell({
 
 function AssetCard({ instrument, onOpenDesk }: { instrument: InstrumentView; onOpenDesk: () => void }) {
   const accent = FOCUS_COLOR[instrument.market] ?? "#a78bfa";
-  const positive = instrument.changePct >= 0;
-  const position = Math.max(
-    0,
-    Math.min(100, ((instrument.price - instrument.dayLow) / Math.max(0.0000001, instrument.dayHigh - instrument.dayLow)) * 100),
-  );
-
   return (
     <div className="panel overflow-hidden rounded-xl">
       <div className="flex items-center justify-between border-b border-line/70 px-3 py-2">
         <div className="flex items-center gap-1.5">
           <span className="h-3 w-[2px] rounded-full" style={{ background: accent, boxShadow: `0 0 8px ${accent}` }} />
-          <span className="font-mono text-[9.5px] tracking-[0.16em] text-ink/90 uppercase">Asset telemetry</span>
+          <span className="font-mono text-[9.5px] tracking-[0.16em] text-ink/90 uppercase">Asset reference</span>
         </div>
-        <button
-          type="button"
-          onClick={onOpenDesk}
-          className="font-mono text-[8px] tracking-[0.12em] uppercase"
-          style={{ color: accent }}
-        >
+        <button type="button" onClick={onOpenDesk} className="font-mono text-[8px] tracking-[0.12em] uppercase" style={{ color: accent }}>
           {instrument.market} desk ↗
         </button>
       </div>
-      <div className="px-3 py-2">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="font-mono text-[13px] font-medium tracking-wide text-ink">{instrument.symbol}</div>
-            <div className="font-mono text-[8.5px] tracking-[0.08em] text-muted uppercase">
-              {instrument.name} · {instrument.unit}
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="font-mono text-[15px] tabular-nums" style={{ color: positive ? "#9af0c8" : "#ffb0bb" }}>
-              {formatPrice(instrument.price, instrument.decimals)}
-            </div>
-            <div className="font-mono text-[9px] tabular-nums" style={{ color: positive ? "#5fe6a6" : "#fd7f95" }}>
-              {formatSignedPct(instrument.changePct)}
-            </div>
-          </div>
+      <div className="space-y-2 px-3 py-3">
+        <div>
+          <div className="font-mono text-[13px] font-medium tracking-wide text-ink">{instrument.symbol}</div>
+          <div className="font-mono text-[8.5px] tracking-[0.08em] text-muted uppercase">{instrument.name} · {instrument.unit}</div>
         </div>
-
-        <div className="mt-2 flex justify-end">
-          <Sparkline
-            data={instrument.sparkline}
-            color={positive ? "#5fe6a6" : "#fd7f95"}
-            width={240}
-            height={38}
-            className="w-full"
-          />
+        <div className="rounded-md border border-amber-400/25 bg-amber-400/[0.06] px-3 py-3">
+          <div className="font-mono text-[11px] font-semibold tracking-[0.12em] text-amber-200 uppercase">No verified quote</div>
+          <p className="mt-1 font-mono text-[9px] leading-relaxed text-muted">The local engine generates illustrative research values only. Connect an approved provider in the verified price board to display an observed market price.</p>
         </div>
-
-        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[9px]">
-          <Row label="Open" value={formatPrice(instrument.prevClose, instrument.decimals)} />
-          <Row label="Volume" value={formatCompact(instrument.volume)} />
-          <Row label="High" value={formatPrice(instrument.dayHigh, instrument.decimals)} valueColor="#5fe6a6" />
-          <Row label="Low" value={formatPrice(instrument.dayLow, instrument.decimals)} valueColor="#fd7f95" />
-        </div>
-
-        <div className="mt-2">
-          <div className="flex items-center justify-between font-mono text-[8px] tracking-[0.1em] text-muted/80 uppercase">
-            <span>session low</span>
-            <span>session high</span>
-          </div>
-          <div className="relative mt-1 h-[3px] w-full rounded-full bg-gradient-to-r from-rose/40 via-line to-mint/40">
-            <span
-              className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-void"
-              style={{ left: `${position}%`, background: accent, boxShadow: `0 0 8px ${accent}` }}
-            />
-          </div>
-        </div>
+        <div className="font-mono text-[8px] tracking-[0.1em] text-muted/70 uppercase">No price, percentage change, volume or OHLC levels are published from the simulation engine.</div>
       </div>
     </div>
   );

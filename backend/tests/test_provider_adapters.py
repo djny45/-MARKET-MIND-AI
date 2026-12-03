@@ -565,7 +565,7 @@ class AllTickConnectionManagerBoundaryTests(unittest.TestCase):
 
 
 class AllTickTickProtocolValidationTests(unittest.TestCase):
-    def _tick(self, *, code="GOLD", price=2034.5, stamp=None, cmd_id=22004):
+    def _tick(self, *, code="GOLD", price=2034.5, stamp=None, cmd_id=22998):
         from datetime import datetime, timezone
         event_ms = stamp if stamp is not None else int(
             datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc).timestamp() * 1000
@@ -614,8 +614,8 @@ class AllTickTickProtocolValidationTests(unittest.TestCase):
             (self._tick(price=0), "zero price"),
             (self._tick(code="UNKNOWN"), "unknown code"),
             (self._tick(stamp=1), "stale event"),
-            ({"cmd_id": 22004, "data": []}, "bad payload"),
-            ({"cmd_id": 22004, "data": {"code": "GOLD", "price": True,
+            ({"cmd_id": 22998, "data": []}, "bad payload"),
+            ({"cmd_id": 22998, "data": {"code": "GOLD", "price": True,
                                         "tick_time": 1796292010000}}, "bool price"),
         ]
         for message, _reason in cases:

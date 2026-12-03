@@ -72,6 +72,14 @@ def _provider_symbol(symbol: str, market_group: str, venue: str = "") -> str:
         return normalized + suffix
     if market_group == "us" and normalized in {"SPX", "NDX", "US10Y"}:
         return {"SPX": "^GSPC", "NDX": "^NDX", "US10Y": "^TNX"}[normalized]
+    if market_group == "commodities":
+        yahoo_symbols = {
+            "XAUUSD": "GC=F", "XAGUSD": "SI=F",
+            "WTI": "CL=F", "BRENT": "BZ=F",
+            "MCXGOLD": "GOLD.MCX", "MCXSILVER": "SILVER.MCX",
+            "MCXCRUDE": "CRUDEOIL.MCX",
+        }
+        return yahoo_symbols.get(normalized, normalized)
     return normalized
 
 

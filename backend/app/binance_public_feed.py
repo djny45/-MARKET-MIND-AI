@@ -43,7 +43,9 @@ class BinancePublicTradeFeed:
         self._stop = asyncio.Event()
         self._connected = False
         self._last_message_monotonic: float | None = None
+        self._last_message_monotonic_by_symbol: dict[str, float] = {}
         self._last_message_at: str | None = None
+        self._last_message_at_by_symbol: dict[str, str] = {}
         self._last_error_type: str | None = None
         self._reconnect_count = 0
 
@@ -85,8 +87,12 @@ class BinancePublicTradeFeed:
             raise ValueError("received a symbol that is not configured for this feed")
         # Keep provenance and timestamps from the exchange normalizer unchanged.
         self._trades[symbol].append(row)
-        self._last_message_monotonic = time.monotonic()
-        self._last_message_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        now_monotonic = time.monotonic()
+        now_utc = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        self._last_message_monotonic = now_monotonic
+        self._last_message_monotonic_by_symbol[symbol] = now_monotonic
+        self._last_message_at = now_utc
+        self._last_message_at_by_symbol[symbol] = now_utc
         self._last_error_type = None
         return row
 
@@ -97,8 +103,9 @@ class BinancePublicTradeFeed:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
         age = None
-        if self._last_message_monotonic is not None:
-            age = max(0.0, time.monotonic() - self._last_message_monotonic)
+        symbol_last = self._last_message_monotonic_by_symbol.get(normalized)
+        if symbol_last is not None:
+            age = max(0.0, time.monotonic() - symbol_last)
         fresh = age is not None and age <= FRESH_SECONDS and self._connected
         rows = list(self._trades[normalized])[-limit:]
         return {
@@ -107,7 +114,7 @@ class BinancePublicTradeFeed:
             "source": SOURCE,
             "exchange": "Binance Spot",
             "feed_connected": self._connected,
-            "last_message_at": self._last_message_at,
+            "last_message_at": self._last_message_at_by_symbol.get(normalized),
             "age_seconds": round(age, 3) if age is not None else None,
             "freshness_threshold_seconds": FRESH_SECONDS,
             "trade_count": len(rows),

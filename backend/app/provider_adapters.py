@@ -489,7 +489,7 @@ _BINANCE_SYMBOL_MAP = {
 
 
 class BinanceCryptoAdapter(_HttpAdapter):
-    """Read-only Binance public spot quote. USD aliases are explicitly USDT."""
+    """Read-only Binance public spot 24h ticker snapshot. USD aliases are explicitly USDT."""
 
     capability = ProviderCapability(
         name="binance-public-crypto",

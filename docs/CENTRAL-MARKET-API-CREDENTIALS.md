@@ -27,9 +27,9 @@ production prices.
 | Provider | Backend variable | Intended use | Implementation status |
 | --- | --- | --- | --- |
 | SiftingIO | SIFTING_API_KEY | Commodity/reference market data | Existing authenticated adapter; verify coverage and entitlement |
-| CoinGecko | COINGECKO_API_KEY | Crypto snapshots and asset metadata | Credential candidate; adapter/key handling requires verification |
-| FRED | FRED_API_KEY | US macroeconomic and rates series | Credential candidate; macro adapter/key handling requires verification |
-| EIA | EIA_API_KEY | US energy and petroleum statistics | Credential candidate; adapter/key handling requires verification |
+| CoinGecko | Not required for the existing public adapter | Crypto snapshots and asset metadata | Existing public unauthenticated adapter; free-tier pacing/cache applies |
+| FRED | FRED_API_KEY | US macroeconomic and rates series | Optional macro-data integration; not currently in the core quote-adapter registry |
+| EIA | EIA_API_KEY | US energy and petroleum statistics | Optional energy-statistics integration; not currently in the core quote-adapter registry |
 | Inception Labs | INCEPTION_API_KEY | Optional AI synthesis, not market prices | Existing optional integration; independently verify current model availability |
 
 Public/keyless sources (for example Binance public endpoints, ECB reference
@@ -79,9 +79,9 @@ browser-visible variable.
 
 ## Remaining implementation work
 
-- Verify the actual SiftingIO product endpoints and supported instruments.
-- Implement/test CoinGecko, FRED and EIA adapters only for the specific
-  endpoints and products selected.
+- Verify the actual SiftingIO product endpoints, supported instruments and account entitlement.
+- Keep the existing CoinGecko public adapter; add paid credentials only if there is a demonstrated endpoint/plan requirement.
+- Implement/test FRED and EIA macro/energy-statistics adapters only for the specific endpoints and products selected.
 - Add one provider registry/credential-status endpoint with secret redaction.
 - Add capability-matched fallback tests and provider health/staleness tests.
 - Complete licensing review and operator attestation for every source.

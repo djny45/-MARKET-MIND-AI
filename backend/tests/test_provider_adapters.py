@@ -259,14 +259,15 @@ class UsEquitiesAdapterTests(unittest.TestCase):
         self.assertEqual(quote.timestamp.tzinfo, timezone.utc)
         self.assertGreaterEqual(quote.retrieved_at, quote.timestamp)
 
-    def test_attested_fetch_is_labelled_delayed(self):
+    def test_yahoo_chart_close_remains_historical_even_with_attestation(self):
         adapter = UsEquitiesAdapter()
         with patch.object(adapter, "_get_json", return_value=_yahoo_payload([100.0, 103.0])):
             quote = adapter.fetch_quote(
                 symbol="AAPL", name="Apple Inc.",
                 attested_sources=["yahoo-us-equities"],
             )
-        self.assertEqual(quote.status, DataStatus.DELAYED)
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
+        self.assertEqual(quote.quote_type, "close")
 
     def test_transport_failure_returns_unavailable_not_a_price(self):
         adapter = UsEquitiesAdapter()
@@ -293,6 +294,11 @@ class UsEquitiesAdapterTests(unittest.TestCase):
             quote = adapter.fetch_quote(symbol="AAPL", name="Apple Inc.")
         self.assertEqual(quote.last, 104.0)
 
+
+    def test_yahoo_daily_adapter_manifest_does_not_claim_delay(self):
+        capability = UsEquitiesAdapter.capability
+        self.assertEqual(capability.preferred_status, DataStatus.HISTORICAL)
+        self.assertFalse(capability.requires_attestation)
 
 class IndiaEquitiesAdapterTests(unittest.TestCase):
     def test_suffixes_nse_and_bse_symbols(self):

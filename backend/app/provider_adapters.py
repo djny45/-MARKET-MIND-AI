@@ -712,6 +712,74 @@ class CommoditiesAdapter(_HttpAdapter):
 
 
 
+# AllTick wire-protocol validation only. This parser is intentionally transport-
+# independent: it consumes decoded JSON objects and does not open sockets,
+# authorize quotes, or publish prices.
+ALLTICK_GENERAL_MARKET_CODES = frozenset({
+    "BTCUSDT", "ETHUSDT", "SOLUSDT", "EURUSD", "USDJPY", "GBPUSD",
+    "GOLD", "Silver", "UKOIL", "USOIL",
+})
+ALLTICK_STOCK_CODES = frozenset({"AAPL.US", "MSFT.US"})
+
+
+def parse_alltick_tick(
+    message: Any,
+    *,
+    expected_symbols: Iterable[str],
+    retrieved_at: datetime | None = None,
+    max_age_seconds: int = 60,
+    max_future_skew_seconds: int = 5,
+) -> dict[str, Any]:
+    """Validate one AllTick cmd_id=22004 tick; return normalized wire facts.
+
+    Raises ProviderError on any malformed, unexpected, stale, or out-of-order
+    input. Sequence tracking and quote authorization remain caller concerns.
+    """
+    if not isinstance(message, dict):
+        raise ProviderError("AllTick message must be a JSON object")
+    if message.get("cmd_id") != 22004:
+        raise ProviderError("AllTick message is not a tick update (cmd_id 22004)")
+    data = message.get("data")
+    if not isinstance(data, dict):
+        raise ProviderError("AllTick tick omitted its data object")
+    symbol = data.get("code")
+    if not isinstance(symbol, str) or not symbol:
+        raise ProviderError("AllTick tick omitted its instrument code")
+    allowed = {item for item in expected_symbols if isinstance(item, str)}
+    if symbol not in allowed:
+        raise ProviderError("AllTick tick returned an unsubscribed instrument")
+    raw_price = data.get("price")
+    if isinstance(raw_price, bool) or not isinstance(raw_price, (int, float)):
+        raise ProviderError("AllTick tick price must be numeric")
+    price = float(raw_price)
+    if not math.isfinite(price) or price <= 0:
+        raise ProviderError("AllTick tick price must be finite and positive")
+    raw_stamp = data.get("tick_time")
+    if isinstance(raw_stamp, bool) or not isinstance(raw_stamp, int) or raw_stamp <= 0:
+        raise ProviderError("AllTick tick_time must be a positive integer in milliseconds")
+    now = retrieved_at or _utc_now()
+    if not _aware_datetime(now):
+        raise ProviderError("AllTick retrieval timestamp must be timezone-aware")
+    event_at = datetime.fromtimestamp(raw_stamp / 1000.0, tz=timezone.utc)
+    age = (now.astimezone(timezone.utc) - event_at).total_seconds()
+    if age < -max_future_skew_seconds:
+        raise ProviderError("AllTick tick timestamp is too far in the future")
+    if age > max_age_seconds:
+        raise ProviderError("AllTick tick is stale")
+    return {
+        "symbol": symbol,
+        "last": price,
+        "timestamp": event_at,
+        "retrieved_at": now.astimezone(timezone.utc),
+        "status": DataStatus.HISTORICAL,
+        "source": "alltick-websocket",
+    }
+
+
+def _aware_datetime(value: datetime) -> bool:
+    return value.tzinfo is not None and value.utcoffset() is not None
+
+
 class AllTickConnectionManager:
     """Not implemented: AllTick is intentionally unavailable pending licence review.
 

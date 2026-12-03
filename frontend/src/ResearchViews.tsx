@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
-import { apiFetch } from './apiClient'
+import { apiFetch } from './api'
 
-/** Research view switcher INSIDE the existing intelligence panel.
- * Reuses existing backend APIs; new order-flow endpoints accept only
- * caller-supplied exchange prints/book snapshots and never generate mock quotes.
- */
+type JsonObject = Record<string, unknown>
+type ViewId = 'overview' | 'money-flow' | 'order-book' | 'footprint' | 'level2' | 'oi-funding' | 'options' | 'liquidations' | 'backtesting'
+
 type Props = { api: string }
 
-const VIEWS = [
+const SAMPLE_TRADES = [
+  { price: 64000, quantity: 0.4, timestamp: '2026-12-04T00:00:00Z', aggressor_side: 'buy' },
+  { price: 64000, quantity: 0.2, timestamp: '2026-12-04T00:00:15Z', aggressor_side: 'sell' },
+  { price: 64001, quantity: 0.6, timestamp: '2026-12-04T00:00:30Z', aggressor_side: 'buy' },
+]
+
+const SAMPLE_BOOK = {
+  bids: [{ price: 64000, quantity: 2 }, { price: 63999, quantity: 1 }],
+  asks: [{ price: 64001, quantity: 1 }, { price: 64002, quantity: 2 }],
+  depth_levels: 2,
+}
+
+const VIEWS: Array<{ id: ViewId; label: string }> = [
   { id: 'overview', label: 'OVERVIEW' },
   { id: 'money-flow', label: 'MONEY FLOW' },
   { id: 'order-book', label: 'ORDER BOOK' },
@@ -17,22 +28,7 @@ const VIEWS = [
   { id: 'options', label: 'OPTIONS' },
   { id: 'liquidations', label: 'LIQUIDATIONS' },
   { id: 'backtesting', label: 'BACKTESTING' },
-] as const
-
-type ViewId = typeof VIEWS[number]['id']
-type JsonObject = Record<string, unknown>
-
-const SAMPLE_TRADES = [
-  { timestamp: '2026-12-01T10:00:01Z', price: 100, quantity: 2, aggressor_side: 'buy' },
-  { timestamp: '2026-12-01T10:00:05Z', price: 100, quantity: 1, aggressor_side: 'sell' },
-  { timestamp: '2026-12-01T10:01:01Z', price: 101, quantity: 3, aggressor_side: 'buy' },
 ]
-
-const SAMPLE_BOOK = {
-  bids: [[100, 8], [99.5, 4]],
-  asks: [[100.5, 6], [101, 2]],
-  depth_levels: 2,
-}
 
 export default function ResearchViews({ api }: Props) {
   const [view, setView] = useState<ViewId>('overview')
@@ -60,22 +56,12 @@ export default function ResearchViews({ api }: Props) {
     }
 
     if (view === 'footprint') {
-      if (!sampleMode) {
-        setState('idle')
-        setError('No exchange trade stream is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.')
-        return
-      }
       route = '/api/research/orderflow/footprint'
       init = {
         ...init, method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ price_tick: 1, bucket_seconds: 60, trades: SAMPLE_TRADES }),
       }
     } else if (view === 'level2') {
-      if (!sampleMode) {
-        setState('idle')
-        setError('No live Level-2 snapshot source is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.')
-        return
-      }
       route = '/api/research/orderflow/book-imbalance'
       init = {
         ...init, method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -95,19 +81,21 @@ export default function ResearchViews({ api }: Props) {
       setError(err instanceof Error ? err.message : 'Research view unavailable')
       setState('error')
     }
-  }, [api, view, agentId, symbol, sampleMode])
+  }, [api, view, agentId, symbol])
 
   useEffect(() => {
     if (view === 'footprint' || view === 'level2') {
       setData(null)
-      setState('idle')
-      setError('')
-      if (sampleMode) void load()
-      else setError(
-        view === 'footprint'
-          ? 'No exchange trade stream is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.'
-          : 'No live Level-2 snapshot source is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.'
-      )
+      if (!sampleMode) {
+        setState('idle')
+        setError(
+          view === 'footprint'
+            ? 'No exchange trade stream is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.'
+            : 'No live Level-2 snapshot source is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.'
+        )
+        return
+      }
+      void load()
       return
     }
     void load()
@@ -131,54 +119,44 @@ export default function ResearchViews({ api }: Props) {
         </div>
       </div>
 
-      {view === 'backtesting' && (
+      {(view === 'backtesting' || view === 'footprint' || view === 'level2') && (
         <div className="research-view-controls">
-          <label>AGENT <input aria-label="Backtest agent" value={agentId} onChange={e => setAgentId(e.target.value)} /></label>
-          <label>SYMBOL <input aria-label="Backtest symbol" value={symbol} onChange={e => setSymbol(e.target.value.toUpperCase())} /></label>
-        </div>
-      )}
-
-      {(view === 'footprint' || view === 'level2') && (
-        <div className="research-view-controls">
-          <label>
-            <input
-              type="checkbox"
-              aria-label="Use clearly labelled sample data"
-              checked={sampleMode}
-              onChange={event => setSampleMode(event.target.checked)}
-            />
-            USE LABELLED SAMPLE INPUT (NOT LIVE DATA)
-          </label>
-          <small>Until a verified exchange stream is connected, live mode is unavailable in this panel.</small>
+          {view === 'backtesting' && (
+            <>
+              <label>AGENT <input aria-label="Backtest agent" value={agentId} onChange={e => setAgentId(e.target.value)} /></label>
+              <label>SYMBOL <input aria-label="Backtest symbol" value={symbol} onChange={e => setSymbol(e.target.value.toUpperCase())} /></label>
+            </>
+          )}
+          {(view === 'footprint' || view === 'level2') && (
+            <>
+              <label>
+                <input
+                  type="checkbox"
+                  aria-label="Use clearly labelled sample data"
+                  checked={sampleMode}
+                  onChange={e => setSampleMode(e.target.checked)}
+                />
+                USE LABELLED SAMPLE INPUT (NOT LIVE DATA)
+              </label>
+              <small>Until a verified exchange stream is connected, live mode is unavailable in this panel.</small>
+            </>
+          )}
         </div>
       )}
 
       <div className="research-view-actions">
-        <button type="button" className="soft-btn" onClick={() => void load()} disabled={state === 'loading'}>
+        <button className="soft-btn" type="button" onClick={() => void load()} disabled={state === 'loading'}>
           {state === 'loading' ? 'LOADING…' : 'LOAD VIEW'}
         </button>
-        <small>
-          {sampleMode && (view === 'footprint' || view === 'level2')
-            ? 'SAMPLE CALCULATION · NOT MARKET DATA'
-            : 'Research calculations only. No broker execution or autonomous trading.'}
-        </small>
+        <small>Research calculations only. No broker execution or autonomous trading.</small>
       </div>
 
-      {state === 'error' && <p className="news-error" role="alert">{error}</p>}
-      {data && (
-        <div className="research-view-result">
-          {sampleMode && (view === 'footprint' || view === 'level2') && (
-            <p className="research-note" role="status">
-              SAMPLE INPUT · Not a live exchange observation, not a market quote and not a trading signal.
-            </p>
-          )}
-          <pre data-testid="research-view-payload">{JSON.stringify(data, null, 2)}</pre>
-          <p className="research-note">
-            Source, event timestamps and status labels are preserved in the payload.
-            Historical and derived values are never presented as live quotes.
-          </p>
-        </div>
+      {error && <div role="alert">{error}</div>}
+      {data && <pre data-testid="research-view-payload">{JSON.stringify(data, null, 2)}</pre>}
+      {(view === 'footprint' || view === 'level2') && sampleMode && data && (
+        <small>SAMPLE INPUT · Not a live exchange observation. Calculations demonstrate the research endpoint only.</small>
       )}
+      {state === 'loading' && <div role="status">Loading research view…</div>}
     </section>
   )
 }

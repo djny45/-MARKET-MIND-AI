@@ -2953,6 +2953,72 @@ async def sample_market_data(symbol: str = "BTCUSD", interval: str = "1d", limit
   raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.get("/api/market-data/yahoo/quote")
+def fetch_yahoo_quote(symbol: str):
+    """Fetch a Yahoo quote snapshot for research display, with provider session metadata.
+
+    Quote state is never promoted to LIVE/DELAYED by this route. The snapshot's
+    Yahoo-provided source/session/delay fields are preserved for the client.
+    """
+    from datetime import datetime, timezone
+    from .provider_adapters import ProviderError, _parse_yahoo_daily
+
+    normalized = symbol.strip().upper()
+    if not normalized or len(normalized) > 20:
+        raise HTTPException(status_code=400, detail="symbol must contain 1 to 20 characters")
+    import urllib.parse
+    import urllib.request
+    import json
+
+    encoded = urllib.parse.quote(normalized, safe="")
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{encoded}?interval=1d&range=5d"
+    retrieved_at = datetime.now(timezone.utc)
+    try:
+        from .provider_policy import LIMITER
+        def fetch():
+            request = urllib.request.Request(
+                url, headers={"User-Agent": "MARKET-MIND-AI research adapter/1.0"}
+            )
+            with urllib.request.urlopen(request, timeout=10) as response:
+                raw = response.read(4_000_000)
+            return json.loads(raw.decode("utf-8"))
+        payload = LIMITER.call(
+            "yahoo-us-equities" if not (normalized.endswith((".NS", ".BO")) or normalized.startswith(("^NSE", "^BSE"))) else "yahoo-india-nse-bse",
+            ("yahoo-quote-snapshot", url), fetch,
+        )
+        result = payload["chart"]["result"][0]
+        meta = result.get("meta") or {}
+        timestamp, close, previous, exchange_timezone = _parse_yahoo_daily(payload)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Yahoo quote unavailable: {type(exc).__name__}") from exc
+    currency = meta.get("currency")
+    exchange = meta.get("fullExchangeName") or meta.get("exchangeName")
+    delay = meta.get("exchangeDataDelayedBy")
+    return {
+        "symbol": normalized,
+        "name": meta.get("longName") or meta.get("shortName") or normalized,
+        "price": close,
+        "previous_close": previous,
+        "change": (close - previous) if previous is not None else None,
+        "change_percent": ((close - previous) / previous * 100) if previous else None,
+        "currency": currency,
+        "exchange": exchange,
+        "exchange_timezone": exchange_timezone,
+        "event_timestamp": timestamp.isoformat(),
+        "retrieved_at": retrieved_at.isoformat(),
+        "status": "historical",
+        "source": "yahoo-finance-chart",
+        "session": meta.get("marketState"),
+        "exchange_delay_minutes": delay,
+        "quote_type": meta.get("instrumentType"),
+        "warnings": [
+            "Yahoo chart endpoint is unofficial and best-effort.",
+            "Quote is a latest chart close, not a guaranteed streaming tick.",
+            "Status remains HISTORICAL unless an independently reviewed, operator-attested licensed feed is configured.",
+        ],
+    }
+
+
 @app.get("/api/market-data/yahoo")
 async def fetch_yahoo_historical_data(
  symbol: str,

@@ -711,6 +711,36 @@ class CommoditiesAdapter(_HttpAdapter):
         )
 
 
+
+class AllTickConnectionManager:
+    """Not implemented: AllTick is intentionally unavailable pending licence review.
+
+    This explicit fail-closed boundary prevents an unverified provider from
+    entering the normalized quote registry. A future implementation must add
+    a single backend-owned WebSocket lifecycle, protocol validation, heartbeat,
+    reconnect pacing and deterministic mock tests before registration.
+    """
+
+    provider_name = "alltick-websocket"
+
+    def __init__(self, *, enabled: bool = False) -> None:
+        self.enabled = bool(enabled)
+
+    def status(self) -> dict[str, Any]:
+        from .data_licensing_gate import DataLicensingGate
+
+        policy = DataLicensingGate().validate(self.provider_name)
+        return {
+            "provider": self.provider_name,
+            "status": "disabled",
+            "enabled": False,
+            "connection_state": "not_started",
+            "authorized": policy["authorized"],
+            "reason": policy["reason"],
+            "credential_configured": bool(os.getenv("ALLTICK_API_TOKEN")),
+        }
+
+
 # ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------

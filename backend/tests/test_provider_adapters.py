@@ -524,5 +524,24 @@ class QuoteRoutingTests(unittest.TestCase):
         self.assertIn("yahoo-us-equities", encoded)
 
 
+
+class AllTickEvaluationGateTests(unittest.TestCase):
+    """The feed stays non-operational until entitlement and display rights exist."""
+
+    def test_alltick_is_not_registered_as_an_active_adapter(self):
+        from app.provider_adapters import ADAPTERS
+        self.assertNotIn("alltick", ADAPTERS)
+        self.assertNotIn("alltick-websocket", {
+            adapter.capability.name for adapter in ADAPTERS.values()
+        })
+
+    def test_attestation_alone_cannot_authorize_alltick(self):
+        from app.data_licensing_gate import DataLicensingGate
+        gate = DataLicensingGate(license_review_completed=True)
+        result = gate.validate("alltick-websocket")
+        self.assertFalse(result["authorized"])
+        self.assertEqual(result["status"], "pending_license_review")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,7 @@ from unittest.mock import patch
 from app.market_data import DataStatus
 from app.market_quotes import MarketQuote
 from app.provider_adapters import (
+    BinanceCryptoAdapter,
     ADAPTERS,
     CoinGeckoCryptoAdapter,
     CommoditiesAdapter,
@@ -258,14 +259,15 @@ class UsEquitiesAdapterTests(unittest.TestCase):
         self.assertEqual(quote.timestamp.tzinfo, timezone.utc)
         self.assertGreaterEqual(quote.retrieved_at, quote.timestamp)
 
-    def test_attested_fetch_is_labelled_delayed(self):
+    def test_yahoo_chart_close_remains_historical_even_with_attestation(self):
         adapter = UsEquitiesAdapter()
         with patch.object(adapter, "_get_json", return_value=_yahoo_payload([100.0, 103.0])):
             quote = adapter.fetch_quote(
                 symbol="AAPL", name="Apple Inc.",
                 attested_sources=["yahoo-us-equities"],
             )
-        self.assertEqual(quote.status, DataStatus.DELAYED)
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
+        self.assertEqual(quote.quote_type, "close")
 
     def test_transport_failure_returns_unavailable_not_a_price(self):
         adapter = UsEquitiesAdapter()
@@ -293,6 +295,11 @@ class UsEquitiesAdapterTests(unittest.TestCase):
         self.assertEqual(quote.last, 104.0)
 
 
+    def test_yahoo_daily_adapter_manifest_does_not_claim_delay(self):
+        capability = UsEquitiesAdapter.capability
+        self.assertEqual(capability.preferred_status, DataStatus.HISTORICAL)
+        self.assertFalse(capability.requires_attestation)
+
 class IndiaEquitiesAdapterTests(unittest.TestCase):
     def test_suffixes_nse_and_bse_symbols(self):
         adapter = IndiaEquitiesAdapter()
@@ -313,6 +320,17 @@ class IndiaEquitiesAdapterTests(unittest.TestCase):
         self.assertEqual(quote.exchange, "NSE")
         self.assertEqual(quote.last, 1450.5)
         self.assertEqual(quote.status, DataStatus.HISTORICAL)
+
+    def test_yahoo_india_chart_close_stays_historical_even_with_attestation(self):
+        adapter = IndiaEquitiesAdapter()
+        with patch.object(adapter, "_get_json", return_value=_yahoo_payload([1400.0, 1450.5])):
+            quote = adapter.fetch_quote(
+                symbol="RELIANCE", name="Reliance Industries Ltd.",
+                exchange="NSE", currency="INR",
+                attested_sources=["yahoo-india-nse-bse"],
+            )
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
+        self.assertEqual(quote.quote_type, "close")
 
     def test_india_failure_is_unavailable_with_reason(self):
         adapter = IndiaEquitiesAdapter()
@@ -369,6 +387,68 @@ class EcbForexAdapterTests(unittest.TestCase):
         with patch.object(adapter, "_get", return_value=bad):
             quote = adapter.fetch_quote(symbol="EURUSD", name="Euro / US Dollar")
         self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+
+
+class BinanceCryptoAdapterTests(unittest.TestCase):
+    def test_symbol_aliases_explicitly_resolve_to_usdt(self):
+        adapter = BinanceCryptoAdapter()
+        self.assertEqual(adapter.provider_symbol("BTCUSD"), ("BTCUSDT", "USDT"))
+        self.assertEqual(adapter.provider_symbol("ETHUSDT"), ("ETHUSDT", "USDT"))
+        self.assertEqual(adapter.provider_symbol("SOLUSD"), ("SOLUSDT", "USDT"))
+        self.assertIsNone(adapter.provider_symbol("DOGEUSD"))
+
+    def test_successful_price_snapshot_uses_retrieval_time_and_usdt_currency(self):
+        adapter = BinanceCryptoAdapter()
+        payload = {"symbol": "BTCUSDT", "price": "91234.5"}
+        with patch.object(adapter, "_get_json", return_value=payload):
+            quote = adapter.fetch_quote(symbol="BTCUSD", name="Bitcoin / Tether")
+        self.assertEqual(quote.last, 91234.5)
+        self.assertEqual(quote.currency, "USDT")
+        self.assertEqual(quote.symbol, "BTCUSDT")
+        self.assertEqual(quote.source, "binance-public-crypto")
+        self.assertEqual(quote.timestamp, quote.retrieved_at)
+        self.assertEqual(quote.quote_type, "indicative")
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
+
+    def test_attestation_does_not_upgrade_untimestamped_snapshot(self):
+        adapter = BinanceCryptoAdapter()
+        payload = {"symbol": "BTCUSDT", "price": "100"}
+        with patch.object(adapter, "_get_json", return_value=payload):
+            quote = adapter.fetch_quote(
+                symbol="BTCUSDT", name="Bitcoin / Tether",
+                attested_sources=["binance-public-crypto"],
+            )
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
+
+    def test_unmapped_symbol_is_unavailable(self):
+        quote = BinanceCryptoAdapter().fetch_quote(symbol="DOGEUSD", name="Dogecoin")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
+
+    def test_mismatched_symbol_is_unavailable(self):
+        adapter = BinanceCryptoAdapter()
+        with patch.object(adapter, "_get_json", return_value={
+            "symbol": "ETHUSDT", "price": "100",
+        }):
+            quote = adapter.fetch_quote(symbol="BTCUSD", name="Bitcoin")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
+        self.assertIn("symbol mismatch", quote.reason)
+
+    def test_missing_snapshot_price_is_unavailable(self):
+        adapter = BinanceCryptoAdapter()
+        with patch.object(adapter, "_get_json", return_value={"symbol": "BTCUSDT"}):
+            quote = adapter.fetch_quote(symbol="BTCUSD", name="Bitcoin")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
+        self.assertIn("omitted price", quote.reason)
+
+    def test_transport_failure_is_unavailable(self):
+        adapter = BinanceCryptoAdapter()
+        with patch.object(adapter, "_get_json", side_effect=ProviderError("Binance timeout")):
+            quote = adapter.fetch_quote(symbol="BTCUSD", name="Bitcoin")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
 
 
 class CoinGeckoAdapterTests(unittest.TestCase):
@@ -487,6 +567,51 @@ class ExchangeTimezoneTests(unittest.TestCase):
                 exchange_timezone="Mars/Olympus",
             )
 
+
+class BinanceAdapterRegistryTests(unittest.TestCase):
+    def test_crypto_registry_uses_binance_public_provider(self):
+        self.assertIsInstance(ADAPTERS["crypto"], BinanceCryptoAdapter)
+        manifest = adapter_manifest()
+        crypto = next(item for item in manifest["adapters"] if item["market_group"] == "crypto")
+        self.assertEqual(crypto["name"], "binance-public-crypto")
+        self.assertTrue(crypto["requires_attestation"])
+
+
+
+
+class ExplicitCryptoProviderRoutingTests(unittest.TestCase):
+    def test_crypto_instrument_can_select_coingecko_without_blending(self):
+        with patch.object(
+            ADAPTERS["crypto_aggregated"], "fetch_quote",
+            return_value=MarketQuote(
+                symbol="BTCUSD", name="Bitcoin", asset_class="digital_assets",
+                market_group="crypto", exchange="Multi-venue", currency="USD",
+                last=50000, timestamp=datetime.now(timezone.utc),
+                retrieved_at=datetime.now(timezone.utc), status=DataStatus.HISTORICAL,
+                source="coingecko-public", quote_type="mid",
+            ),
+        ) as aggregator, patch.object(ADAPTERS["crypto"], "fetch_quote") as exchange:
+            rows = quotes_for_instruments([{
+                "symbol":"BTCUSD", "name":"Bitcoin", "market":"digital_assets",
+                "market_group":"crypto", "venue":"Multi-venue", "currency":"USD",
+                "provider":"coingecko-public",
+            }])
+        aggregator.assert_called_once()
+        exchange.assert_not_called()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].source, "coingecko-public")
+
+
+class BinanceAndCoinGeckoRegistryTests(unittest.TestCase):
+    def test_both_crypto_sources_remain_available_without_collapsing_groups(self):
+        self.assertIsInstance(ADAPTERS["crypto"], BinanceCryptoAdapter)
+        self.assertIsInstance(ADAPTERS["crypto_aggregated"], CoinGeckoCryptoAdapter)
+        self.assertEqual(ADAPTERS["crypto"].capability.market_group, "crypto")
+        self.assertEqual(ADAPTERS["crypto_aggregated"].capability.market_group, "crypto")
+        manifest = adapter_manifest()
+        names = {item["name"] for item in manifest["adapters"]}
+        self.assertIn("binance-public-crypto", names)
+        self.assertIn("coingecko-public", names)
 
 class QuoteRoutingTests(unittest.TestCase):
     def test_unknown_market_group_is_contained_as_unavailable(self):

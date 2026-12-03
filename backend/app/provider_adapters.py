@@ -819,7 +819,7 @@ def adapter_manifest() -> dict[str, Any]:
     """Capability manifest for the terminal UI and the provider status endpoint."""
     return {
         "mode": "multi_market_normalized_adapters",
-        "market_groups": ["us", "india", "forex", "crypto", "crypto_aggregated", "commodities"],
+        "market_groups": ["us", "india", "forex", "crypto", "commodities"],
         "adapters": [adapter.capability.to_payload() for adapter in [ADAPTERS[key] for key in ("us", "india", "forex", "crypto", "crypto_aggregated", "commodities")]],
         "credentials_required": any(item.capability.credentials_required for item in adapters_for()),
         "credentials_exposed": False,

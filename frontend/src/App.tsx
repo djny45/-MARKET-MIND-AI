@@ -346,7 +346,7 @@ export default function App() {
  const allTabs: {id:string;label:string;icon:typeof Activity;action?:()=>void}[] = [
   {id:'OVERVIEW',label:'OVERVIEW',icon:Activity},
   {id:'DAILY',label:'DAILY INTELLIGENCE',icon:History},
-  {id:'MARKETS',label:'FOUR MARKETS',icon:Database},
+  {id:'MARKETS',label:'YAHOO + FIVE MARKETS',icon:Database},
   {id:'WORKFLOW',label:'WORKFLOW',icon:Boxes},
   {id:'AGENT_NETWORK',label:'AGENT NETWORK',icon:Cable},
   {id:'AGENT_POSITIONS',label:'AGENT POSITIONS',icon:Activity},

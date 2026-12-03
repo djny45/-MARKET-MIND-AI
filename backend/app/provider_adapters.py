@@ -181,7 +181,7 @@ class _HttpAdapter:
 
 
 # ---------------------------------------------------------------------------
-# United States: Yahoo chart endpoint (NYSE / NASDAQ / ETFs / indices)
+# United States: Yahoo chart endpoint (historical OHLCV only)
 # ---------------------------------------------------------------------------
 
 _US_SYMBOL_MAP = {
@@ -194,20 +194,21 @@ _US_SYMBOL_MAP = {
 
 
 class UsEquitiesAdapter(_HttpAdapter):
-    """NYSE/NASDAQ equities, ETFs and indices via the Yahoo chart endpoint."""
+    """Best-effort Yahoo chart close. It is never a live quote endpoint."""
 
     capability = ProviderCapability(
         name="yahoo-us-equities",
         market_group="us",
         asset_classes=("equities", "funds", "indices"),
         native_granularity="1d",
-        preferred_status=DataStatus.DELAYED,
-        requires_attestation=True,
+        preferred_status=DataStatus.HISTORICAL,
+        requires_attestation=False,
         licensing_note=(
             "Community-facing Yahoo chart endpoint. Best-effort and unofficial; "
-            "attestation is required before claiming live or delayed status."
+            "historical closes only, with no redistribution licence assertion."
         ),
         limitations=(
+            "Daily close/history only; not an intraday or live quote.",
             "Unofficial endpoint; upstream availability and terms can change.",
             "Not execution-grade and not a licensed real-time feed.",
         ),
@@ -237,7 +238,6 @@ class UsEquitiesAdapter(_HttpAdapter):
                 market_group="us", exchange=exchange, currency=currency,
                 reason=str(exc), timestamp=retrieved_at, instrument_id=instrument_id,
             )
-        status = self.resolve_status(attested_sources)
         change = None
         if previous and previous > 0:
             change = round((close - previous) / previous * 100, 4)
@@ -245,11 +245,9 @@ class UsEquitiesAdapter(_HttpAdapter):
             symbol=symbol, name=name, asset_class=asset_class, market_group="us",
             exchange=exchange, currency=currency, instrument_id=instrument_id,
             last=close, change_pct=change, timestamp=timestamp,
-            retrieved_at=retrieved_at, status=status,
-            source=self.capability.name,
-            quote_type="close",
+            retrieved_at=retrieved_at, status=DataStatus.HISTORICAL,
+            source=self.capability.name, quote_type="close",
             exchange_timezone=tz_name,
-            delay_seconds=0 if status is DataStatus.LIVE else None,
             attested_sources=frozenset(attested_sources),
         )
 
@@ -260,8 +258,6 @@ def _parse_yahoo_daily(payload: Any) -> tuple[datetime, float, float | None, str
         result = payload["chart"]["result"][0]
     except (KeyError, IndexError, TypeError) as exc:
         raise ProviderError("US provider returned no chart result") from exc
-    # The exchange timezone is provider-declared metadata. Validate it here so
-    # an unexpected value becomes "unknown" rather than a guessed timezone.
     tz_name = (result.get("meta") or {}).get("exchangeTimezoneName")
     if isinstance(tz_name, str) and tz_name.strip():
         from zoneinfo import ZoneInfo, ZoneInfoNotFoundError

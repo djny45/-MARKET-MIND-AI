@@ -5,7 +5,7 @@ Scope: read-only market research. No brokerage, order routing, wallet signing, o
 
 ## Provider routing decision
 
-- **Crypto spot:** Binance public market-data endpoints (REST bootstrap + WebSocket stream).
+- **Crypto spot:** Binance public market-data endpoints. The current code slice is a REST price snapshot only; it remains HISTORICAL because the endpoint does not supply an exchange event timestamp. A later WebSocket stream must supply the timestamped market-event implementation before any LIVE/DELAYED label can be considered.
 - **US equities, Indian equities/indices, and supported index/futures symbols:** Yahoo Finance only as a best-effort source, with actual freshness and session metadata exposed. Do not call it exchange-live by default.
 - **Gold, silver and crude:** Yahoo Finance quote/history only where symbol mapping, venue, contract identity, currency and unit are verified. Yahoo COMEX quotes can be delayed; expose the provider's delay rather than hiding it.
 - **FX:** retain ECB reference rates as historical/reference observations; do not present daily ECB fixes as streaming FX.

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { apiFetch } from './apiClient'
 
 /** Research view switcher INSIDE the existing intelligence panel.
- * Reuses existing backend APIs; no second terminal, chart engine or analytics
- * system is created. Each view shows source, timestamps and data status.
+ * Reuses existing backend APIs; new order-flow endpoints accept only
+ * caller-supplied exchange prints/book snapshots and never generate mock quotes.
  */
 type Props = { api: string }
 
@@ -11,6 +11,8 @@ const VIEWS = [
   { id: 'overview', label: 'OVERVIEW' },
   { id: 'money-flow', label: 'MONEY FLOW' },
   { id: 'order-book', label: 'ORDER BOOK' },
+  { id: 'footprint', label: 'FOOTPRINT / DELTA / CVD' },
+  { id: 'level2', label: 'LEVEL-2 DEPTH' },
   { id: 'oi-funding', label: 'OI / FUNDING / BASIS' },
   { id: 'options', label: 'OPTIONS' },
   { id: 'liquidations', label: 'LIQUIDATIONS' },
@@ -18,19 +20,36 @@ const VIEWS = [
 ] as const
 
 type ViewId = typeof VIEWS[number]['id']
+type JsonObject = Record<string, unknown>
+
+const SAMPLE_TRADES = [
+  { timestamp: '2026-12-01T10:00:01Z', price: 100, quantity: 2, aggressor_side: 'buy' },
+  { timestamp: '2026-12-01T10:00:05Z', price: 100, quantity: 1, aggressor_side: 'sell' },
+  { timestamp: '2026-12-01T10:01:01Z', price: 101, quantity: 3, aggressor_side: 'buy' },
+]
+
+const SAMPLE_BOOK = {
+  bids: [[100, 8], [99.5, 4]],
+  asks: [[100.5, 6], [101, 2]],
+  depth_levels: 2,
+}
 
 export default function ResearchViews({ api }: Props) {
   const [view, setView] = useState<ViewId>('overview')
-  const [data, setData] = useState<Record<string, unknown> | null>(null)
+  const [data, setData] = useState<JsonObject | null>(null)
   const [state, setState] = useState<'idle' | 'loading' | 'error'>('idle')
   const [error, setError] = useState('')
   const [agentId, setAgentId] = useState('worker_001')
   const [symbol, setSymbol] = useState('BTCUSDT')
+  const [sampleMode, setSampleMode] = useState(false)
 
   const load = useCallback(async () => {
     setState('loading')
     setError('')
-    const routes: Record<ViewId, string> = {
+    setData(null)
+    let route = ''
+    let init: RequestInit = { credentials: 'include' }
+    const routes: Partial<Record<ViewId, string>> = {
       overview: '/api/intelligence/board',
       'money-flow': '/api/intelligence/order-flow',
       'order-book': '/api/intelligence/order-book/replay',
@@ -39,20 +58,53 @@ export default function ResearchViews({ api }: Props) {
       liquidations: '/api/intelligence/liquidations',
       backtesting: `/api/paper/backtest/run?agent_id=${encodeURIComponent(agentId)}&symbol=${encodeURIComponent(symbol)}`,
     }
+
+    if (view === 'footprint') {
+      if (!sampleMode) {
+        setState('idle')
+        setError('No exchange trade stream is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.')
+        return
+      }
+      route = '/api/research/orderflow/footprint'
+      init = {
+        ...init, method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ price_tick: 1, bucket_seconds: 60, trades: SAMPLE_TRADES }),
+      }
+    } else if (view === 'level2') {
+      if (!sampleMode) {
+        setState('idle')
+        setError('No live Level-2 snapshot source is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.')
+        return
+      }
+      route = '/api/research/orderflow/book-imbalance'
+      init = {
+        ...init, method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(SAMPLE_BOOK),
+      }
+    } else {
+      route = routes[view] || ''
+    }
+
     try {
-      const response = await apiFetch(`${api}${routes[view]}`, { credentials: 'include' })
+      const response = await apiFetch(`${api}${route}`, init)
       const body = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(body.detail || `Request failed (${response.status})`)
-      setData(body as Record<string, unknown>)
+      setData(body as JsonObject)
       setState('idle')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Research view unavailable')
-      setData(null)
       setState('error')
     }
-  }, [api, view, agentId, symbol])
+  }, [api, view, agentId, symbol, sampleMode])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    if (view === 'footprint' || view === 'level2') {
+      setData(null)
+      setState('idle')
+      return
+    }
+    void load()
+  }, [view, load])
 
   return (
     <section className="research-views" aria-label="Market structure research views">
@@ -64,7 +116,7 @@ export default function ResearchViews({ api }: Props) {
               key={item.id} type="button" role="tab"
               aria-selected={view === item.id}
               className={view === item.id ? 'active' : ''}
-              onClick={() => { setView(item.id); setData(null) }}
+              onClick={() => { setView(item.id); setData(null); setError('') }}
             >
               {item.label}
             </button>
@@ -79,16 +131,40 @@ export default function ResearchViews({ api }: Props) {
         </div>
       )}
 
+      {(view === 'footprint' || view === 'level2') && (
+        <div className="research-view-controls">
+          <label>
+            <input
+              type="checkbox"
+              aria-label="Use clearly labelled sample data"
+              checked={sampleMode}
+              onChange={event => { setSampleMode(event.target.checked); setData(null); setError('') }}
+            />
+            USE LABELLED SAMPLE INPUT (NOT LIVE DATA)
+          </label>
+          <small>Until a verified exchange stream is connected, live mode is unavailable in this panel.</small>
+        </div>
+      )}
+
       <div className="research-view-actions">
         <button type="button" className="soft-btn" onClick={() => void load()} disabled={state === 'loading'}>
           {state === 'loading' ? 'LOADING…' : 'LOAD VIEW'}
         </button>
-        <small>Backend historical analytical capability only. No broker execution or autonomous trading.</small>
+        <small>
+          {sampleMode && (view === 'footprint' || view === 'level2')
+            ? 'SAMPLE CALCULATION · NOT MARKET DATA'
+            : 'Research calculations only. No broker execution or autonomous trading.'}
+        </small>
       </div>
 
       {state === 'error' && <p className="news-error" role="alert">{error}</p>}
       {data && (
         <div className="research-view-result">
+          {sampleMode && (view === 'footprint' || view === 'level2') && (
+            <p className="research-note" role="status">
+              SAMPLE INPUT · Not a live exchange observation, not a market quote and not a trading signal.
+            </p>
+          )}
           <pre data-testid="research-view-payload">{JSON.stringify(data, null, 2)}</pre>
           <p className="research-note">
             Source, event timestamps and status labels are preserved in the payload.

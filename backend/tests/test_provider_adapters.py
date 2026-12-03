@@ -524,5 +524,44 @@ class QuoteRoutingTests(unittest.TestCase):
         self.assertIn("yahoo-us-equities", encoded)
 
 
+
+class AllTickEvaluationGateTests(unittest.TestCase):
+    """The feed stays non-operational until entitlement and display rights exist."""
+
+    def test_alltick_is_not_registered_as_an_active_adapter(self):
+        from app.provider_adapters import ADAPTERS
+        self.assertNotIn("alltick", ADAPTERS)
+        self.assertNotIn("alltick-websocket", {
+            adapter.capability.name for adapter in ADAPTERS.values()
+        })
+
+    def test_attestation_alone_cannot_authorize_alltick(self):
+        from app.data_licensing_gate import DataLicensingGate
+        gate = DataLicensingGate(license_review_completed=True)
+        result = gate.validate("alltick-websocket")
+        self.assertFalse(result["authorized"])
+        self.assertEqual(result["status"], "pending_license_review")
+
+
+
+class AllTickConnectionManagerBoundaryTests(unittest.TestCase):
+    def test_status_is_disabled_even_when_token_is_present(self):
+        from app.provider_adapters import AllTickConnectionManager
+        with patch.dict("os.environ", {"ALLTICK_API_TOKEN": "test-only-secret"}):
+            status = AllTickConnectionManager(enabled=True).status()
+        self.assertFalse(status["enabled"])
+        self.assertEqual(status["status"], "disabled")
+        self.assertFalse(status["authorized"])
+        self.assertTrue(status["credential_configured"])
+
+    def test_no_token_is_reported_without_exposing_value(self):
+        from app.provider_adapters import AllTickConnectionManager
+        with patch.dict("os.environ", {}, clear=True):
+            status = AllTickConnectionManager().status()
+        self.assertFalse(status["credential_configured"])
+        self.assertNotIn("token", str(status).lower())
+        self.assertEqual(status["connection_state"], "not_started")
+
+
 if __name__ == "__main__":
     unittest.main()

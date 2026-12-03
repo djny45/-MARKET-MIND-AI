@@ -90,6 +90,11 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(bars._provider_symbol("RELIANCE", "india", "BSE"), "RELIANCE.BO")
         self.assertEqual(bars._provider_symbol("NIFTY50", "india"), "^NSEI")
         self.assertEqual(bars._provider_symbol("SPX", "us"), "^GSPC")
+    def test_commodity_symbol_mapping(self):
+        self.assertEqual(bars._provider_symbol("XAUUSD", "commodities"), "GC=F")
+        self.assertEqual(bars._provider_symbol("XAGUSD", "commodities"), "SI=F")
+        self.assertEqual(bars._provider_symbol("WTI", "commodities"), "CL=F")
+        self.assertEqual(bars._provider_symbol("BRENT", "commodities"), "BZ=F")
 
 
 class IngestionTests(unittest.TestCase):

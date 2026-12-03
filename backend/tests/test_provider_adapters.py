@@ -12,6 +12,7 @@ from unittest.mock import patch
 from app.market_data import DataStatus
 from app.market_quotes import MarketQuote
 from app.provider_adapters import (
+    BinanceCryptoAdapter,
     ADAPTERS,
     CoinGeckoCryptoAdapter,
     CommoditiesAdapter,

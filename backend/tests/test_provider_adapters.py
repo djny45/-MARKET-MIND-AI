@@ -563,5 +563,97 @@ class AllTickConnectionManagerBoundaryTests(unittest.TestCase):
         self.assertEqual(status["connection_state"], "not_started")
 
 
+
+class AllTickTickProtocolValidationTests(unittest.TestCase):
+    def _tick(self, *, code="GOLD", price=2034.5, stamp=None, cmd_id=22004):
+        from datetime import datetime, timezone
+        event_ms = stamp if stamp is not None else int(
+            datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc).timestamp() * 1000
+        )
+        return {"cmd_id": cmd_id, "data": {
+            "code": code, "price": price, "tick_time": event_ms,
+        }}
+
+    def test_valid_tick_normalizes_event_and_retrieval_time_as_historical(self):
+        from app.provider_adapters import parse_alltick_tick
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 3, 10, 0, 10, tzinfo=timezone.utc)
+        parsed = parse_alltick_tick(
+            self._tick(), expected_symbols={"GOLD"}, retrieved_at=now,
+        )
+        self.assertEqual(parsed["symbol"], "GOLD")
+        self.assertEqual(parsed["last"], 2034.5)
+        self.assertEqual(parsed["status"], DataStatus.HISTORICAL)
+        self.assertEqual(parsed["source"], "alltick-websocket")
+        self.assertLess(parsed["timestamp"], parsed["retrieved_at"])
+
+    def test_supported_code_case_is_exact(self):
+        from app.provider_adapters import parse_alltick_tick
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 3, 10, 0, 10, tzinfo=timezone.utc)
+        parsed = parse_alltick_tick(
+            self._tick(code="Silver"),
+            expected_symbols={"Silver"},
+            retrieved_at=now,
+        )
+        self.assertEqual(parsed["symbol"], "Silver")
+        with self.assertRaises(ProviderError):
+            parse_alltick_tick(
+                self._tick(code="SILVER"),
+                expected_symbols={"Silver"},
+                retrieved_at=now,
+            )
+
+    def test_rejects_wrong_command_malformed_prices_unknown_code_and_stale_ticks(self):
+        from app.provider_adapters import parse_alltick_tick
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 3, 10, 0, 10, tzinfo=timezone.utc)
+        cases = [
+            (self._tick(cmd_id=22002), "wrong command"),
+            (self._tick(price=float("nan")), "nonfinite price"),
+            (self._tick(price=0), "zero price"),
+            (self._tick(code="UNKNOWN"), "unknown code"),
+            (self._tick(stamp=1), "stale event"),
+            ({"cmd_id": 22004, "data": []}, "bad payload"),
+            ({"cmd_id": 22004, "data": {"code": "GOLD", "price": True,
+                                        "tick_time": 1796292010000}}, "bool price"),
+        ]
+        for message, _reason in cases:
+            with self.subTest(reason=_reason):
+                with self.assertRaises(ProviderError):
+                    parse_alltick_tick(
+                        message, expected_symbols={"GOLD"},
+                        retrieved_at=now,
+                    )
+
+    def test_rejects_millisecond_timestamp_with_future_skew_and_naive_clock(self):
+        from app.provider_adapters import parse_alltick_tick
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 3, 10, 0, 10, tzinfo=timezone.utc)
+        future_ms = int(datetime(2026, 12, 3, 10, 1, tzinfo=timezone.utc).timestamp() * 1000)
+        with self.assertRaises(ProviderError):
+            parse_alltick_tick(
+                self._tick(stamp=future_ms), expected_symbols={"GOLD"},
+                retrieved_at=now,
+            )
+        with self.assertRaises(ProviderError):
+            parse_alltick_tick(
+                self._tick(), expected_symbols={"GOLD"},
+                retrieved_at=datetime(2026, 12, 3, 10, 0, 10),
+            )
+
+    def test_price_boolean_and_non_integer_event_timestamp_are_rejected(self):
+        from app.provider_adapters import parse_alltick_tick
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 3, 10, 0, 10, tzinfo=timezone.utc)
+        for price, stamp in ((True, 1796292010000), (2034.5, 1796292010.5)):
+            message = self._tick(price=price, stamp=stamp)
+            with self.assertRaises(ProviderError):
+                parse_alltick_tick(
+                    message, expected_symbols={"GOLD"}, retrieved_at=now,
+                )
+
+
+
 if __name__ == "__main__":
     unittest.main()

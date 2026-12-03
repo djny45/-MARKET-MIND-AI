@@ -1,3 +1,5 @@
+import asyncio
+import json
 import unittest
 
 from backend.app.binance_public_stream import (
@@ -68,6 +70,80 @@ class BinanceAggTradeNormalizationTests(unittest.TestCase):
         self.assertEqual(feed.status(source_attested=False)["data_status"], "unattested")
         self.assertFalse(feed.status(source_attested=False)["live_claim_allowed"])
         self.assertEqual(feed.status(source_attested=True)["data_status"], "live")
+
+
+class BinancePublicFeedRuntimeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_feed_consumes_public_message_and_buffers_normalized_trade(self):
+        class FakeSocket:
+            def __init__(self, feed):
+                self.feed = feed
+                self.sent = False
+
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                if self.sent:
+                    raise StopAsyncIteration
+                self.sent = True
+                asyncio.get_running_loop().call_soon(self.feed._stop_event.set)
+                return json.dumps(event(m=False))
+
+        class FakeConnection:
+            def __init__(self, feed):
+                self.socket = FakeSocket(feed)
+
+            async def __aenter__(self):
+                return self.socket
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        feed = BinanceSpotPublicFeed(
+            ["BTCUSDT"],
+            connect=lambda url, **kwargs: FakeConnection(feed),
+        )
+        await feed.start()
+        await asyncio.wait_for(feed._task, timeout=1)
+        trades = feed.recent_trades("BTCUSDT", 10)
+        self.assertEqual(len(trades), 1)
+        self.assertEqual(trades[0]["aggressor_side"], "buy")
+        self.assertEqual(feed.status()["state"], "stopped")
+        await feed.stop()
+
+    def test_websocket_url_is_public_aggregate_trade_stream(self):
+        feed = BinanceSpotPublicFeed(["BTCUSDT", "ETHUSDT"])
+        self.assertEqual(
+            feed.websocket_url,
+            "wss://stream.binance.com:9443/stream?streams=btcusdt@aggTrade/ethusdt@aggTrade",
+        )
+
+
+class BinanceFeedApiBoundaryTests(unittest.TestCase):
+    def test_status_is_unavailable_when_feed_is_not_enabled(self):
+        from backend.app.main import app, binance_public_orderflow_status
+        previous = getattr(app.state, "binance_public_feed", None)
+        app.state.binance_public_feed = None
+        try:
+            result = binance_public_orderflow_status()
+            self.assertEqual(result["state"], "disabled")
+            self.assertEqual(result["data_status"], "unavailable")
+            self.assertFalse(result["live_claim_allowed"])
+            self.assertFalse(result["broker_execution"])
+        finally:
+            app.state.binance_public_feed = previous
+
+    def test_trade_endpoint_returns_503_when_feed_is_disabled(self):
+        from fastapi import HTTPException
+        from backend.app.main import app, binance_public_orderflow_trades
+        previous = getattr(app.state, "binance_public_feed", None)
+        app.state.binance_public_feed = None
+        try:
+            with self.assertRaises(HTTPException) as error:
+                binance_public_orderflow_trades("BTCUSDT", 20)
+            self.assertEqual(error.exception.status_code, 503)
+        finally:
+            app.state.binance_public_feed = previous
 
 
 if __name__ == "__main__":

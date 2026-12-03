@@ -41,3 +41,9 @@ node automation/n8n/test_market_mind_data_health_monitor.mjs
 ```
 
 The test harness executes only the pure validation Code node against local fixtures in a restricted VM context. It does not make network requests or use credentials.
+
+## Verification boundary
+
+The repository CI check currently reports the export as structurally valid, and all 10 isolated Code-node fixture cases pass. This verifies the workflow JSON shape and the validator's behavior against local fixtures; it does **not** prove that the workflow has been imported or executed by a live n8n instance. Runtime verification remains pending.
+
+The endpoint path is implemented by the backend as `GET /api/terminal/five-market`. The `refresh=true` option bypasses its short in-process snapshot cache, so keep this workflow manual during initial validation. Do not treat a successful workflow validation as evidence that upstream providers are returning live prices: inspect each quote's source, timestamp, status and stale flag in the result.

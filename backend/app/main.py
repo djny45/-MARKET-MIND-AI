@@ -80,6 +80,7 @@ from . import social_sources
 from pathlib import Path
 from urllib.parse import urlparse
 from . import indicators
+from .market_structure import analyze_market_structure
 from .volume_indicators import calculate_volume_indicators
 from .liquidity_indicators import calculate_volume_profile
 from .performance import performance_metrics
@@ -390,6 +391,12 @@ class AgentUpdateProposalRequest(BaseModel):
 class IndicatorRequest(BaseModel):
  values: list[float] = Field(min_length=2)
  period: int = Field(default=14, ge=1, le=10000)
+
+class MarketStructureRequest(BaseModel):
+ high: list[float] = Field(min_length=3, max_length=10000)
+ low: list[float] = Field(min_length=3, max_length=10000)
+ close: list[float] = Field(min_length=3, max_length=10000)
+ swing_length: int = Field(default=3, ge=1, le=100)
 
 class VolumeIndicatorRequest(BaseModel):
  high: list[float] = Field(min_length=2, max_length=10000)
@@ -2864,6 +2871,16 @@ def calculate(request: IndicatorRequest):
    "realized_volatility":indicators.realized_volatility(values)}
  except ValueError as exc:
   raise HTTPException(status_code=400,detail=str(exc)) from exc
+
+@app.post("/api/research/market-structure")
+def research_market_structure(request: MarketStructureRequest):
+ """Calculate confirmed market-structure observations; no predictions or orders."""
+ try:
+  return analyze_market_structure(
+   request.high, request.low, request.close, swing_length=request.swing_length,
+  )
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 class PerformanceRequest(BaseModel):
  values: list[float] = Field(min_length=3)

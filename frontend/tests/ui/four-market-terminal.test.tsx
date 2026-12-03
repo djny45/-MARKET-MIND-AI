@@ -130,7 +130,7 @@ describe('Four-market terminal', () => {
     const { user } = setupApp({
       'GET /api/terminal/four-market': () => json(snapshot()),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
 
     expect(await screen.findByRole('heading', { name: /United States · India · Forex · Crypto/i })).toBeInTheDocument()
 
@@ -146,7 +146,7 @@ describe('Four-market terminal', () => {
     const { user } = setupApp({
       'GET /api/terminal/four-market': () => json(snapshot()),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
 
     const usPanel = await screen.findByRole('article', { name: 'UNITED STATES market' })
     const aaplRow = within(usPanel).getByRole('row', { name: /AAPL/ })
@@ -164,7 +164,7 @@ describe('Four-market terminal', () => {
     const { user } = setupApp({
       'GET /api/terminal/four-market': () => json(snapshot()),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
 
     const usPanel = await screen.findByRole('article', { name: 'UNITED STATES market' })
     const msftRow = within(usPanel).getByRole('row', { name: /MSFT/ })
@@ -179,7 +179,7 @@ describe('Four-market terminal', () => {
     const { user } = setupApp({
       'GET /api/terminal/four-market': () => json(snapshot()),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
 
     const cryptoPanel = await screen.findByRole('article', { name: 'CRYPTOCURRENCY market' })
     expect(within(cryptoPanel).getByText('ALL OBSERVATIONS STALE')).toBeInTheDocument()
@@ -193,7 +193,7 @@ describe('Four-market terminal', () => {
     const { user } = setupApp({
       'GET /api/terminal/four-market': () => json(snapshot()),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
 
     expect(await screen.findByText(/NO ATTESTED SOURCE — LIVE\/DELAYED UNAVAILABLE/)).toBeInTheDocument()
     expect(screen.getByText(/3 USABLE \/ 5 ROWS/)).toBeInTheDocument()
@@ -204,7 +204,7 @@ describe('Four-market terminal', () => {
     const { user } = setupApp({
       'GET /api/terminal/four-market': () => json(snapshot({ attested_sources: ['yahoo-us-equities'] })),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
 
     expect(await screen.findByText('ATTESTED: yahoo-us-equities')).toBeInTheDocument()
   })
@@ -213,7 +213,7 @@ describe('Four-market terminal', () => {
     const { user, calls } = setupApp({
       'GET /api/terminal/four-market': () => json(snapshot()),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
     await screen.findByRole('article', { name: 'UNITED STATES market' })
 
     await user.click(screen.getByRole('button', { name: 'REFRESH BOARD' }))
@@ -226,7 +226,7 @@ describe('Four-market terminal', () => {
     const { user } = setupApp({
       'GET /api/terminal/four-market': () => json({ detail: 'instrument master unavailable' }, 503),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
 
     expect(await screen.findByRole('alert')).toHaveTextContent('instrument master unavailable')
     expect(screen.queryByRole('article', { name: 'UNITED STATES market' })).not.toBeInTheDocument()
@@ -236,7 +236,7 @@ describe('Four-market terminal', () => {
     const { user } = setupApp({
       'GET /api/terminal/four-market': () => json(snapshot()),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
 
     expect(await screen.findByText(/BROKER FALSE/)).toBeInTheDocument()
     expect(screen.getByText(/REAL MONEY FALSE/)).toBeInTheDocument()
@@ -247,7 +247,7 @@ describe('Four-market terminal', () => {
     const { user } = setupApp({
       'GET /api/terminal/four-market': () => json(snapshot()),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
 
     const legend = await screen.findByLabelText('Status label legend')
     for (const label of ['LIVE', 'DELAYED', 'HISTORICAL', 'SYNTHETIC', 'UNAVAILABLE']) {
@@ -259,7 +259,7 @@ describe('Four-market terminal', () => {
     const { user } = setupApp({
       'GET /api/terminal/four-market': () => json(snapshot()),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
 
     const usPanel = await screen.findByRole('article', { name: 'UNITED STATES market' })
     await user.click(within(usPanel).getByRole('button', { name: 'AAPL' }))
@@ -277,7 +277,7 @@ describe('Four-market terminal', () => {
         })],
       })),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
 
     expect(await screen.findByText('NOT IN CATALOGUE')).toBeInTheDocument()
     expect(screen.getByText(/Coverage is reported as missing, not inferred|No reference instrument/)).toBeInTheDocument()

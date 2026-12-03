@@ -134,7 +134,7 @@ describe('Four-market terminal', () => {
 
     expect(await screen.findByRole('heading', { name: /United States · India · Forex · Crypto/i })).toBeInTheDocument()
 
-    for (const label of ['UNITED STATES', 'INDIA · NSE / BSE', 'FOREX · OTC', 'CRYPTOCURRENCY']) {
+    for (const label of ['UNITED STATES · YAHOO FINANCE', 'INDIA · NSE / BSE · YAHOO FINANCE', 'FOREX · OTC', 'CRYPTOCURRENCY']) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0)
     }
     expect(screen.getAllByText('yahoo-us-equities').length).toBeGreaterThan(0)
@@ -148,7 +148,7 @@ describe('Four-market terminal', () => {
     })
     await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
 
-    const usPanel = await screen.findByRole('article', { name: 'UNITED STATES market' })
+    const usPanel = await screen.findByRole('article', { name: 'UNITED STATES · YAHOO FINANCE market' })
     const aaplRow = within(usPanel).getByRole('row', { name: /AAPL/ })
     const msftRow = within(usPanel).getByRole('row', { name: /MSFT/ })
     expect(within(aaplRow).getByText('HISTORICAL')).toBeInTheDocument()
@@ -166,7 +166,7 @@ describe('Four-market terminal', () => {
     })
     await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
 
-    const usPanel = await screen.findByRole('article', { name: 'UNITED STATES market' })
+    const usPanel = await screen.findByRole('article', { name: 'UNITED STATES · YAHOO FINANCE market' })
     const msftRow = within(usPanel).getByRole('row', { name: /MSFT/ })
     // LAST and CHG both render an em dash for an unavailable row.
     expect(within(msftRow).getAllByText('—').length).toBe(2)
@@ -214,7 +214,7 @@ describe('Four-market terminal', () => {
       'GET /api/terminal/four-market': () => json(snapshot()),
     })
     await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
-    await screen.findByRole('article', { name: 'UNITED STATES market' })
+    await screen.findByRole('article', { name: 'UNITED STATES · YAHOO FINANCE market' })
 
     await user.click(screen.getByRole('button', { name: 'REFRESH BOARD' }))
     const urls = calls.filter(c => c.url.includes('/api/terminal/four-market')).map(c => c.url)
@@ -229,7 +229,7 @@ describe('Four-market terminal', () => {
     await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('instrument master unavailable')
-    expect(screen.queryByRole('article', { name: 'UNITED STATES market' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('article', { name: 'UNITED STATES · YAHOO FINANCE market' })).not.toBeInTheDocument()
   })
 
   it('declares the execution boundary in the footer', async () => {
@@ -261,7 +261,7 @@ describe('Four-market terminal', () => {
     })
     await user.click(await screen.findByRole('button', { name: 'YAHOO + FIVE MARKETS' }))
 
-    const usPanel = await screen.findByRole('article', { name: 'UNITED STATES market' })
+    const usPanel = await screen.findByRole('article', { name: 'UNITED STATES · YAHOO FINANCE market' })
     await user.click(within(usPanel).getByRole('button', { name: 'AAPL' }))
 
     expect(await screen.findByRole('button', { name: /^RESEARCH$/ })).toHaveClass('active')

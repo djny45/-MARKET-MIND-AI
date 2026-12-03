@@ -543,5 +543,25 @@ class AllTickEvaluationGateTests(unittest.TestCase):
         self.assertEqual(result["status"], "pending_license_review")
 
 
+
+class AllTickConnectionManagerBoundaryTests(unittest.TestCase):
+    def test_status_is_disabled_even_when_token_is_present(self):
+        from app.provider_adapters import AllTickConnectionManager
+        with patch.dict("os.environ", {"ALLTICK_API_TOKEN": "test-only-secret"}):
+            status = AllTickConnectionManager(enabled=True).status()
+        self.assertFalse(status["enabled"])
+        self.assertEqual(status["status"], "disabled")
+        self.assertFalse(status["authorized"])
+        self.assertTrue(status["credential_configured"])
+
+    def test_no_token_is_reported_without_exposing_value(self):
+        from app.provider_adapters import AllTickConnectionManager
+        with patch.dict("os.environ", {}, clear=True):
+            status = AllTickConnectionManager().status()
+        self.assertFalse(status["credential_configured"])
+        self.assertNotIn("token", str(status).lower())
+        self.assertEqual(status["connection_state"], "not_started")
+
+
 if __name__ == "__main__":
     unittest.main()

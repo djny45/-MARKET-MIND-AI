@@ -410,7 +410,7 @@ class BinanceCryptoAdapterTests(unittest.TestCase):
         self.assertEqual(quote.quote_type, "indicative")
         self.assertEqual(quote.status, DataStatus.HISTORICAL)
 
-    def test_attestation_is_required_for_delayed_label(self):
+    def test_attestation_does_not_upgrade_untimestamped_snapshot(self):
         adapter = BinanceCryptoAdapter()
         payload = {"symbol": "BTCUSDT", "price": "100"}
         with patch.object(adapter, "_get_json", return_value=payload):
@@ -418,7 +418,7 @@ class BinanceCryptoAdapterTests(unittest.TestCase):
                 symbol="BTCUSDT", name="Bitcoin / Tether",
                 attested_sources=["binance-public-crypto"],
             )
-        self.assertEqual(quote.status, DataStatus.DELAYED)
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
 
     def test_unmapped_symbol_is_unavailable(self):
         quote = BinanceCryptoAdapter().fetch_quote(symbol="DOGEUSD", name="Dogecoin")

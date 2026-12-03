@@ -66,10 +66,18 @@ class BinanceAggTradeNormalizationTests(unittest.TestCase):
 
     def test_feed_status_never_claims_live_without_attestation(self):
         feed = BinanceSpotPublicFeed(["BTCUSDT"])
-        feed._status.update({"state": "connected", "connected": True})
+        feed._status.update({
+            "state": "connected",
+            "connected": True,
+            "last_event_at": "2026-12-04T00:00:01Z",
+            "sequence_integrity": "continuous_since_first_event",
+        })
         self.assertEqual(feed.status(source_attested=False)["data_status"], "unattested")
         self.assertFalse(feed.status(source_attested=False)["live_claim_allowed"])
         self.assertEqual(feed.status(source_attested=True)["data_status"], "live")
+        feed._status["sequence_integrity"] = "gap_detected"
+        self.assertEqual(feed.status(source_attested=True)["data_status"], "degraded")
+        self.assertFalse(feed.status(source_attested=True)["live_claim_allowed"])
 
 
 class BinancePublicFeedRuntimeTests(unittest.IsolatedAsyncioTestCase):
@@ -117,6 +125,80 @@ class BinancePublicFeedRuntimeTests(unittest.IsolatedAsyncioTestCase):
             feed.websocket_url,
             "wss://stream.binance.com:9443/stream?streams=btcusdt@aggTrade/ethusdt@aggTrade",
         )
+ 
+    async def test_feed_detects_aggregate_trade_sequence_gaps(self):
+        class FakeSocket:
+            def __init__(self, feed):
+                self.feed = feed
+                self.index = 0
+                self.ids = [99, 100, 102]
+
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                if self.index >= len(self.ids):
+                    raise StopAsyncIteration
+                current = self.ids[self.index]
+                self.index += 1
+                if self.index == len(self.ids):
+                    asyncio.get_running_loop().call_soon(self.feed._stop_event.set)
+                return json.dumps(event(a=current, f=current, l=current))
+
+        class FakeConnection:
+            def __init__(self, feed):
+                self.socket = FakeSocket(feed)
+
+            async def __aenter__(self):
+                return self.socket
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        feed = BinanceSpotPublicFeed(["BTCUSDT"], connect=lambda url, **kwargs: FakeConnection(feed))
+        await feed.start()
+        await asyncio.wait_for(feed._task, timeout=1)
+        self.assertEqual(feed._status["sequence_gap_count"], 1)
+        self.assertEqual(feed._status["sequence_integrity"], "gap_detected")
+        self.assertEqual(feed.status(source_attested=True)["data_status"], "degraded")
+        self.assertFalse(feed.status(source_attested=True)["live_claim_allowed"])
+        await feed.stop()
+
+    async def test_feed_discards_duplicate_aggregate_trade_ids(self):
+        class FakeSocket:
+            def __init__(self, feed):
+                self.feed = feed
+                self.index = 0
+                self.ids = [99, 99, 100]
+
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                if self.index >= len(self.ids):
+                    raise StopAsyncIteration
+                current = self.ids[self.index]
+                self.index += 1
+                if self.index == len(self.ids):
+                    asyncio.get_running_loop().call_soon(self.feed._stop_event.set)
+                return json.dumps(event(a=current, f=current, l=current))
+
+        class FakeConnection:
+            def __init__(self, feed):
+                self.socket = FakeSocket(feed)
+
+            async def __aenter__(self):
+                return self.socket
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        feed = BinanceSpotPublicFeed(["BTCUSDT"], connect=lambda url, **kwargs: FakeConnection(feed))
+        await feed.start()
+        await asyncio.wait_for(feed._task, timeout=1)
+        self.assertEqual(feed._status["duplicate_count"], 1)
+        self.assertEqual(len(feed.recent_trades("BTCUSDT", 10)), 2)
+        await feed.stop()
 
 
 class BinanceFeedApiBoundaryTests(unittest.TestCase):

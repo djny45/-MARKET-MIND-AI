@@ -74,8 +74,8 @@ export type TerminalSnapshot = {
 }
 
 const MARKET_TITLES: Record<string, string> = {
-  us: 'UNITED STATES',
-  india: 'INDIA · NSE / BSE',
+  us: 'UNITED STATES · YAHOO FINANCE',
+  india: 'INDIA · NSE / BSE · YAHOO FINANCE',
   forex: 'FOREX · OTC',
   crypto: 'CRYPTOCURRENCY',
   commodities: 'COMMODITIES · GOLD / SILVER / CRUDE',

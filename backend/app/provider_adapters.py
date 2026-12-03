@@ -793,7 +793,11 @@ ADAPTERS: dict[str, _HttpAdapter] = {
     "us": UsEquitiesAdapter(),
     "india": IndiaEquitiesAdapter(),
     "forex": EcbForexAdapter(),
+    # Separate venue-specific and aggregated observations. The default crypto
+    # board uses the Binance exchange snapshot; CoinGecko remains available as
+    # a distinct optional adapter, not a replacement for exchange data.
     "crypto": BinanceCryptoAdapter(),
+    "crypto_aggregated": CoinGeckoCryptoAdapter(),
     "commodities": CommoditiesAdapter(),
 }
 

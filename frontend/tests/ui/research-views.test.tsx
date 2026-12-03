@@ -27,7 +27,7 @@ const ROUTES = {
 describe('Market structure research views', () => {
   it('offers all seven research views with no second terminal', async () => {
     const { user } = setupApp(ROUTES)
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'MARKETS')
     const views = await screen.findByRole('region', { name: 'Market structure research views' })
 
     for (const label of ['OVERVIEW', 'MONEY FLOW', 'ORDER BOOK', 'OI / FUNDING / BASIS',
@@ -38,7 +38,7 @@ describe('Market structure research views', () => {
 
   it('loads order-book replay and shows sequence-gap status', async () => {
     const { user, calls } = setupApp(ROUTES)
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'MARKETS')
     const views = await screen.findByRole('region', { name: 'Market structure research views' })
 
     await user.click(within(views).getByRole('tab', { name: 'ORDER BOOK' }))
@@ -50,7 +50,7 @@ describe('Market structure research views', () => {
 
   it('shows backtesting as historical research with no execution', async () => {
     const { user } = setupApp(ROUTES)
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'MARKETS')
     const views = await screen.findByRole('region', { name: 'Market structure research views' })
 
     await user.click(within(views).getByRole('tab', { name: 'BACKTESTING' }))
@@ -65,7 +65,7 @@ describe('Market structure research views', () => {
       ...ROUTES,
       'GET /api/intelligence/deribit/options': () => json({ detail: 'provider unavailable' }, 502),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'MARKETS')
     const views = await screen.findByRole('region', { name: 'Market structure research views' })
 
     await user.click(within(views).getByRole('tab', { name: 'OPTIONS' }))

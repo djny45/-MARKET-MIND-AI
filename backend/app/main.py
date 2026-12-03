@@ -82,6 +82,7 @@ from urllib.parse import urlparse
 from . import indicators
 from .volume_indicators import calculate_volume_indicators
 from .orderflow_research import aggregate_trade_footprint, order_book_imbalance
+from .binance_public_feed import BinancePublicTradeFeed
 from .liquidity_indicators import calculate_volume_profile
 from .performance import performance_metrics
 from . import workspace
@@ -140,7 +141,20 @@ async def lifespan(app: FastAPI):
  # register paper-trading routes, or start a simulated execution loop.
  app.state.paper_broker = None
  app.state.paper_trader = None
- yield
+ public_feed = None
+ if os.getenv("BINANCE_PUBLIC_FEED_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
+  try:
+   public_feed = BinancePublicTradeFeed()
+   public_feed.start()
+  except Exception as exc:
+   # Public data is optional; a feed failure must not prevent research API startup.
+   app.state.binance_public_feed_startup_error = type(exc).__name__
+ app.state.binance_public_feed = public_feed
+ try:
+  yield
+ finally:
+  if public_feed is not None:
+   await public_feed.stop()
 
 
 app = FastAPI(
@@ -2845,6 +2859,39 @@ async def news_feed():
 async def news():
  result=await ingest_news()
  return result
+
+@app.get("/api/research/orderflow/live/status")
+def research_orderflow_live_status():
+ """Report the actual state of the optional public Binance Spot trade feed."""
+ feed = getattr(app.state, "binance_public_feed", None)
+ if feed is None:
+  return {
+   "enabled": False, "connected": False, "symbols": [],
+   "source": "binance_spot_public_aggTrade",
+   "status": "unavailable",
+   "warning": "Public feed is disabled or failed to initialize.",
+   "research_only": True, "broker_execution": False,
+  }
+ return feed.status()
+
+
+@app.get("/api/research/orderflow/live")
+def research_orderflow_live(symbol: str = "BTCUSDT", limit: int = 200):
+ """Return buffered public exchange trade prints; never substitute sample data."""
+ feed = getattr(app.state, "binance_public_feed", None)
+ if feed is None:
+  return {
+   "symbol": symbol.strip().upper(), "status": "unavailable",
+   "source": "binance_spot_public_aggTrade", "feed_connected": False,
+   "trade_count": 0, "trades": [],
+   "warning": "Public feed is disabled or unavailable; no live trades are supplied.",
+   "research_only": True, "broker_execution": False,
+  }
+ try:
+  return feed.snapshot(symbol, limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 @app.post("/api/research/orderflow/footprint")
 def research_orderflow_footprint(request: OrderFlowFootprintRequest):

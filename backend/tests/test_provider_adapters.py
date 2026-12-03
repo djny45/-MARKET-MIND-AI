@@ -577,6 +577,19 @@ class BinanceAdapterRegistryTests(unittest.TestCase):
         self.assertTrue(crypto["requires_attestation"])
 
 
+
+
+class BinanceAndCoinGeckoRegistryTests(unittest.TestCase):
+    def test_both_crypto_sources_remain_available_without_collapsing_groups(self):
+        self.assertIsInstance(ADAPTERS["crypto"], BinanceCryptoAdapter)
+        self.assertIsInstance(ADAPTERS["crypto_aggregated"], CoinGeckoCryptoAdapter)
+        self.assertEqual(ADAPTERS["crypto"].capability.market_group, "crypto")
+        self.assertEqual(ADAPTERS["crypto_aggregated"].capability.market_group, "crypto")
+        manifest = adapter_manifest()
+        names = {item["name"] for item in manifest["adapters"]}
+        self.assertIn("binance-public-crypto", names)
+        self.assertIn("coingecko-public", names)
+
 class QuoteRoutingTests(unittest.TestCase):
     def test_unknown_market_group_is_contained_as_unavailable(self):
         quotes = quotes_for_instruments([{

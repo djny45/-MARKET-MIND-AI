@@ -8,15 +8,18 @@ type Quote = {
   currency: string;
   price_unit?: string | null;
   benchmark?: string | null;
-  last: number | null;
+  last?: number | null;
+  price?: number | null;
   bid?: number | null;
   ask?: number | null;
   change_pct: number | null;
-  timestamp: string;
-  retrieved_at: string;
+  timestamp?: string | null;
+  event_at?: string | null;
+  retrieved_at?: string | null;
   status: string;
   status_label?: string;
-  source: string;
+  source?: string | null;
+  metadata?: { price_unit?: string | null; benchmark?: string | null };
   reason?: string | null;
   stale?: boolean;
 };
@@ -51,7 +54,8 @@ function formatPrice(quote: Quote): string {
     : value;
 }
 
-function formatTime(value: string): string {
+function formatTime(value?: string | null): string {
+  if (!value) return "no provider observation";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "time unavailable" : date.toLocaleString();
 }
@@ -62,6 +66,7 @@ function statusTone(status: string): string {
     case "DELAYED": return "text-amber-200 border-amber-400/30 bg-amber-400/10";
     case "HISTORICAL": return "text-sky-200 border-sky-400/30 bg-sky-400/10";
     case "SYNTHETIC": return "text-violet-200 border-violet-400/30 bg-violet-400/10";
+    case "UNAVAILABLE": return "text-muted border-line/60 bg-white/[0.03]";
     default: return "text-rose-200 border-rose-400/30 bg-rose-400/10";
   }
 }
@@ -87,7 +92,21 @@ export function FiveMarketQuotes() {
       if (!payload || !Array.isArray(payload.markets)) {
         throw new Error("Research API returned an invalid market snapshot");
       }
-      setSnapshot(payload as Snapshot);
+      const normalized = {
+        ...payload,
+        markets: payload.markets.map((market: any) => ({
+          ...market,
+          quotes: (market.quotes ?? []).map((quote: any) => ({
+            ...quote,
+            last: quote.last ?? quote.price ?? null,
+            timestamp: quote.timestamp ?? quote.event_at ?? quote.retrieved_at ?? null,
+            source: quote.source ?? null,
+            price_unit: quote.price_unit ?? quote.metadata?.price_unit ?? null,
+            benchmark: quote.benchmark ?? quote.metadata?.benchmark ?? null,
+          })),
+        })),
+      };
+      setSnapshot(normalized as Snapshot);
       setError(null);
       setCheckedAt(new Date().toISOString());
       setLoading(false);
@@ -117,9 +136,9 @@ export function FiveMarketQuotes() {
     <section className="panel space-y-3 rounded-xl border border-aqua/20 p-3 sm:p-4" aria-label="Verified five-market research prices">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="font-mono text-[9px] tracking-[0.18em] text-aqua uppercase">Verified provider observations</div>
-          <h2 className="mt-1 font-mono text-sm tracking-[0.12em] text-ink uppercase">Five-market price board</h2>
-          <p className="mt-1 text-[10px] text-muted">Read-only provider observations · source timestamps · no order execution</p>
+          <div className="font-mono text-[9px] tracking-[0.18em] text-aqua uppercase">Market data connection status</div>
+          <h2 className="mt-1 font-mono text-sm tracking-[0.12em] text-ink uppercase">Five-market data board</h2>
+          <p className="mt-1 text-[10px] text-muted">Read-only provider status · source timestamps when available · no order execution</p>
         </div>
         <div className="text-right font-mono text-[9px] text-muted">
           <div>{loading ? "CONNECTING…" : error ? "SOURCE UNAVAILABLE" : "API CONNECTED"}</div>
@@ -168,7 +187,7 @@ export function FiveMarketQuotes() {
                   <div className="mt-1 text-[8px] leading-relaxed text-muted">
                     {quote.price_unit ?? quote.benchmark ?? ""}
                   </div>
-                  <div className="mt-1 break-all text-[8px] text-muted">Source: {quote.source}</div>
+                  <div className="mt-1 break-all text-[8px] text-muted">Source: {quote.source ?? "no provider connected"}</div>
                   <div className="mt-0.5 text-[8px] text-muted">Observed: {formatTime(quote.timestamp)}</div>
                   {quote.stale ? <div className="mt-1 font-mono text-[8px] text-amber-200">STALE OBSERVATION</div> : null}
                   {quote.reason ? <div className="mt-1 text-[8px] leading-relaxed text-rose-200">{quote.reason}</div> : null}

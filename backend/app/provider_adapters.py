@@ -804,10 +804,14 @@ ADAPTERS: dict[str, _HttpAdapter] = {
 
 def adapters_for(market_group: str | None = None) -> list[_HttpAdapter]:
     if market_group is None:
-        return [ADAPTERS[key] for key in ("us", "india", "forex", "crypto", "crypto_aggregated", "commodities")]
-    adapter = ADAPTERS.get(market_group.strip().lower())
+        return [ADAPTERS[key] for key in ("us", "india", "forex", "crypto", "commodities")]
+    normalized = market_group.strip().lower()
+    if normalized == "crypto":
+        # Exchange and aggregator are separate sources within the crypto group.
+        return [ADAPTERS["crypto"], ADAPTERS["crypto_aggregated"]]
+    adapter = ADAPTERS.get(normalized)
     if adapter is None:
-        raise ValueError("market_group must be one of us, india, forex, crypto, crypto_aggregated, commodities")
+        raise ValueError("market_group must be one of us, india, crypto, forex, commodities")
     return [adapter]
 
 
@@ -816,7 +820,7 @@ def adapter_manifest() -> dict[str, Any]:
     return {
         "mode": "multi_market_normalized_adapters",
         "market_groups": ["us", "india", "forex", "crypto", "crypto_aggregated", "commodities"],
-        "adapters": [adapter.capability.to_payload() for adapter in adapters_for()],
+        "adapters": [adapter.capability.to_payload() for adapter in [ADAPTERS[key] for key in ("us", "india", "forex", "crypto", "crypto_aggregated", "commodities")]],
         "credentials_required": any(item.capability.credentials_required for item in adapters_for()),
         "credentials_exposed": False,
         "live_claims_require_attestation": True,

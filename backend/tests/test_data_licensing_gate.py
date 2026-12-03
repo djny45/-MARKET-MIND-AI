@@ -54,7 +54,7 @@ class DataLicensingGateTests(unittest.TestCase):
         from app.data_licensing_gate import PUBLIC_RESEARCH_SOURCES
 
         self.assertEqual(
-            set(manifest["pending_license_review"]), set(PUBLIC_RESEARCH_SOURCES)
+            set(manifest["pending_license_review"]), set(PUBLIC_RESEARCH_SOURCES) | {"alltick-websocket"}
         )
         self.assertFalse(manifest["broker_execution"])
         self.assertTrue(manifest["research_only"])

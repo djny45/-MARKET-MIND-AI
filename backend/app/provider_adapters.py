@@ -470,7 +470,94 @@ def _split_fx_pair(symbol: str) -> tuple[str, str] | None:
 
 
 # ---------------------------------------------------------------------------
-# Crypto: Binance public spot market-data snapshot
+# Crypto: CoinGecko aggregated spot snapshot (exchange quotes are separate)
+# ---------------------------------------------------------------------------
+
+_CRYPTO_ID_MAP = {
+    "BTCUSD": ("bitcoin", "USD"),
+    "BTCUSDT": ("bitcoin", "USD"),
+    "ETHUSD": ("ethereum", "USD"),
+    "ETHUSDT": ("ethereum", "USD"),
+    "SOLUSD": ("solana", "USD"),
+}
+
+
+class CoinGeckoCryptoAdapter(_HttpAdapter):
+    """Aggregated public spot reference prices; not a single-venue tape."""
+
+    capability = ProviderCapability(
+        name="coingecko-public",
+        market_group="crypto",
+        asset_classes=("digital_assets",),
+        native_granularity="snapshot",
+        preferred_status=DataStatus.DELAYED,
+        requires_attestation=True,
+        licensing_note=(
+            "CoinGecko public API with rate limits and terms that vary by plan. "
+            "Aggregated across venues, not a single-venue order book."
+        ),
+        limitations=(
+            "Aggregated cross-venue reference price; not one exchange's tape.",
+            "No bid/ask, depth or trade classification is provided.",
+            "Public rate limits apply; repeated polling may be throttled.",
+        ),
+    )
+
+    def coin_id(self, symbol: str) -> str | None:
+        entry = _CRYPTO_ID_MAP.get(symbol.strip().upper())
+        return entry[0] if entry else None
+
+    def _batch_url(self) -> str:
+        ids = ",".join(sorted({value[0] for value in _CRYPTO_ID_MAP.values()}))
+        query = urllib.parse.urlencode({
+            "ids": ids, "vs_currencies": "usd", "include_last_updated_at": "true",
+        })
+        return f"https://api.coingecko.com/api/v3/simple/price?{query}"
+
+    def fetch_quote(
+        self, *, symbol: str, name: str, asset_class: str = "spot_crypto",
+        exchange: str = "Multi-venue", currency: str = "USD",
+        attested_sources: Iterable[str] = (), instrument_id: str | None = None,
+    ) -> MarketQuote:
+        retrieved_at = _utc_now()
+        coin_id = self.coin_id(symbol)
+        if coin_id is None:
+            return self.unavailable(
+                symbol=symbol, name=name, asset_class=asset_class, market_group="crypto",
+                exchange=exchange, currency=currency,
+                reason="symbol is not mapped to a public CoinGecko asset id",
+                timestamp=retrieved_at, instrument_id=instrument_id,
+            )
+        try:
+            payload = self._get_json(self._batch_url())
+            entry = payload.get(coin_id) or {}
+            price = self._finite(entry.get("usd"))
+            stamp = self._finite(entry.get("last_updated_at"))
+            if price is None or price <= 0:
+                raise ProviderError(f"crypto provider returned no USD price for {coin_id}")
+            if stamp is None:
+                raise ProviderError("crypto provider omitted the observation timestamp")
+            observed_at = datetime.fromtimestamp(int(stamp), tz=timezone.utc)
+            if observed_at > retrieved_at:
+                observed_at = retrieved_at
+        except (ProviderError, ValueError, OverflowError, TypeError) as exc:
+            return self.unavailable(
+                symbol=symbol, name=name, asset_class=asset_class, market_group="crypto",
+                exchange=exchange, currency=currency,
+                reason=str(exc), timestamp=retrieved_at, instrument_id=instrument_id,
+            )
+        status = self.resolve_status(attested_sources)
+        return self._quote(
+            symbol=symbol, name=name, asset_class=asset_class, market_group="crypto",
+            exchange=exchange, currency="USD", instrument_id=instrument_id,
+            last=price, timestamp=observed_at, retrieved_at=retrieved_at,
+            status=status, source=self.capability.name, quote_type="mid",
+            attested_sources=frozenset(attested_sources),
+        )
+
+
+# ---------------------------------------------------------------------------
+# Binance: exchange-specific public Spot price snapshot
 # ---------------------------------------------------------------------------
 
 _BINANCE_SYMBOL_MAP = {
@@ -484,24 +571,24 @@ _BINANCE_SYMBOL_MAP = {
 
 
 class BinanceCryptoAdapter(_HttpAdapter):
-    """Read-only Binance public spot price snapshot; not a timestamped last trade."""
+    """Read-only Binance public Spot price snapshot; not a timestamped trade."""
 
     capability = ProviderCapability(
         name="binance-public-crypto",
         market_group="crypto",
         asset_classes=("digital_assets",),
-        native_granularity="spot_ticker_snapshot",
-        preferred_status=DataStatus.DELAYED,
-        requires_attestation=True,
+        native_granularity="spot_price_snapshot",
+        preferred_status=DataStatus.HISTORICAL,
+        requires_attestation=False,
         licensing_note=(
-            "Public Binance market-data endpoint only. Terms and display/"
-            "redistribution rights must be reviewed before operator attestation."
+            "Public Binance Spot market-data endpoint only. Display and "
+            "redistribution terms require separate review."
         ),
         limitations=(
             "Spot symbols only; no futures, account, order or signing endpoints.",
-            "BTCUSD/ETHUSD/SOLUSD aliases resolve to USDT markets, not literal USD.",
-            "USDT is a stablecoin quote asset and may diverge from USD.",
-            "REST price snapshot only; no exchange event timestamp is available from this endpoint.",
+            "USD aliases resolve to USDT markets; USDT is not literal USD.",
+            "REST price snapshot has no exchange event timestamp; reported as HISTORICAL.",
+            "WebSocket trade-event streaming is a separate, not-yet-implemented integration.",
         ),
     )
 
@@ -530,38 +617,29 @@ class BinanceCryptoAdapter(_HttpAdapter):
         try:
             payload = self._get_json(self._ticker_url(exchange_symbol))
             if not isinstance(payload, dict):
-                raise ProviderError("Binance ticker response was not an object")
+                raise ProviderError("Binance price response was not an object")
             returned = str(payload.get("symbol") or "").strip().upper()
             if returned != exchange_symbol:
                 raise ProviderError(
                     f"Binance symbol mismatch: expected {exchange_symbol}, received {returned or 'missing'}"
                 )
-            # This endpoint returns a price snapshot but no exchange event
-            # timestamp. Retrieval time is retained separately; this must not
-            # be represented as a last-trade event or used to claim LIVE.
-            if "price" not in payload:
-                raise ProviderError("Binance price snapshot omitted price")
             price = self._finite(payload.get("price"))
             if price is None or price <= 0:
                 raise ProviderError("Binance price snapshot omitted a positive price")
-            change_pct = None
-            observed_at = retrieved_at
-        except (ProviderError, ValueError, OverflowError, OSError) as exc:
+        except (ProviderError, ValueError, OverflowError, OSError, TypeError) as exc:
             return self.unavailable(
                 symbol=symbol, name=name, asset_class=asset_class, market_group="crypto",
                 exchange=exchange, currency=quote_asset,
                 reason=str(exc), timestamp=retrieved_at, instrument_id=instrument_id,
             )
-        # The REST price snapshot has no exchange event time. Keep the conservative
-        # HISTORICAL label even when the endpoint is attested; DELAYED/LIVE is
-        # reserved for a timestamped market-event stream.
-        status = DataStatus.HISTORICAL
+        # No exchange event timestamp exists on this REST price-only payload.
+        # Retrieval time is not a market-event time and cannot justify LIVE.
         return self._quote(
             symbol=exchange_symbol, name=name, asset_class=asset_class,
             market_group="crypto", exchange="BINANCE_SPOT", currency=quote_asset,
             instrument_id=instrument_id, last=price,
-            change_pct=change_pct, timestamp=observed_at,
-            retrieved_at=retrieved_at, status=status,
+            timestamp=retrieved_at, retrieved_at=retrieved_at,
+            status=DataStatus.HISTORICAL,
             source=self.capability.name, quote_type="indicative",
             attested_sources=frozenset(attested_sources),
         )

@@ -280,13 +280,13 @@ export function TerminalShell({
                   backend {backend?.status ?? "checking"}
                 </span>
               </div>
-              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Only active, scanning and debating profiles count as online. The rest are generated profiles, not autonomous agents.">
+              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Generated local simulation states only. These are not independently connected autonomous agents or verified backend workers.">
                 <span className="relative flex h-1.5 w-1.5">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint opacity-70" />
                   <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-mint" />
                 </span>
                 <span className="font-mono text-[9px] tracking-[0.12em] text-ink/80">
-                  {(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} ONLINE / {snapshot.agents.total.toLocaleString()} PROFILES
+                  {(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} SIMULATED / {snapshot.agents.total.toLocaleString()} GENERATED
                 </span>
               </div>
               <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 md:flex">
@@ -429,7 +429,7 @@ export function TerminalShell({
             market mind ai · {demoReason !== null ? "synthetic demo data (no database)" : "simulated market data"} · {(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} online / {snapshot.agents.total.toLocaleString()} generated profiles · <span className="text-muted/50">not live data · not verified performance · not investment advice</span>
           </span>
           <span className="flex items-center gap-2">
-            <span className="text-mint/80">{(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} simulated online states</span>
+            <span className="text-mint/80">{(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} simulated profiles</span>
             <span className="text-line-bright">/</span>
             <span className="text-aqua/80">{snapshot.agents.totalSignals.toLocaleString()} signals logged</span>
             <span className="text-line-bright">/</span>

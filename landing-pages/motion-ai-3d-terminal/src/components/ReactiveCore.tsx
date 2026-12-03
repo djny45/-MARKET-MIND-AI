@@ -5,10 +5,9 @@ import { Scene } from "@/components/Scene";
 import { Chip } from "@/components/ui";
 import {
   FOCUS_COLOR,
-  formatSignedPct,
   focusLabel,
 } from "@/lib/ui";
-import { MARKETS, formatPrice, type MarketKey } from "@/lib/market";
+import { MARKETS, type MarketKey } from "@/lib/market";
 import type { AgentStats, ConsensusView, InstrumentView, SignalView } from "@/lib/types";
 import { deriveSceneTelemetry } from "@/lib/scene";
 
@@ -138,11 +137,11 @@ export function ReactiveCore({
           <div className="font-mono text-[8px] tracking-[0.16em] text-muted/80 uppercase">
             {instrument?.symbol ?? "—"} · {focusLabel(selectedMarket)} desk
           </div>
-          <div className="font-mono text-[19px] font-semibold tabular-nums text-iris-bright text-glow-iris">
-            {instrument ? formatPrice(instrument.price, instrument.decimals) : "—"}
+          <div className="font-mono text-[12px] font-semibold tracking-[0.12em] text-amber-200">
+            NO VERIFIED QUOTE
           </div>
-          <div className="font-mono text-[9px] tabular-nums" style={{ color: (instrument?.changePct ?? 0) >= 0 ? "#5fe6a6" : "#fd7f95" }}>
-            {instrument ? formatSignedPct(instrument.changePct) : "—"}
+          <div className="font-mono text-[8px] tracking-[0.1em] text-muted uppercase" style={{ color: (instrument?.changePct ?? 0) >= 0 ? "#5fe6a6" : "#fd7f95" }}>
+            simulated model values · no price feed
             <span className="ml-2 text-muted">{consensusView?.bias.toUpperCase() ?? "NEUTRAL"}</span>
           </div>
         </div>

@@ -321,6 +321,17 @@ class IndiaEquitiesAdapterTests(unittest.TestCase):
         self.assertEqual(quote.last, 1450.5)
         self.assertEqual(quote.status, DataStatus.HISTORICAL)
 
+    def test_yahoo_india_chart_close_stays_historical_even_with_attestation(self):
+        adapter = IndiaEquitiesAdapter()
+        with patch.object(adapter, "_get_json", return_value=_yahoo_payload([1400.0, 1450.5])):
+            quote = adapter.fetch_quote(
+                symbol="RELIANCE", name="Reliance Industries Ltd.",
+                exchange="NSE", currency="INR",
+                attested_sources=["yahoo-india-nse-bse"],
+            )
+        self.assertEqual(quote.status, DataStatus.HISTORICAL)
+        self.assertEqual(quote.quote_type, "close")
+
     def test_india_failure_is_unavailable_with_reason(self):
         adapter = IndiaEquitiesAdapter()
         with patch.object(adapter, "_get_json", side_effect=ProviderError("HTTP 404")):

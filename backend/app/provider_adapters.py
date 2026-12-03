@@ -730,15 +730,17 @@ def parse_alltick_tick(
     max_age_seconds: int = 60,
     max_future_skew_seconds: int = 5,
 ) -> dict[str, Any]:
-    """Validate one AllTick cmd_id=22004 tick; return normalized wire facts.
+    """Validate one AllTick server-pushed cmd_id=22998 tick.
 
-    Raises ProviderError on any malformed, unexpected, stale, or out-of-order
-    input. Sequence tracking and quote authorization remain caller concerns.
+    Official protocol directions: 22004 is the client subscription request,
+    22005 its acknowledgement, and 22998 the server-pushed trade tick.
+    This validator consumes decoded JSON only; it does not open sockets,
+    authorize quotes, or publish prices.
     """
     if not isinstance(message, dict):
         raise ProviderError("AllTick message must be a JSON object")
-    if message.get("cmd_id") != 22004:
-        raise ProviderError("AllTick message is not a tick update (cmd_id 22004)")
+    if message.get("cmd_id") != 22998:
+        raise ProviderError("AllTick message is not a server tick update (cmd_id 22998)")
     data = message.get("data")
     if not isinstance(data, dict):
         raise ProviderError("AllTick tick omitted its data object")
@@ -749,9 +751,12 @@ def parse_alltick_tick(
     if symbol not in allowed:
         raise ProviderError("AllTick tick returned an unsubscribed instrument")
     raw_price = data.get("price")
-    if isinstance(raw_price, bool) or not isinstance(raw_price, (int, float)):
-        raise ProviderError("AllTick tick price must be numeric")
-    price = float(raw_price)
+    if isinstance(raw_price, bool) or not isinstance(raw_price, (int, float, str)):
+        raise ProviderError("AllTick tick price must be a numeric value or numeric string")
+    try:
+        price = float(raw_price)
+    except (TypeError, ValueError):
+        raise ProviderError("AllTick tick price must be numeric") from None
     if not math.isfinite(price) or price <= 0:
         raise ProviderError("AllTick tick price must be finite and positive")
     raw_stamp = data.get("tick_time")
@@ -760,7 +765,10 @@ def parse_alltick_tick(
     now = retrieved_at or _utc_now()
     if not _aware_datetime(now):
         raise ProviderError("AllTick retrieval timestamp must be timezone-aware")
-    event_at = datetime.fromtimestamp(raw_stamp / 1000.0, tz=timezone.utc)
+    try:
+        event_at = datetime.fromtimestamp(raw_stamp / 1000.0, tz=timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        raise ProviderError("AllTick tick_time is outside the supported timestamp range") from None
     age = (now.astimezone(timezone.utc) - event_at).total_seconds()
     if age < -max_future_skew_seconds:
         raise ProviderError("AllTick tick timestamp is too far in the future")

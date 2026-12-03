@@ -96,7 +96,16 @@ export function ResearchSkillLibrary() {
         />
       </label>
 
-      {error ? <p role="status" className="rounded-md border border-rose-400/30 p-2 text-[10px] text-rose-200">{error}</p> : null}
+      {error ? (
+        <div role="status" className="rounded-md border border-rose-400/30 bg-rose-400/5 p-3 font-mono text-[10px] text-rose-200">
+          {error}
+          {error.toLowerCase().includes("market_mind_api_url") ? (
+            <p className="mt-2 text-[9px] leading-relaxed text-muted">
+              Configure MARKET_MIND_API_URL in this Vercel project with the reachable FastAPI backend base URL, then redeploy. Do not use localhost on Vercel; keep API tokens server-side.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {data?.execution ? (
         <div className="flex flex-wrap gap-3 border-y border-line/50 py-2 font-mono text-[9px] text-muted">

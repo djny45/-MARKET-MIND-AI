@@ -29,7 +29,7 @@ const ROUTES = {
 describe('Optional communication panel', () => {
   it('shows unconfigured but non-blocking status', async () => {
     const { user } = setupApp(ROUTES)
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
     const panel = await screen.findByRole('region', { name: 'Optional communication status' })
 
     expect(await within(panel).findByText('NOT CONFIGURED')).toBeInTheDocument()
@@ -46,7 +46,7 @@ describe('Optional communication panel', () => {
         last_successful_sync: '2026-11-26T12:00:00Z',
       })),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
     const panel = await screen.findByRole('region', { name: 'Optional communication status' })
 
     expect(await within(panel).findByText('CONNECTED')).toBeInTheDocument()
@@ -55,7 +55,7 @@ describe('Optional communication panel', () => {
 
   it('states that inbound messages cannot trigger actions', async () => {
     const { user } = setupApp(ROUTES)
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
     const panel = await screen.findByRole('region', { name: 'Optional communication status' })
 
     expect(await within(panel).findByText(/No chat commands are executed/)).toBeInTheDocument()
@@ -67,7 +67,7 @@ describe('Optional communication panel', () => {
       ...ROUTES,
       'GET /api/communication/status': () => json({ detail: 'status unavailable' }, 503),
     })
-    await clickTab(user, 'YAHOO + FIVE MARKETS')
+    await clickTab(user, 'FOUR MARKETS')
     const panel = await screen.findByRole('region', { name: 'Optional communication status' })
 
     expect(await within(panel).findByRole('alert')).toHaveTextContent('status unavailable')

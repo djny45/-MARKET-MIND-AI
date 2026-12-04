@@ -27,7 +27,7 @@ from .user_session_middleware import (
     clear_session_cookies,
     set_session_cookies,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Any, Literal
 import hashlib
 import json
@@ -397,6 +397,12 @@ class MarketStructureRequest(BaseModel):
  low: list[float] = Field(min_length=3, max_length=10000)
  close: list[float] = Field(min_length=3, max_length=10000)
  swing_length: int = Field(default=3, ge=1, le=100)
+
+ @model_validator(mode="after")
+ def validate_equal_lengths(self):
+  if len({len(self.high), len(self.low), len(self.close)}) != 1:
+   raise ValueError("high, low, and close must have equal lengths")
+  return self
 
 class VolumeIndicatorRequest(BaseModel):
  high: list[float] = Field(min_length=2, max_length=10000)

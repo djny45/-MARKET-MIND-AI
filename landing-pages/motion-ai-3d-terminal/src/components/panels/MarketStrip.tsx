@@ -1,7 +1,7 @@
 "use client";
 
-import { FOCUS_COLOR, formatSignedPct } from "@/lib/ui";
-import { MARKETS, formatPrice, type MarketKey } from "@/lib/market";
+import { FOCUS_COLOR } from "@/lib/ui";
+import { MARKETS, type MarketKey } from "@/lib/market";
 import type { ConsensusView, InstrumentView, MarketSnapshot } from "@/lib/types";
 
 export function TickerTape({ instruments }: { instruments: InstrumentView[] }) {
@@ -14,15 +14,7 @@ export function TickerTape({ instruments }: { instruments: InstrumentView[] }) {
         {items.map((instrument, index) => (
           <div key={`${instrument.id}-${index}`} className="flex shrink-0 items-center gap-2 whitespace-nowrap">
             <span className="font-mono text-[10px] tracking-[0.1em] text-iris/90">{instrument.symbol}</span>
-            <span className="font-mono text-[10px] tabular-nums text-ink/80">
-              {formatPrice(instrument.price, instrument.decimals)}
-            </span>
-            <span
-              className="font-mono text-[10px] tabular-nums"
-              style={{ color: instrument.changePct >= 0 ? "#5fe6a6" : "#fd7f95" }}
-            >
-              {formatSignedPct(instrument.changePct)}
-            </span>
+            <span className="font-mono text-[9px] tracking-[0.1em] text-muted uppercase">simulated · no verified quote</span>
             <span className="text-[8px] text-line-bright">◆</span>
           </div>
         ))}
@@ -35,7 +27,6 @@ type MarketStripProps = {
   sessions: MarketSnapshot["sessions"];
   instruments: InstrumentView[];
   consensus: ConsensusView[];
-  agentCounts: Record<string, number>;
   selectedMarket: MarketKey;
   onMarketChange: (market: MarketKey) => void;
 };
@@ -44,7 +35,6 @@ export function MarketStrip({
   sessions,
   instruments,
   consensus,
-  agentCounts,
   selectedMarket,
   onMarketChange,
 }: MarketStripProps) {
@@ -54,10 +44,9 @@ export function MarketStrip({
         const accent = FOCUS_COLOR[market.key];
         const session = sessions.find((item) => item.market === market.key);
         const own = instruments.filter((item) => item.market === market.key);
-        const avgPct = own.length > 0 ? own.reduce((sum, item) => sum + item.changePct, 0) / own.length : 0;
+        
         const view = consensus.find((item) => item.market === market.key);
         const selected = selectedMarket === market.key;
-        const positive = avgPct >= 0;
 
         return (
           <button
@@ -89,33 +78,27 @@ export function MarketStrip({
                 {session?.label ?? "—"}
               </span>
             </div>
-            <div className="mt-1.5 flex items-end justify-between gap-2">
-              <div>
-                <div className="font-mono text-[15px] font-semibold tabular-nums" style={{ color: positive ? "#9af0c8" : "#ffb0bb" }}>
-                  {formatSignedPct(avgPct)}
+            <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <div className="min-w-0">
+                <div className="break-words font-mono text-[10px] font-semibold tracking-[0.08em] text-muted uppercase sm:text-[11px]">
+                  NO VERIFIED QUOTE
                 </div>
                 <div className="font-mono text-[8px] tracking-[0.1em] text-muted/80 uppercase">
-                  {agentCounts[market.key] ?? 0} agents · {view?.count ?? 0} signals
+                  {own.length} reference instruments · generated profiles are not live
                 </div>
               </div>
               <div className="text-right">
-                <div className="font-mono text-[8px] tracking-[0.12em] text-muted/80 uppercase">consensus</div>
+                <div className="font-mono text-[8px] tracking-[0.12em] text-muted/80 uppercase">generated bias · simulated</div>
                 <div
                   className="font-mono text-[10px] tracking-[0.1em] uppercase"
                   style={{ color: view?.bias === "long" ? "#5fe6a6" : view?.bias === "short" ? "#fd7f95" : "#a78bfa" }}
                 >
-                  {view ? `${view.bias} ${view.score > 0 ? "+" : ""}${view.score}` : "—"}
+                  {view ? `simulated ${view.bias}` : "—"}
                 </div>
               </div>
             </div>
-            <div className="mt-1.5 h-[2px] w-full overflow-hidden rounded-full bg-white/[0.06]">
-              <div
-                className="h-full rounded-full transition-all duration-700"
-                style={{
-                  width: `${Math.min(100, Math.max(6, Math.abs(avgPct) * 90 + 18))}%`,
-                  background: `linear-gradient(90deg, ${accent}44, ${accent})`,
-                }}
-              />
+            <div className="mt-1.5 border-t border-line/40 pt-1 font-mono text-[7px] tracking-[0.1em] text-muted/60 uppercase">
+              Quote coverage unavailable · not a measured metric
             </div>
           </button>
         );

@@ -5,10 +5,9 @@ import { Scene } from "@/components/Scene";
 import { Chip } from "@/components/ui";
 import {
   FOCUS_COLOR,
-  formatSignedPct,
   focusLabel,
 } from "@/lib/ui";
-import { MARKETS, formatPrice, type MarketKey } from "@/lib/market";
+import { MARKETS, type MarketKey } from "@/lib/market";
 import type { AgentStats, ConsensusView, InstrumentView, SignalView } from "@/lib/types";
 import { deriveSceneTelemetry } from "@/lib/scene";
 
@@ -138,11 +137,11 @@ export function ReactiveCore({
           <div className="font-mono text-[8px] tracking-[0.16em] text-muted/80 uppercase">
             {instrument?.symbol ?? "—"} · {focusLabel(selectedMarket)} desk
           </div>
-          <div className="font-mono text-[19px] font-semibold tabular-nums text-iris-bright text-glow-iris">
-            {instrument ? formatPrice(instrument.price, instrument.decimals) : "—"}
+          <div className="font-mono text-[12px] font-semibold tracking-[0.12em] text-amber-200">
+            NO VERIFIED QUOTE
           </div>
-          <div className="font-mono text-[9px] tabular-nums" style={{ color: (instrument?.changePct ?? 0) >= 0 ? "#5fe6a6" : "#fd7f95" }}>
-            {instrument ? formatSignedPct(instrument.changePct) : "—"}
+          <div className="font-mono text-[8px] tracking-[0.1em] text-muted uppercase">
+            simulated model values · no price feed
             <span className="ml-2 text-muted">{consensusView?.bias.toUpperCase() ?? "NEUTRAL"}</span>
           </div>
         </div>
@@ -180,7 +179,7 @@ export function ReactiveCore({
             <Metric label="working" value={working.toString()} color="#5fe6a6" />
             <Metric label="debating" value={stats.debating.toString()} color="#c4b5fd" />
             <Metric label="signals" value={signals.length.toString()} color="#4fe6d8" />
-            <Metric label="acc" value={`${stats.avgAccuracy.toFixed(1)}%`} color="#7fa6ff" />
+            <Metric label="accuracy" value="not measured" color="#7fa6ff" />
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <button

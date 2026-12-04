@@ -101,13 +101,11 @@ function agentStats(seeds: ReturnType<typeof generateAgents>): AgentStats {
   let debating = 0;
   let idle = 0;
   let riskHold = 0;
-  let accuracy = 0;
   let latency = 0;
   let signals = 0;
   let pnl = 0;
   for (const seed of seeds) {
     focusCounts.set(seed.focus, (focusCounts.get(seed.focus) ?? 0) + 1);
-    accuracy += seed.accuracy;
     latency += seed.latencyMs;
     signals += seed.signalsCount;
     pnl += seed.pnl;
@@ -125,7 +123,6 @@ function agentStats(seeds: ReturnType<typeof generateAgents>): AgentStats {
     debating,
     idle,
     riskHold,
-    avgAccuracy: Number((accuracy / count).toFixed(2)),
     totalSignals: signals,
     avgLatency: Number((latency / count).toFixed(1)),
     byFocus: [...focusCounts.entries()]

@@ -39,6 +39,12 @@ async function main() {
   check("homepage HTTP 200", home.status === 200, `status=${home.status}`);
   check("homepage renders terminal shell", html.includes("terminal") || html.includes("market mind ai"));
   check("homepage has no boot-only fallback", !html.includes("awaiting database handshake"));
+  check("homepage exposes verified-quote unavailable state", html.includes("NO VERIFIED QUOTE"));
+  check("homepage labels generated signals as simulated", html.includes("Simulated Agent Signals"));
+  check("homepage does not use the live-signals heading", !html.includes("Live Agent Signals"));
+  check("generated accuracy is not presented as a measured percentage", !/label="accuracy"[^>]*>\s*\d+(?:\.\d+)?%|>acc<\/span><span[^>]*>\s*\d+(?:\.\d+)?%/i.test(html));
+  check("generated P&L is not presented as measured", !/P&(amp;)?L(?:\s|&nbsp;)*Σ|aggregate P&(amp;)?L/i.test(html));
+  check("generated metrics show their limitations", html.includes("not verified") && html.includes("not measured"));
 
   // 2. Market snapshot: demo origin must be explicit when DB is unavailable.
   const market = await json("/api/market");

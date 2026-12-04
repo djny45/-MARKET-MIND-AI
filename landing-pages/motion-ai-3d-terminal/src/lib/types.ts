@@ -77,7 +77,6 @@ export type AgentStats = {
   debating: number;
   idle: number;
   riskHold: number;
-  avgAccuracy: number;
   totalSignals: number;
   avgLatency: number;
   byFocus: { focus: string; count: number }[];

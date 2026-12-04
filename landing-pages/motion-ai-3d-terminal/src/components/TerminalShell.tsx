@@ -76,7 +76,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         if (cancelled) return;
         setSnapshot(payload);
         setUnavailableReason(payload.unavailable ? (payload.reason ?? "Market data unavailable") : null);
-        setConnection(payload.unavailable ? "unavailable" : "available");
+        setConnection(payload.unavailable || payload.dataOrigin === "provider-unavailable" ? "unavailable" : "available");
       } catch (error) {
         if ((error as Error).name === "AbortError" || cancelled) return;
         setConnection((current) => (current === "available" ? "stale" : "offline"));

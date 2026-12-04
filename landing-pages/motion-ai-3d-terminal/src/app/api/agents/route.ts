@@ -1,10 +1,14 @@
 import { isDatabaseConfigured, withDatabaseTimeout } from "@/db";
-import { buildDemoAgentDirectory } from "@/lib/demoSnapshot";
 import { listAgents } from "@/lib/engine";
 
 export const dynamic = "force-dynamic";
 
+const NO_STORE = { headers: { "Cache-Control": "no-store" } };
+
 export async function GET(request: Request) {
+  if (!isDatabaseConfigured()) {
+    return Response.json({ items: [], total: 0, unavailable: true, reason: "Agent records are unavailable" }, { ...NO_STORE, status: 503 });
+  }
   const url = new URL(request.url);
   const query = {
     q: url.searchParams.get("q") ?? undefined,
@@ -14,21 +18,11 @@ export async function GET(request: Request) {
     page: Number(url.searchParams.get("page") ?? "1") || 1,
     perPage: Number(url.searchParams.get("perPage") ?? "12") || 12,
   };
-  if (!isDatabaseConfigured()) {
-    return Response.json(buildDemoAgentDirectory(query), { headers: { "Cache-Control": "no-store" } });
-  }
   try {
     const result = await withDatabaseTimeout(listAgents(query));
-    return Response.json(
-      { ...result, dataOrigin: "database-simulated" },
-      { headers: { "Cache-Control": "no-store" } },
-    );
+    return Response.json({ ...result, unavailable: false }, NO_STORE);
   } catch (error) {
-    // Keep the terminal usable, but make the fallback visible in server logs
-    // so a real query defect is not silently masked as "demo mode".
-    console.warn("agent directory fell back to demo data:", error instanceof Error ? error.message : error);
-    return Response.json(buildDemoAgentDirectory(query), {
-      headers: { "Cache-Control": "no-store" },
-    });
+    console.warn("Agent directory unavailable:", error instanceof Error ? error.message : error);
+    return Response.json({ items: [], total: 0, unavailable: true, reason: "Agent records are unavailable" }, { ...NO_STORE, status: 503 });
   }
 }

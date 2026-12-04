@@ -83,7 +83,7 @@ export type AgentStats = {
   aggregatePnl: number;
 };
 
-/** Origin label shown in the UI: database-backed simulation or synthetic demo. */
+/** Provenance label shown in the UI: verified provider observations or explicit unavailability. */
 export type DataOrigin = "provider-observations" | "provider-unavailable";
 
 export type MarketSnapshot = {

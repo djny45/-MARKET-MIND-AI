@@ -31,7 +31,6 @@ export function ReactiveCore({
   signals,
   selectedMarket,
   onMarketChange,
-  demoMode = false,
 }: {
   instrument: InstrumentView | undefined;
   stats: AgentStats;
@@ -39,7 +38,6 @@ export function ReactiveCore({
   signals: SignalView[];
   selectedMarket: MarketKey;
   onMarketChange: (market: MarketKey) => void;
-  demoMode?: boolean;
 }) {
   const accent = FOCUS_COLOR[selectedMarket] ?? "#f6c76b";
 
@@ -101,7 +99,7 @@ export function ReactiveCore({
               </span>
             </div>
             <p className="mt-1 font-mono text-[9px] tracking-[0.15em] text-muted uppercase">
-              {stats.total.toLocaleString()} generated profile visualization · not autonomous execution
+              {stats.total.toLocaleString()} static profile visualization · not autonomous execution
               <span className="text-iris"> · {Math.round(energy * 100)}% energy</span>
             </p>
           </div>
@@ -169,14 +167,15 @@ export function ReactiveCore({
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
             <Metric label="speed" value={`${speed.toFixed(2)}×`} color="#a78bfa" />
             <Metric label="profiles" value={stats.total.toLocaleString()} color="#f6c76b" />
-            <Metric label="working" value={working.toString()} color="#5fe6a6" />
-            <Metric label="debating" value={stats.debating.toString()} color="#c4b5fd" />
-            <Metric label="signals" value={signals.length.toString()} color="#4fe6d8" />
-            <Metric label="acc" value={`${stats.avgAccuracy.toFixed(1)}%`} color="#7fa6ff" />
+            <Metric label="active profiles" value={working.toString()} color="#5fe6a6" />
+            <Metric label="profile groups" value={stats.byFocus.length.toString()} color="#c4b5fd" />
+            <Metric label="research records" value={signals.length.toString()} color="#4fe6d8" />
+            <Metric label="verified metrics" value="—" color="#7fa6ff" />
           </div>
           <div className="font-mono text-[8px] tracking-[0.12em] text-muted uppercase">
             research visualization · no simulated scans
-          </div>       </div>
+          </div>
+        </div>
 
         {/* side rail */}
         <div className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 space-y-1">

@@ -116,7 +116,12 @@ export async function readResearchBars(
     const results = await Promise.all(symbols.map(async (symbol) => {
       const url = new URL("/api/terminal/research-bars", base);
       url.searchParams.set("symbol", symbol);
-      url.searchParams.set("market_group", symbol.endsWith("USD") ? "crypto" : "us");
+      const marketGroup =
+        /^(BTC|ETH|SOL|BNB)(USD|USDT)$/.test(symbol) ? "crypto" :
+        /^(EUR|GBP|USD|JPY|AUD|CAD|CHF|NZD)[A-Z]{3}$/.test(symbol) ? "forex" :
+        /^(NIFTY50|NIFTYBANK|SENSEX|RELIANCE|TCS|INFY|HDFCBANK|ICICIBANK)$/.test(symbol) ? "india" :
+        "us";
+      url.searchParams.set("market_group", marketGroup);
       url.searchParams.set("interval", interval);
       url.searchParams.set("limit", String(MAX_ROWS_PER_SYMBOL));
       if (refresh) url.searchParams.set("refresh", "true");

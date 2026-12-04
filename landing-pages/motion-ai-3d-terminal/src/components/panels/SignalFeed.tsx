@@ -40,6 +40,7 @@ export function SignalFeed({
             <button
               type="button"
               onClick={onToggleAutoScan}
+              disabled={demoMode}
               className="rounded-sm border px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.12em] uppercase transition-colors"
               style={{
                 color: autoScan ? "#5fe6a6" : "#7c879e",

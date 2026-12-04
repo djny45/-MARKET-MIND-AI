@@ -241,8 +241,8 @@ export function TerminalShell({
                 <span
                   className="h-1.5 w-1.5 rounded-full"
                   style={{
-                    background: connection === "offline" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#a78bfa",
-                    boxShadow: `0 0 8px ${connection === "offline" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#a78bfa"}`,
+                    background: connection === "stale" ? "#fbbf24" : "#fd7f95",
+                    boxShadow: `0 0 8px ${connection === "stale" ? "#fbbf24" : "#fd7f95"}`,
                   }}
                 />
                 <span className="font-mono text-[8.5px] tracking-[0.14em] text-muted uppercase">

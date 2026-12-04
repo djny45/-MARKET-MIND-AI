@@ -64,7 +64,7 @@ export const MARKETS: MarketMeta[] = [
     short: "CRYPTO",
     timezoneLabel: "24/7 SPOT",
     accent: "#F7931A",
-    description: "Synthetic BTC/ETH spot research panels — not live prices",
+    description: "BTC/ETH spot research instruments",
   },
 ];
 
@@ -283,11 +283,9 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     volatility: 0.0015,
     volumeBase: 168_000,
   },
-  // Synthetic crypto research panels. Base prices are static demo anchors,
-  // not live quotes; the terminal labels all values demo-synthetic.
   {
     symbol: "BTC/USD",
-    name: "Bitcoin (Synthetic)",
+    name: "Bitcoin",
     market: "crypto",
     kind: "spot",
     currency: "USD",
@@ -299,7 +297,7 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
   },
   {
     symbol: "ETH/USD",
-    name: "Ethereum (Synthetic)",
+    name: "Ethereum",
     market: "crypto",
     kind: "spot",
     currency: "USD",
@@ -358,7 +356,7 @@ export function marketSessions(now: Date = new Date()): MarketSession[] {
         market: market.key,
         status: "open" as const,
         label: "24/7",
-        detail: "continuous synthetic research panel",
+        detail: "continuous market session",
       } satisfies MarketSession;
     }
 

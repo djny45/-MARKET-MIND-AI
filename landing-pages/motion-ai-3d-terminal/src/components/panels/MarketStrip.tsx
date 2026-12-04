@@ -1,7 +1,7 @@
 "use client";
 
 import { FOCUS_COLOR, formatSignedPct } from "@/lib/ui";
-import { MARKETS, formatPrice, type MarketKey } from "@/lib/market";
+import { MARKETS, type MarketKey } from "@/lib/market";
 import type { ConsensusView, InstrumentView, MarketSnapshot } from "@/lib/types";
 
 export function TickerTape({ instruments }: { instruments: InstrumentView[] }) {

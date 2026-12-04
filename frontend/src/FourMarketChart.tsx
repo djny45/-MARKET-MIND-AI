@@ -92,6 +92,7 @@ export default function FourMarketChart({ api, markets }: Props) {
   const [result, setResult] = useState<IngestionResult | null>(null)
   const [analytics, setAnalytics] = useState<Analytics | null>(null)
   const [intervals, setIntervals] = useState<Record<string, IntervalRow>>({})
+  const [intervalsLoaded, setIntervalsLoaded] = useState(false)
   const [state, setState] = useState<'idle' | 'loading' | 'error' | 'ready'>('idle')
   const [error, setError] = useState('')
 
@@ -101,21 +102,30 @@ export default function FourMarketChart({ api, markets }: Props) {
       .then(body => {
         const rows: IntervalRow[] = Array.isArray(body?.intervals) ? body.intervals : []
         setIntervals(Object.fromEntries(rows.map(row => [row.market_group, row])))
+        setIntervalsLoaded(true)
       })
-      .catch(() => setIntervals({}))
+      .catch(() => {
+        setIntervals({})
+        setIntervalsLoaded(false)
+      })
   }, [api])
 
   const supportedIntervals = useMemo(() => {
     const row = intervals[marketGroup]
-    if (!row) return ['15m', '1h', '4h', '1d']
+    if (!row) return []
     return row.supported_intervals
   }, [intervals, marketGroup])
 
   useEffect(() => {
-    if (!supportedIntervals.includes(interval)) setInterval(supportedIntervals[0])
+    if (supportedIntervals.length > 0 && !supportedIntervals.includes(interval)) setInterval(supportedIntervals[0])
   }, [supportedIntervals, interval])
 
   const load = useCallback(async () => {
+    if (!intervalsLoaded || supportedIntervals.length === 0) {
+      setError('Provider interval capabilities are unavailable. Reload the panel before requesting candles.')
+      setState('error')
+      return
+    }
     setState('loading')
     setError('')
     try {
@@ -146,7 +156,7 @@ export default function FourMarketChart({ api, markets }: Props) {
       setResult(null)
       setState('error')
     }
-  }, [api, marketGroup, symbol, interval])
+  }, [api, intervalsLoaded, marketGroup, symbol, interval, supportedIntervals])
 
   const changeMarket = (group: string) => {
     setMarketGroup(group)
@@ -173,11 +183,11 @@ export default function FourMarketChart({ api, markets }: Props) {
           </select>
         </label>
         <label>INTERVAL
-          <select aria-label="Chart interval" value={interval} onChange={e => setInterval(e.target.value)}>
+          <select aria-label="Chart interval" value={interval} onChange={e => setInterval(e.target.value)} disabled={!intervalsLoaded || supportedIntervals.length === 0}>
             {supportedIntervals.map(value => <option key={value} value={value}>{value}</option>)}
           </select>
         </label>
-        <button type="button" className="soft-btn" onClick={() => void load()} disabled={state === 'loading'}>
+        <button type="button" className="soft-btn" onClick={() => void load()} disabled={state === 'loading' || !intervalsLoaded || supportedIntervals.length === 0}>
           {state === 'loading' ? 'FETCHING…' : 'LOAD CANDLES'}
         </button>
       </div>
@@ -191,6 +201,7 @@ export default function FourMarketChart({ api, markets }: Props) {
         </p>
       )}
 
+      {!intervalsLoaded && <p className="news-error" role="alert">Provider interval capabilities unavailable. Candle requests are disabled to avoid unsupported intervals.</p>}
       {state === 'error' && <p className="news-error" role="alert">{error}</p>}
       {state === 'idle' && !result && (
         <p className="research-note">Select a market and instrument, then load historical candles.</p>

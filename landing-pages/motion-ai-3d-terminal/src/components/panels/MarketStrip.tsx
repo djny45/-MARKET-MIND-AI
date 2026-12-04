@@ -27,7 +27,6 @@ type MarketStripProps = {
   sessions: MarketSnapshot["sessions"];
   instruments: InstrumentView[];
   consensus: ConsensusView[];
-  agentCounts: Record<string, number>;
   selectedMarket: MarketKey;
   onMarketChange: (market: MarketKey) => void;
 };
@@ -36,7 +35,6 @@ export function MarketStrip({
   sessions,
   instruments,
   consensus,
-  agentCounts,
   selectedMarket,
   onMarketChange,
 }: MarketStripProps) {

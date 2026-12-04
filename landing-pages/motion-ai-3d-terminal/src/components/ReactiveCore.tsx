@@ -34,7 +34,7 @@ export function ReactiveCore({
   scanning,
   autoScan,
   onToggleAutoScan,
-  demoMode = false,
+  dataUnavailable = false,
 }: {
   instrument: InstrumentView | undefined;
   stats: AgentStats;
@@ -46,7 +46,7 @@ export function ReactiveCore({
   scanning: boolean;
   autoScan: boolean;
   onToggleAutoScan: () => void;
-  demoMode?: boolean;
+  dataUnavailable?: boolean;
 }) {
   const accent = FOCUS_COLOR[selectedMarket] ?? "#f6c76b";
 
@@ -174,18 +174,18 @@ export function ReactiveCore({
         {/* ── HUD: bottom bar ──────────────────────────────────────────── */}
         <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-line/60 bg-void/70 px-3.5 py-2 backdrop-blur-md">
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
-            <Metric label="speed" value={demoMode ? "—" : `${speed.toFixed(2)}×`} color="#a78bfa" />
-            <Metric label="records" value={demoMode ? "—" : stats.total.toLocaleString()} color="#f6c76b" />
-            <Metric label="working" value={demoMode ? "—" : working.toString()} color="#5fe6a6" />
-            <Metric label="debating" value={demoMode ? "—" : stats.debating.toString()} color="#c4b5fd" />
-            <Metric label="signals" value={demoMode ? "—" : signals.length.toString()} color="#4fe6d8" />
+            <Metric label="speed" value={dataUnavailable ? "—" : `${speed.toFixed(2)}×`} color="#a78bfa" />
+            <Metric label="records" value={dataUnavailable ? "—" : stats.total.toLocaleString()} color="#f6c76b" />
+            <Metric label="working" value={dataUnavailable ? "—" : working.toString()} color="#5fe6a6" />
+            <Metric label="debating" value={dataUnavailable ? "—" : stats.debating.toString()} color="#c4b5fd" />
+            <Metric label="signals" value={dataUnavailable ? "—" : signals.length.toString()} color="#4fe6d8" />
             <Metric label="accuracy" value="not measured" color="#7fa6ff" />
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={onToggleAutoScan}
-              disabled={demoMode}
+              disabled={dataUnavailable}
               className="rounded-sm border px-1.5 py-1 font-mono text-[9px] tracking-[0.12em] uppercase transition-colors"
               style={{
                 color: autoScan ? "#5fe6a6" : "#8a90ac",
@@ -198,10 +198,10 @@ export function ReactiveCore({
             <button
               type="button"
               onClick={onScan}
-              disabled={scanning || demoMode}
+              disabled={scanning || dataUnavailable}
               className="rounded-sm border border-iris/50 bg-iris/10 px-2 py-1 font-mono text-[9px] tracking-[0.12em] text-iris uppercase transition-colors hover:bg-iris/20 disabled:opacity-50"
             >
-              {scanning ? "scanning…" : demoMode ? "unavailable" : "run scan"}
+              {scanning ? "scanning…" : dataUnavailable ? "unavailable" : "run scan"}
             </button>
           </div>
         </div>

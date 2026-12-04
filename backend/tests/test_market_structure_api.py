@@ -27,7 +27,7 @@ class MarketStructureAPITests(unittest.TestCase):
         client = TestClient(app)
         response = client.post("/api/research/market-structure", json={
             "high": [10, 11, 12],
-            "low": [9, 10],
+            "low": [9, 10, 11, 12],
             "close": [9.5, 10.5, 11.5],
         })
         self.assertEqual(response.status_code, 422)

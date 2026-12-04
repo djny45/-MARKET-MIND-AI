@@ -17,8 +17,8 @@ from typing import Any
 
 from .market_data import DataStatus, MarketDataBatch, OHLCVBar
 
-_INTERVALS = {"15m": "15m", "1h": "1h", "4h": "1h", "1d": "1d"}
-_PERIODS = {"15m": "5d", "1h": "1mo", "4h": "3mo", "1d": "5y"}
+_INTERVALS = {"15m": "15m", "1h": "1h", "1d": "1d"}
+_PERIODS = {"15m": "5d", "1h": "1mo", "1d": "5y"}
 
 
 class YahooFinanceAdapter:
@@ -36,7 +36,7 @@ class YahooFinanceAdapter:
         if not symbol or len(symbol) > 32:
             raise ValueError("symbol must contain 1 to 32 characters")
         if interval not in _INTERVALS:
-            raise ValueError("interval must be one of 15m, 1h, 4h, 1d")
+            raise ValueError("interval must be one of 15m, 1h, 1d; 4h is not supported")
         if not 1 <= limit <= 5000:
             raise ValueError("limit must be between 1 and 5000")
         payload = await asyncio.to_thread(self._fetch_chart, symbol, interval)
@@ -49,7 +49,7 @@ class YahooFinanceAdapter:
             for i, stamp in enumerate(timestamps):
                 values = [quote.get(key, [])[i] if i < len(quote.get(key, [])) else None
                           for key in ("open", "high", "low", "close", "volume")]
-                if any(value is None for value in values[:4]) or values[4] is None:
+                if any(value is None for value in values):
                     continue
                 numeric = [float(value) for value in values]
                 if not all(math.isfinite(value) for value in numeric):
@@ -85,17 +85,11 @@ class YahooFinanceAdapter:
             warnings=[
                 "Best-effort Yahoo Finance chart data; provider availability and licensing may change.",
                 "Historical research data only; not guaranteed real-time or suitable for execution.",
-                "Requested 4h bars are sourced from 1h data and are not aggregated.",
-            ] if interval == "4h" else [
-                "Best-effort Yahoo Finance chart data; provider availability and licensing may change.",
-                "Historical research data only; not guaranteed real-time or suitable for execution.",
             ],
         )
 
     def get_bars_sync(self, symbol: str, interval: str = "1d", limit: int = 100) -> MarketDataBatch:
         """Synchronous wrapper for callers without an event loop."""
-        import asyncio
-
         return asyncio.run(self.get_bars(symbol, interval, limit))
 
     def _fetch_chart(self, symbol: str, interval: str) -> dict[str, Any]:
@@ -127,14 +121,18 @@ class YahooFinanceAdapter:
 
                 raise ProviderError(f"yahoo-chart request failed: {exc}") from exc
             try:
-                return json.loads(raw.decode("utf-8"))
+                data = json.loads(raw.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise RuntimeError("Yahoo Finance returned invalid JSON") from exc
+            chart_error = data.get("chart", {}).get("error")
+            if chart_error:
+                raise RuntimeError(
+                    f"Yahoo Finance chart error: {chart_error.get('description', 'unknown error')}"
+                )
+            return data
 
         from .provider_policy import LIMITER
 
-        # Map both Yahoo-based four-market adapters to a pacing policy. The
-        # legacy source name is also accepted for direct adapter use.
         provider = "yahoo-us-equities" if not (
             encoded_symbol.endswith(".NS") or encoded_symbol.endswith(".BO")
             or encoded_symbol.startswith("^NSE") or encoded_symbol.startswith("^BSE")
@@ -143,11 +141,3 @@ class YahooFinanceAdapter:
         if isinstance(cached, dict):
             return cached
         raise RuntimeError("Yahoo Finance returned an unexpected response type")
-        try:
-            data = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RuntimeError("Yahoo Finance returned invalid JSON") from exc
-        chart_error = data.get("chart", {}).get("error")
-        if chart_error:
-            raise RuntimeError(f"Yahoo Finance chart error: {chart_error.get('description', 'unknown error')}")
-        return data

@@ -13,13 +13,14 @@ type AgentDetail = {
 
 export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onClose: () => void }) {
   const [detail, setDetail] = useState<AgentDetail | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     if (agentId === null) return;
     const controller = new AbortController();
     fetch(`/api/agents/${agentId}`, { signal: controller.signal })
-      .then((response) => (response.ok ? response.json() : Promise.reject(new Error("not found"))))
-      .then((payload: AgentDetail) => setDetail(payload))
+      .then((response) => { if (!response.ok) { setUnavailable(true); setDetail(null); return null; } return response.json(); })
+      .then((payload: AgentDetail | null) => { if (payload) { setDetail(payload); setUnavailable(false); } })
       .catch((error) => {
         if ((error as Error).name !== "AbortError") console.error(error);
       });
@@ -83,10 +84,10 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
               </div>
 
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <Stat label="Accuracy" value={`${agent.accuracy.toFixed(1)}%`} accent={accent} />
-                <Stat label="Simulated P&L" value="—" accent="#8a90ac" />
-                <Stat label="Signals" value={agent.signalsCount.toLocaleString()} accent="#4fe6d8" />
-                <Stat label="Inference" value={`${agent.latencyMs}ms`} accent="#c4b5fd" />
+                <Stat label="Accuracy" value="not measured" accent={accent} />
+                <Stat label="P&L" value="not available" accent="#8a90ac" />
+                <Stat label="Signals" value="not available" accent="#4fe6d8" />
+                <Stat label="Inference" value="not measured" accent="#c4b5fd" />
               </div>
 
               <div className="mt-3 rounded-md border border-line/70 bg-black/25 p-2.5">
@@ -97,7 +98,7 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
                   </span>
                 </div>
                 <div className="mt-1.5">
-                  <Meter value={agent.accuracy} color={accent} height={4} />
+                  <div className="font-mono text-[9px] text-muted">Performance measurements unavailable</div>
                 </div>
                 <div className="mt-2 font-mono text-[9px] leading-relaxed text-muted">
                   mission · <span className="text-ink/75">{agent.specialty}</span>
@@ -122,7 +123,7 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
                         <div className="mt-1 flex items-center gap-2 font-mono text-[8.5px] text-muted">
                           <span>conf {signal.confidence}%</span>
                           <span>tf {signal.timeframe}</span>
-                          <span className="text-muted/80">synthetic example · no verified quote levels</span>
+                          <span className="text-muted/80">unverified record · withheld</span>
                         </div>
                         <p className="mt-1 line-clamp-2 text-[9.5px] leading-relaxed text-muted/90">{signal.rationale}</p>
                       </div>
@@ -148,10 +149,8 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
               </div>
             </>
           ) : (
-            <div className="space-y-2">
-              {Array.from({ length: 8 }).map((_, index) => (
-                <div key={index} className="h-8 animate-pulse rounded-sm bg-white/[0.03]" />
-              ))}
+            <div role="status" className="rounded-md border border-line/60 bg-white/[0.02] p-3 font-mono text-[10px] text-muted">
+              {unavailable ? "Agent record unavailable: no verified record source is configured." : "Loading verified agent record…"}
             </div>
           )}
         </div>

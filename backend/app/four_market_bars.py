@@ -281,7 +281,12 @@ def ingest_bars(
     group = market_group.strip().lower()
     if group not in ADAPTERS:
         raise ValueError("market_group must be one of india, us, crypto, forex")
-    value = _validate_interval(interval, group)
+    try:
+        value = _validate_interval(interval, group)
+    except ValueError as exc:
+        if group == "forex":
+            raise IngestionError(str(exc)) from exc
+        raise
     if not 1 <= limit <= 5000:
         raise ValueError("limit must be between 1 and 5000")
     if not symbol.strip() or len(symbol) > 32:

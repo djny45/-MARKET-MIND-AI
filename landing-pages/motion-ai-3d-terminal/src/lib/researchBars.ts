@@ -96,9 +96,9 @@ export async function readResearchBars(
   interval = "15m",
   refresh = false,
 ): Promise<ResearchBarsResult> {
-  const base = process.env.MARKET_MIND_HISTORY_API_URL?.replace(/\/$/, "") ||
-    process.env.MARKET_MIND_API_URL?.replace(/\/$/, "");
-  if (!base) return unavailable("MARKET_MIND_API_URL is not configured.");
+  // Keep the skill-catalog Worker and FastAPI history service as separate origins.
+  const base = process.env.MARKET_MIND_HISTORY_API_URL?.replace(/\/$/, "");
+  if (!base) return unavailable("MARKET_MIND_HISTORY_API_URL is not configured.");
   if (!ALLOWED_INTERVALS.has(interval)) return unavailable("Unsupported research-bar interval.");
 
   const token = process.env.MARKET_MIND_API_TOKEN?.trim();

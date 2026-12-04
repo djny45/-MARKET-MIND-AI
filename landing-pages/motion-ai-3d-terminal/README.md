@@ -207,9 +207,10 @@ wallet keys, transaction signing, autonomous live trading and live market-making
   `npm run build` must pass before the next preview can be considered ready. The remaining
   dev-only `esbuild` advisories under `drizzle-kit` are not shipped in the
   production bundle.
-- No PostgreSQL instance was available during validation, so the simulated
-  engine's database seeding path was not exercised against a real database;
-  the app now fails closed when verified data is not available; current preview build validation is pending.
+- Market and agent endpoints intentionally remain unavailable until provider-
+  validated observations and verified agent records are connected.
+- The latest branch commit has not completed a Vercel preview build; deployment
+  creation is temporarily rate-limited by the Vercel daily deployment quota.
 - CDN-dependent shader animation was not verified end-to-end offline.
 - The optional backend adapter was typechecked and built but not exercised
   against a live authenticated backend during this integration.

@@ -3288,6 +3288,68 @@ def research_chart(symbol: str, interval: str = "1d", limit: int = 500):
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+@app.get("/api/terminal/research-bars")
+def terminal_research_bars(
+ symbol: str,
+ market_group: str,
+ interval: str = "15m",
+ limit: int = 500,
+ venue: str = "",
+ refresh: bool = False,
+):
+ """Read-only terminal history bridge; provider pulls are stored as HISTORICAL.
+
+ This route never upgrades a provider observation to LIVE. It returns the
+ stored series plus ingestion provenance and explicit provider warnings.
+ """
+ if not symbol.strip() or len(symbol) > 32:
+  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
+ if interval not in ("15m", "1h", "4h", "1d"):
+  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
+ if not 1 <= limit <= 500:
+  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
+ try:
+  history = market_store.get_bars(symbol, interval, limit)
+  # Fetch only when explicitly requested or no stored bars exist. This keeps
+  # GET requests bounded and avoids turning every UI refresh into a provider pull.
+  ingestion = None
+  if refresh or not history.get("bars"):
+   ingestion = ingest_four_market_bars(
+    symbol, market_group, interval, limit, venue,
+   )
+   history = market_store.get_bars(symbol, interval, limit)
+ except (ValueError, FourMarketIngestionError) as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ except Exception as exc:  # noqa: BLE001 - provider or storage failures are explicit
+  raise HTTPException(status_code=502, detail="historical research provider/storage unavailable: " + str(exc)) from exc
+
+ bars = history.get("bars", [])
+ sources = history.get("sources", [])
+ statuses = history.get("statuses", [])
+ return {
+  "symbol": symbol.strip().upper(),
+  "interval": interval,
+  "available": bool(bars),
+  "count": len(bars),
+  "bars": bars,
+  "source": history.get("source"),
+  "sources": sources,
+  "status": history.get("status"),
+  "statuses": statuses,
+  "retrieved_at": history.get("retrieved_at"),
+  "first_timestamp": history.get("first_timestamp"),
+  "last_timestamp": history.get("last_timestamp"),
+  "ingestion": {
+   "source": ingestion.get("source") if ingestion else None,
+   "status": ingestion.get("status") if ingestion else history.get("status"),
+   "retrieved_at": ingestion.get("retrieved_at") if ingestion else history.get("retrieved_at"),
+   "warnings": ingestion.get("warnings", []) if ingestion else [],
+  } if ingestion else None,
+  "data_note": "Historical research bars only. Provider response is not guaranteed real-time, and no LIVE status is inferred.",
+  "execution": {"broker_execution": False, "real_money": False, "order_routing": False},
+ }
+
+
 @app.get("/api/market-data/history")
 def market_data_history(symbol: str, interval: str = "1d", limit: int = 500):
  if not symbol.strip() or len(symbol) > 32:

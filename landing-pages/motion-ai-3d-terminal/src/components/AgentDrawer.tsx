@@ -84,7 +84,7 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
 
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Stat label="Accuracy" value={agent.accuracy === null ? "—" : `${agent.accuracy.toFixed(1)}%`} accent={accent} />
-                <Stat label="Simulated P&L" value="—" accent="#8a90ac" />
+                <Stat label="P&L" value="—" accent="#8a90ac" />
                 <Stat label="Signals" value={agent.signalsCount.toLocaleString()} accent="#4fe6d8" />
                 <Stat label="Inference" value={agent.latencyMs === null ? "—" : `${agent.latencyMs}ms`} accent="#c4b5fd" />
               </div>
@@ -122,7 +122,7 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
                         <div className="mt-1 flex items-center gap-2 font-mono text-[8.5px] text-muted">
                           <span>conf {signal.confidence}%</span>
                           <span>tf {signal.timeframe}</span>
-                          <span className="text-muted/80">synthetic example · no verified quote levels</span>
+                          <span className="text-muted/80">signal provenance unavailable</span>
                         </div>
                         <p className="mt-1 line-clamp-2 text-[9.5px] leading-relaxed text-muted/90">{signal.rationale}</p>
                       </div>

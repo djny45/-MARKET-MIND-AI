@@ -91,7 +91,7 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
 
   useEffect(() => {
     const controller = new AbortController();
-    void run(controller.signal);
+    queueMicrotask(() => { void run(controller.signal); });
     return () => controller.abort();
   }, [run]);
 

@@ -1,50 +1,41 @@
-/**
- * Single entry point for market snapshots.
- *
- * Tries the real (simulated, database-backed) engine first. If PostgreSQL is
- * missing or unreachable, falls back to a clearly-labelled read-only
- * synthetic demo snapshot so the terminal stays usable. This never claims
- * database connectivity it does not have.
- */
-
 import { isDatabaseConfigured, withDatabaseTimeout } from "@/db";
-import { buildDemoSnapshot } from "./demoSnapshot";
 import { getSnapshot } from "./engine";
 import type { MarketSnapshot } from "./types";
 
 export type SnapshotResult = {
   snapshot: MarketSnapshot;
-  demo: boolean;
+  unavailable: boolean;
   reason: string | null;
 };
 
-/** Fixed, non-sensitive reason: no host, port or internal topology is exposed. */
-const DEMO_REASON = "database unavailable or not configured";
+const EMPTY_SNAPSHOT: MarketSnapshot = {
+  dataOrigin: "provider-unavailable",
+  asOf: new Date(0).toISOString(),
+  instruments: [],
+  sessions: [],
+  consensus: [],
+  agents: {
+    total: 0, active: 0, scanning: 0, debating: 0, idle: 0,
+    riskHold: 0, totalSignals: 0, avgLatency: 0, byFocus: [], aggregatePnl: 0,
+  },
+  signals: [],
+  leaderboard: [],
+};
 
-function demoResult(): SnapshotResult {
-  return { snapshot: buildDemoSnapshot(), demo: true, reason: DEMO_REASON };
+function unavailable(reason: string): SnapshotResult {
+  return { snapshot: EMPTY_SNAPSHOT, unavailable: true, reason };
 }
 
-/**
- * Load a snapshot with a bounded first attempt and at most one bounded retry.
- * A missing DATABASE_URL needs no retry at all; a hung or black-holed
- * database can never leave the page waiting forever. After the deadline the
- * labelled read-only demo snapshot is served instead.
- */
 export async function loadSnapshot(): Promise<SnapshotResult> {
-  if (!isDatabaseConfigured()) return demoResult();
-
+  if (!isDatabaseConfigured()) return unavailable("Market data source is not configured");
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
       const snapshot = await withDatabaseTimeout(getSnapshot());
-      return { snapshot, demo: false, reason: null };
+      return { snapshot, unavailable: false, reason: null };
     } catch (error) {
-      const detail = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
-      console.warn(
-        `database snapshot attempt ${attempt} failed${attempt === 1 ? "; retrying" : "; using labelled synthetic demo"}:`,
-        detail,
-      );
+      const detail = error instanceof Error ? error.message.slice(0, 160) : "Database request failed";
+      console.warn(`Market snapshot attempt ${attempt} failed:`, detail);
     }
   }
-  return demoResult();
+  return unavailable("Market data source is unavailable");
 }

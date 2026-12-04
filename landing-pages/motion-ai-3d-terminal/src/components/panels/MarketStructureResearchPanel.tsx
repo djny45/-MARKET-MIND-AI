@@ -96,6 +96,7 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
   }, [run]);
 
   const latest = bars[bars.length - 1];
+  const volumeUnavailable = bars.some((bar) => bar.source === "coingecko-public");
   const provenance = [...new Set(bars.map((bar) => bar.source))].join(", ") || "unavailable";
   const status = [...new Set(bars.map((bar) => bar.status))].join(", ") || "unavailable";
 
@@ -178,7 +179,7 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
         </>
       ) : null}
       <div className="border-t border-line/50 pt-2 text-[8px] leading-relaxed text-muted">
-        Historical research only · broker execution disabled · no trade recommendations. Every candle retains its provider, event timestamp and retrieval timestamp; historical bars are not live quotes.
+        Historical research only · broker execution disabled · no trade recommendations. Every candle retains its provider, event timestamp and retrieval timestamp; historical bars are not live quotes.{volumeUnavailable ? " CoinGecko OHLC does not provide volume; volume=0 marks a missing field, not zero trading." : ""}
         {analysis?.limitations?.length ? ` ${analysis.limitations.join(" ")}` : ""}
       </div>
     </section>

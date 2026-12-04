@@ -42,8 +42,8 @@ async function main() {
   check("homepage exposes verified-quote unavailable state", html.includes("NO VERIFIED QUOTE"));
   check("homepage labels generated signals as simulated", html.includes("Simulated Agent Signals"));
   check("homepage does not use the live-signals heading", !html.includes("Live Agent Signals"));
-  check("generated accuracy is not presented as verified", !/Avg acc|average accuracy/i.test(html));
-  check("generated P&L is not presented as measured", !/P&L Σ|aggregate P&L/i.test(html));
+  check("generated accuracy is not presented as verified", !/Avg acc|average accuracy|>acc<\/span>\s*<span[^>]*>\s*\d+(?:\.\d+)?%/i.test(html));
+  check("generated P&L is not presented as measured", !/P&(amp;)?L Σ|aggregate P&(amp;)?L/i.test(html));
   check("generated metrics show their limitations", html.includes("not verified") && html.includes("not measured"));
 
   // 2. Market snapshot: demo origin must be explicit when DB is unavailable.

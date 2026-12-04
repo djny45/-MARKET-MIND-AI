@@ -178,7 +178,7 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
         </>
       ) : null}
       <div className="border-t border-line/50 pt-2 text-[8px] leading-relaxed text-muted">
-        Research only · broker execution disabled · no trade recommendations. Input observations retain their source and status; public exchange research bars are not licensed real-time quotes.
+        Historical research only · broker execution disabled · no trade recommendations. Every candle retains its provider, event timestamp and retrieval timestamp; historical bars are not live quotes.
         {analysis?.limitations?.length ? ` ${analysis.limitations.join(" ")}` : ""}
       </div>
     </section>

@@ -19,6 +19,10 @@ export type InstrumentView = {
   change: number;
   changePct: number;
   sparkline: number[];
+  source: string;
+  status: "live" | "delayed" | "historical";
+  eventAt: string;
+  retrievedAt: string;
 };
 
 export type AgentView = {
@@ -29,10 +33,10 @@ export type AgentView = {
   focus: MarketKey | "macro";
   model: string;
   status: AgentStatus;
-  accuracy: number;
-  pnl: number;
+  accuracy: number | null;
+  pnl: number | null;
   signalsCount: number;
-  latencyMs: number;
+  latencyMs: number | null;
   hue: number;
   specialty: string;
   generation: number;
@@ -54,8 +58,11 @@ export type SignalView = {
   codename: string;
   role: string;
   focus: MarketKey | "macro";
-  accuracy: number;
+  accuracy: number | null;
   status: AgentStatus;
+  source: string;
+  eventAt: string;
+  retrievedAt: string;
 };
 
 export type ConsensusView = {
@@ -80,11 +87,10 @@ export type AgentStats = {
   totalSignals: number;
   avgLatency: number;
   byFocus: { focus: string; count: number }[];
-  aggregatePnl: number;
+  aggregatePnl: number | null;
 };
 
-/** Origin label shown in the UI: database-backed simulation or synthetic demo. */
-export type DataOrigin = "database-simulated" | "demo-synthetic";
+export type DataOrigin = "provider-verified" | "unavailable";
 
 export type MarketSnapshot = {
   dataOrigin: DataOrigin;

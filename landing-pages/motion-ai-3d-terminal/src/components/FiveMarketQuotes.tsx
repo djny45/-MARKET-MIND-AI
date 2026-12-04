@@ -46,10 +46,23 @@ const MARKET_LABELS: Record<string, string> = {
   commodities: "COMMODITIES",
 };
 
+function hasValidProvenance(quote: Quote): boolean {
+  const status = quote.status?.toUpperCase();
+  if (!["LIVE", "DELAYED", "HISTORICAL"].includes(status ?? "")) return false;
+  if (typeof quote.source !== "string" || !quote.source.trim()) return false;
+  if (!quote.timestamp || !quote.retrieved_at) return false;
+  const eventTime = Date.parse(quote.timestamp);
+  const retrievedTime = Date.parse(quote.retrieved_at);
+  return Number.isFinite(eventTime)
+    && Number.isFinite(retrievedTime)
+    && retrievedTime >= eventTime;
+}
+
 function formatPrice(quote: Quote): string {
-  if (quote.last == null || !Number.isFinite(quote.last)) return "—";
+  if (!hasValidProvenance(quote) || quote.stale) return "—";
+  if (quote.last == null || !Number.isFinite(quote.last) || quote.last <= 0) return "—";
   const value = `${quote.last.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${quote.currency}`;
-  return quote.source === "siftingio-commodities" && quote.bid !== undefined && quote.ask !== undefined
+  return quote.source === "siftingio-commodities" && quote.bid != null && quote.ask != null
     ? `MIDPOINT · ${value}`
     : value;
 }
@@ -121,7 +134,7 @@ export function FiveMarketQuotes() {
 
   useEffect(() => {
     const controller = new AbortController();
-    const initialRequest = Promise.resolve().then(() => load(controller.signal));
+    void load(controller.signal);
     const timer = setInterval(() => void load(), 60_000);
     return () => {
       controller.abort();
@@ -194,6 +207,9 @@ export function FiveMarketQuotes() {
                   <div className="mt-0.5 text-[8px] text-muted">Retrieved: {formatTime(quote.retrieved_at)}</div>
                   {quote.stale ? <div className="mt-1 font-mono text-[8px] text-amber-200">STALE OBSERVATION</div> : null}
                   {quote.reason ? <div className="mt-1 text-[8px] leading-relaxed text-rose-200">{quote.reason}</div> : null}
+                  {!hasValidProvenance(quote) ? (
+                    <div className="mt-1 text-[8px] text-muted">Price withheld: source or timestamp validation failed.</div>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -206,7 +222,7 @@ export function FiveMarketQuotes() {
         ))}
       </div>
       <div className="text-[8px] leading-relaxed text-muted">
-        Provider data is shown only with its returned status. HISTORICAL, SYNTHETIC and UNAVAILABLE values are not represented as live prices. MCX contract prices require verified contract mappings.
+        A price is displayed only when its source, event time, retrieval time and status pass validation. MCX contract prices require verified contract mappings.
       </div>
     </section>
   );

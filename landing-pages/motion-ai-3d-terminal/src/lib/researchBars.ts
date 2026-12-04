@@ -133,7 +133,12 @@ export async function readResearchBars(
       });
       const payload = await response.json().catch(() => null) as BackendHistory | null;
       if (!response.ok || !payload || !Array.isArray(payload.bars)) {
-        throw new Error(`Historical API returned HTTP ${response.status} for ${symbol}`);
+        const detail = typeof (payload as {detail?: unknown} | null)?.detail === "string"
+          ? (payload as {detail: string}).detail
+          : typeof (payload as {error?: unknown} | null)?.error === "string"
+            ? (payload as {error: string}).error
+            : `Historical API returned HTTP ${response.status}`;
+        throw new Error(`${symbol}: ${detail}`);
       }
       return payload;
     }));

@@ -36,8 +36,63 @@ export async function GET() {
         { status: upstream.status, headers: { "Cache-Control": "no-store" } },
       );
     }
-    const payload = await upstream.json();
-    return NextResponse.json(payload, {
+    const payload = await upstream.json() as {
+      markets?: Array<{
+        market_group?: string;
+        market_status?: string;
+        headline?: string;
+        quotes?: Array<Record<string, unknown>>;
+        [key: string]: unknown;
+      }>;
+      totals?: Record<string, unknown>;
+      [key: string]: unknown;
+    };
+    const allowedStatuses = new Set(["LIVE", "DELAYED", "HISTORICAL", "UNAVAILABLE"]);
+    const validatedMarkets = Array.isArray(payload?.markets) ? payload.markets.map((market) => ({
+      market_group: typeof market.market_group === "string" ? market.market_group : "unknown",
+      market_status: typeof market.market_status === "string" ? market.market_status : "UNAVAILABLE",
+      headline: typeof market.headline === "string" ? market.headline : "Provider status unavailable",
+      adapter: market.adapter,
+      quotes: Array.isArray(market.quotes) ? market.quotes.map((raw) => {
+        const quote = raw as Record<string, unknown>;
+        const status = typeof quote.status === "string" ? quote.status.toUpperCase() : "UNAVAILABLE";
+        const source = typeof quote.source === "string" && quote.source.trim() ? quote.source : null;
+        const eventAt = typeof quote.timestamp === "string" ? quote.timestamp :
+          typeof quote.event_at === "string" ? quote.event_at : null;
+        const retrievedAt = typeof quote.retrieved_at === "string" ? quote.retrieved_at : null;
+        const eventMs = eventAt ? Date.parse(eventAt) : Number.NaN;
+        const retrievedMs = retrievedAt ? Date.parse(retrievedAt) : Number.NaN;
+        const price = typeof quote.last === "number" ? quote.last :
+          typeof quote.price === "number" ? quote.price : null;
+        const provenanceValid = allowedStatuses.has(status)
+          && status !== "UNAVAILABLE"
+          && Boolean(source)
+          && Number.isFinite(eventMs)
+          && Number.isFinite(retrievedMs)
+          && retrievedMs >= eventMs
+          && typeof price === "number"
+          && Number.isFinite(price)
+          && price > 0
+          && quote.stale !== true;
+        return {
+          ...quote,
+          status: provenanceValid ? status : "UNAVAILABLE",
+          source: provenanceValid ? source : null,
+          timestamp: eventAt,
+          retrieved_at: retrievedAt,
+          last: provenanceValid ? price : null,
+          price: provenanceValid ? price : null,
+          change_pct: provenanceValid && typeof quote.change_pct === "number" && Number.isFinite(quote.change_pct) ? quote.change_pct : null,
+          reason: provenanceValid ? (typeof quote.reason === "string" ? quote.reason : null) : "Provider provenance validation failed",
+        };
+      }) : [],
+    })) : [];
+    const safePayload = {
+      generated_at: typeof payload?.generated_at === "string" ? payload.generated_at : null,
+      markets: validatedMarkets,
+      totals: payload?.totals,
+    };
+    return NextResponse.json(safePayload, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {

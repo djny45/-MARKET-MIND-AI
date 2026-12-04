@@ -109,7 +109,7 @@ export function ReactiveCore({
             </div>
             <p className="mt-1 font-mono text-[9px] tracking-[0.15em] text-muted uppercase">
               verified agent telemetry unavailable
-              <span className="text-iris"> · {Math.round(energy * 100)}% energy</span>
+              <span className="text-iris"> · {Math.round(energy * 100)}% shader intensity</span>
             </p>
           </div>
           <div className="pointer-events-auto flex flex-wrap justify-end gap-1">
@@ -142,7 +142,7 @@ export function ReactiveCore({
           </div>
           <div className="font-mono text-[8px] tracking-[0.1em] text-muted uppercase">
             price feed unavailable
-            <span className="ml-2 text-muted">{consensusView?.bias.toUpperCase() ?? "NEUTRAL"}</span>
+            <span className="ml-2 text-muted">{consensusView?.bias.toUpperCase() ?? "UNAVAILABLE"}</span>
           </div>
         </div>
 
@@ -174,17 +174,18 @@ export function ReactiveCore({
         {/* ── HUD: bottom bar ──────────────────────────────────────────── */}
         <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-line/60 bg-void/70 px-3.5 py-2 backdrop-blur-md">
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
-            <Metric label="speed" value={`${speed.toFixed(2)}×`} color="#a78bfa" />
-            <Metric label="records" value={stats.total.toLocaleString()} color="#f6c76b" />
-            <Metric label="working" value={working.toString()} color="#5fe6a6" />
-            <Metric label="debating" value={stats.debating.toString()} color="#c4b5fd" />
-            <Metric label="signals" value={signals.length.toString()} color="#4fe6d8" />
+            <Metric label="speed" value={demoMode ? "—" : `${speed.toFixed(2)}×`} color="#a78bfa" />
+            <Metric label="records" value={demoMode ? "—" : stats.total.toLocaleString()} color="#f6c76b" />
+            <Metric label="working" value={demoMode ? "—" : working.toString()} color="#5fe6a6" />
+            <Metric label="debating" value={demoMode ? "—" : stats.debating.toString()} color="#c4b5fd" />
+            <Metric label="signals" value={demoMode ? "—" : signals.length.toString()} color="#4fe6d8" />
             <Metric label="accuracy" value="not measured" color="#7fa6ff" />
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={onToggleAutoScan}
+              disabled={demoMode}
               className="rounded-sm border px-1.5 py-1 font-mono text-[9px] tracking-[0.12em] uppercase transition-colors"
               style={{
                 color: autoScan ? "#5fe6a6" : "#8a90ac",

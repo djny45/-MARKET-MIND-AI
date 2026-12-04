@@ -19,10 +19,6 @@ export type InstrumentView = {
   change: number;
   changePct: number;
   sparkline: number[];
-  source: string;
-  status: "live" | "delayed" | "historical";
-  eventAt: string;
-  retrievedAt: string;
 };
 
 export type AgentView = {
@@ -60,9 +56,6 @@ export type SignalView = {
   focus: MarketKey | "macro";
   accuracy: number | null;
   status: AgentStatus;
-  source: string;
-  eventAt: string;
-  retrievedAt: string;
 };
 
 export type ConsensusView = {

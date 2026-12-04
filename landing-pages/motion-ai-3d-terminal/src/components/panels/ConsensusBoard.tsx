@@ -23,7 +23,7 @@ export function ConsensusBoard({
     <div className="panel flex flex-col overflow-hidden rounded-xl">
       <PanelHeader
         title="Swarm Consensus"
-        subtitle={`${totalSignals} live signals`}
+        subtitle={`${totalSignals} generated signals · simulated`}
         accent="#4fe6d8"
         right={
           <span
@@ -33,7 +33,7 @@ export function ConsensusBoard({
               borderColor: overall >= 0 ? "rgba(87,224,160,0.4)" : "rgba(255,125,136,0.4)",
             }}
           >
-            net {overall > 0 ? "+" : ""}
+            simulated · net {overall > 0 ? "+" : ""}
             {overall}
           </span>
         }
@@ -76,9 +76,9 @@ export function ConsensusBoard({
                 />
               </div>
               <div className="mt-1 flex items-center justify-between font-mono text-[8px] tracking-[0.08em] text-muted/70 uppercase">
-                <span className="truncate">lead · {view?.leadAgent ?? "awaiting quorum"}</span>
+                <span className="truncate">generated · {view?.leadAgent ?? "awaiting quorum"}</span>
                 <span style={{ color: view?.bias === "long" ? "#5fe6a6" : view?.bias === "short" ? "#fd7f95" : "#a78bfa" }}>
-                  {view?.bias ?? "neutral"}
+                  simulated {view?.bias ?? "neutral"}
                 </span>
               </div>
             </div>
@@ -88,13 +88,13 @@ export function ConsensusBoard({
 
       <div className="border-t border-line/70 bg-black/20 px-3 py-2.5">
         <div className="flex items-center justify-between">
-          <span className="label">Desk posture</span>
+          <span className="label">Simulated desk posture</span>
           <span className="font-mono text-[10px] tracking-[0.1em] text-iris uppercase">{deskBias}</span>
         </div>
         <div className="mt-2 grid grid-cols-3 gap-2">
-          <MiniStat label="Models" value={(stats.byFocus.length + 11).toString()} />
-          <MiniStat label="Avg acc" value={`${stats.avgAccuracy.toFixed(1)}%`} />
-          <MiniStat label="P&L Σ" value={`${stats.aggregatePnl > 0 ? "+" : ""}${Math.round(stats.aggregatePnl).toLocaleString()}`} />
+          <MiniStat label="Generated profiles" value={stats.total.toString()} />
+          <MiniStat label="Accuracy" value="not verified" />
+          <MiniStat label="P&L" value="not measured" />
         </div>
         <div className="mt-2 flex flex-wrap gap-1">
           {stats.byFocus

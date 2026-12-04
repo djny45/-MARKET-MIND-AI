@@ -166,8 +166,13 @@ export async function readResearchBars(
   if (!ALLOWED_INTERVALS.has(interval)) return unavailable("Unsupported research-bar interval.");
 
   const token = process.env.MARKET_MIND_API_TOKEN?.trim();
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (!token) {
+    return unavailable("MARKET_MIND_API_TOKEN is not configured for the historical research API. Configure the matching encrypted preview secret before requesting stored bars.");
+  }
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    Authorization: `Bearer ${token}`,
+  };
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 25000);

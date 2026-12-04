@@ -17,7 +17,11 @@ export type ResearchBar = {
   interval: string;
   timestamp: string;
   retrievedAt: string;
+  open: number;
+  high: number;
+  low: number;
   close: number;
+  volume: number;
   source: string;
   status: string;
 };
@@ -65,7 +69,7 @@ export function readResearchBars(symbols: string[]): ResearchBarsResult {
     // Fail closed on any non-attested source: only this exact source/status is read.
     const placeholders = symbols.map(() => "?").join(",");
     const rows = db.prepare(
-      `SELECT symbol, interval, timestamp, retrieved_at, close, source, status
+      `SELECT symbol, interval, open, high, low, close, volume, timestamp, retrieved_at, source, status
        FROM market_bars
        WHERE source = 'binance-public' AND status = 'live' AND symbol IN (${placeholders})
        ORDER BY timestamp DESC`,
@@ -74,7 +78,11 @@ export function readResearchBars(symbols: string[]): ResearchBarsResult {
       interval: string;
       timestamp: string;
       retrieved_at: string;
+      open: number;
+      high: number;
+      low: number;
       close: number;
+      volume: number;
       source: string;
       status: string;
     }[];
@@ -84,7 +92,11 @@ export function readResearchBars(symbols: string[]): ResearchBarsResult {
       interval: row.interval,
       timestamp: row.timestamp,
       retrievedAt: row.retrieved_at,
+      open: Number(row.open),
+      high: Number(row.high),
+      low: Number(row.low),
       close: Number(row.close),
+      volume: Number(row.volume),
       source: row.source,
       status: row.status,
     }));

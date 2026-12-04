@@ -14,14 +14,8 @@ export function TickerTape({ instruments }: { instruments: InstrumentView[] }) {
         {items.map((instrument, index) => (
           <div key={`${instrument.id}-${index}`} className="flex shrink-0 items-center gap-2 whitespace-nowrap">
             <span className="font-mono text-[10px] tracking-[0.1em] text-iris/90">{instrument.symbol}</span>
-            <span className="font-mono text-[10px] tabular-nums text-ink/80">
-              {formatPrice(instrument.price, instrument.decimals)}
-            </span>
-            <span
-              className="font-mono text-[10px] tabular-nums"
-              style={{ color: instrument.changePct >= 0 ? "#5fe6a6" : "#fd7f95" }}
-            >
-              {formatSignedPct(instrument.changePct)}
+            <span className="font-mono text-[9px] tracking-[0.12em] text-amber-200/80">
+              SIMULATED · NOT LIVE
             </span>
             <span className="text-[8px] text-line-bright">◆</span>
           </div>

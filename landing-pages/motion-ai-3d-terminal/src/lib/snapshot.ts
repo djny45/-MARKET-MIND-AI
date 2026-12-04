@@ -6,6 +6,6 @@ const EMPTY_SNAPSHOT:MarketSnapshot={dataOrigin:"provider-unavailable",asOf:new 
 function unavailable(reason:string):SnapshotResult{return {snapshot:EMPTY_SNAPSHOT,unavailable:true,reason};}
 export async function loadSnapshot():Promise<SnapshotResult>{
  if(!isDatabaseConfigured())return unavailable("Market data source is not configured");
- for(let attempt=1;attempt<=2;attempt+=1){try{const snapshot=await withDatabaseTimeout(getSnapshot());return {snapshot,unavailable:false,reason:null};}catch(error){console.warn("Market snapshot unavailable:",error instanceof Error?error.message.slice(0,160):"request failed");}}
+ for(let attempt=1;attempt<=2;attempt+=1){try{const snapshot=await withDatabaseTimeout(getSnapshot());if(snapshot.dataOrigin==="provider-unavailable")return unavailable("No verified provider observations are available");return {snapshot,unavailable:false,reason:null};}catch(error){console.warn("Market snapshot unavailable:",error instanceof Error?error.message.slice(0,160):"request failed");}}
  return unavailable("Market data source is unavailable");
 }

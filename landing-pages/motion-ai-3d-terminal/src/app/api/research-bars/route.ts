@@ -12,8 +12,10 @@ export async function GET(request: Request) {
   const interval = url.searchParams.get("interval") ?? "15m";
   const refresh = url.searchParams.get("refresh") === "true";
   const result = await readResearchBars(symbols, interval, refresh);
+  // Endpoint health and data availability are separate: an unconfigured
+  // backend is a successful, explicit unavailable observation, not HTTP failure.
   return Response.json(result, {
-    status: result.available ? 200 : 503,
+    status: 200,
     headers: { "Cache-Control": "no-store" },
   });
 }

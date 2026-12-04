@@ -32,8 +32,8 @@ export function SignalFeed({
   return (
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
       <PanelHeader
-        title="Simulated Agent Signals"
-        subtitle={`${signals.length} generated examples · not live signals`}
+        title="Research Signals"
+        subtitle="Provider-validated signals only"
         accent="#c4b5fd"
         right={
           <div className="flex items-center gap-1">
@@ -51,10 +51,10 @@ export function SignalFeed({
             <button
               type="button"
               onClick={onScan}
-              disabled={scanning}
+              disabled={scanning || demoMode}
               className="rounded-sm border border-iris/40 bg-iris/10 px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.12em] text-iris uppercase transition-colors hover:bg-iris/20 disabled:opacity-50"
             >
-              {scanning ? "…" : demoMode ? "simulate" : "scan"}
+              {scanning ? "…" : demoMode ? "unavailable" : "scan"}
             </button>
           </div>
         }
@@ -78,7 +78,7 @@ export function SignalFeed({
       <div className="flex-1 overflow-y-auto">
         {visible.length === 0 ? (
           <div className="p-6 text-center font-mono text-[10px] tracking-[0.12em] text-muted uppercase">
-            no signals on this desk yet — run a swarm scan
+            verified research signals are currently unavailable
           </div>
         ) : null}
         {visible.map((signal) => {
@@ -126,7 +126,7 @@ export function SignalFeed({
                 </div>
                 <span className="font-mono text-[8.5px] tabular-nums text-muted">{signal.confidence}%</span>
                 <span className="font-mono text-[8.5px] tabular-nums text-muted/80">
-                  simulated · no quote levels
+                  unverified signal levels are not displayed
                 </span>
                 <button
                   type="button"
@@ -142,7 +142,7 @@ export function SignalFeed({
       </div>
 
       <div className="flex items-center justify-between border-t border-line/70 bg-black/20 px-3 py-1.5">
-        <span className="label">synthetic examples · not actionable market levels</span>
+        <span className="label">only provider-validated research signals are displayed</span>
         <span className="font-mono text-[8.5px] tracking-[0.12em] text-mint uppercase">
           {visible.filter((signal) => signal.direction === "bullish").length}L /{" "}
           {visible.filter((signal) => signal.direction === "bearish").length}S

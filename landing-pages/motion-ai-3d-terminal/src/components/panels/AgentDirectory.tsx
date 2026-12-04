@@ -85,7 +85,7 @@ export function AgentDirectory({
         right={
           <span className="flex items-center gap-1.5 font-mono text-[8.5px] tracking-[0.12em] uppercase">
             <span className={`h-1.5 w-1.5 rounded-full ${loading ? "bg-iris" : "bg-mint"} ${loading ? "animate-pulse" : ""}`} />
-            <span className={loading ? "text-iris" : "text-mint"}>{loading ? "syncing" : agentTotal > 0 ? "available" : "unavailable"}</span>
+            <span className={loading ? "text-iris" : agentTotal > 0 ? "text-mint" : "text-muted"}>{loading ? "syncing" : agentTotal > 0 ? "available" : "unavailable"}</span>
           </span>
         }
       />

@@ -40,44 +40,14 @@ async function main() {
   check("homepage renders terminal shell", html.includes("terminal") || html.includes("market mind ai"));
   check("homepage has no boot-only fallback", !html.includes("awaiting database handshake"));
 
-  // 2. Market snapshot: demo origin must be explicit when DB is unavailable.
+  // 2. Provider gate: no market or agent values may be fabricated.
   const market = await json("/api/market");
-  check("market endpoint HTTP 200", market.status === 200, `status=${market.status}`);
-  const origin = market.body?.dataOrigin;
-  check(
-    "market data origin is explicit",
-    origin === "demo-synthetic" || origin === "database-simulated",
-    `origin=${origin}`,
-  );
-  check("market snapshot has instruments", Array.isArray(market.body?.instruments) && market.body.instruments.length > 0);
-  check("market snapshot has 550 agents", market.body?.agents?.total === 550, `total=${market.body?.agents?.total}`);
-  check("market snapshot has signals", Array.isArray(market.body?.signals) && market.body.signals.length > 0);
-  const markets = new Set((market.body?.instruments ?? []).map((item) => item.market));
-  const requiredMarkets = ["gold", "silver", "crude", "forex", "us", "india", "crypto"];
-  check("all seven markets present", requiredMarkets.every((m) => markets.has(m)), `markets=${[...markets].join(",")}`);
-  check("crypto research panel is present", markets.has("crypto"), `markets=${[...markets].join(",")}`);
-  check("crypto instruments are synthetic-labelled", (market.body?.instruments ?? [])
-    .filter((item) => item.market === "crypto")
-    .every((item) => /synthetic/i.test(item.name)), "crypto instrument names lack synthetic label");
-  check("crypto session is continuous research panel", (market.body?.sessions ?? [])
-    .some((session) => session.market === "crypto" && session.status === "open" && session.label === "24/7"), "no 24/7 crypto session");
-  if (origin === "demo-synthetic") {
-    check("demo mode is flagged in API", market.body?.demo === true, `demo=${market.body?.demo}`);
-    check("demo banner is rendered", html.includes("read-only demo mode"));
-    // Honesty: in demo mode no control may claim a real swarm deployment,
-    // and generated profiles must not be presented as live-running agents.
-    check("no false swarm-deploy control in demo mode", !html.includes("deploy swarm"), "found literal 'deploy swarm'");
-    check("scan controls labelled as simulated", html.includes("simulate swarm") && html.includes("simulate scan"), "missing simulate labels");
-    check("agent lattice labelled as generated profiles", html.includes("generated profiles"), "missing generated-profile disclosure");
-    check("no false 'live nodes' claim", !html.includes("live nodes"), "found literal 'live nodes'");
-    check("no false 'agents online' claim", !html.includes("agents online"), "found literal 'agents online'");
-    const confidences = (market.body?.signals ?? []).map((signal) => signal.confidence);
-    check(
-      "signal confidence uses the percent contract (UI renders N%)",
-      confidences.length > 0 && confidences.every((value) => typeof value === "number" && value >= 50 && value <= 100),
-      `sample=${confidences.slice(0, 3).join(",")}`,
-    );
-  }
+  check("market endpoint fails closed without provider data", market.status === 503, `status=${market.status}`);
+  check("market response labels origin unavailable", market.body?.dataOrigin === "unavailable");
+  check("market response has no instruments", Array.isArray(market.body?.instruments) && market.body.instruments.length === 0);
+  check("market response has no synthetic signals", Array.isArray(market.body?.signals) && market.body.signals.length === 0);
+  check("homepage discloses missing verified data", html.includes("NO VERIFIED MARKET DATA") || html.includes("market data unavailable"));
+  check("homepage does not claim live agents", !/agents online|live nodes|simulated online states/i.test(html));
 
   // Optional research bars: disabled by default, never live/execution-grade.
   const research = await json("/api/research-bars");
@@ -90,59 +60,33 @@ async function main() {
     check("research bars report freshness and stale flag", typeof research.body.freshnessMinutes === "number" && typeof research.body.stale === "boolean");
   }
 
-  // 3. Health must never falsely claim a connection.
+  // 3. Health reports missing provider/database configuration honestly.
   const health = await json("/api/health");
-  check(
-    "health reports known database state",
-    ["connected", "unconfigured", "unavailable", "schema-incomplete"].includes(health.body?.database),
-    `database=${health.body?.database}`,
-  );
-  check(
-    "health separates agent-grid readiness from database",
-    health.body?.agents && typeof health.body.agents.ready === "boolean" && typeof health.body.agents.source === "string",
-  );
-  if (health.body?.database === "connected") {
-    check("connected health reports no demo mode", health.body.demoMode === false);
-    check("connected health reports agent count", typeof health.body.agents.count === "number", `count=${health.body.agents.count}`);
-    check(
-      "agent-grid readiness matches agent count",
-      health.body.agents.ready === ((health.body.agents.count ?? 0) > 0),
-      `ready=${health.body.agents.ready} count=${health.body.agents.count}`,
-    );
-  } else {
-    check("unconfigured/unavailable health is 503", health.status === 503, `status=${health.status}`);
-    check("health reports demo mode", health.body?.demoMode === true);
-    check("health includes remediation", typeof health.body?.remediation === "string");
-    check("health does not claim ok", health.body?.ok === false);
-  }
-  if (typeof health.body?.detail === "string") {
-    check("health detail exposes no credentials", !/(password|postgres:\/\/|@[0-9]+\.[0-9]+\.[0-9]+)/i.test(health.body.detail));
-  }
-  if (market.body?.demoReason) {
-    check("demo reason exposes no credentials", !/(password|postgres:\/\/|@[0-9]+\.[0-9]+\.[0-9]+)/i.test(market.body.demoReason));
-  }
+  check("health is unavailable until production data is configured", health.status === 503);
+  check("health does not label unavailable state as demo", health.body?.demoMode === false);
+  check("health origin is unavailable", health.body?.dataOrigin === "unavailable");
+  check("health does not claim database or agents ready", health.body?.ok === false && health.body?.agents?.ready === false);
+  check("health includes remediation", typeof health.body?.remediation === "string");
 
-  // 4. Other API contracts stay usable in demo mode.
+  // 4. Synthetic profile, signal and scan routes must fail closed.
   const agents = await json("/api/agents?page=1&perPage=6");
-  check("agents endpoint HTTP 200", agents.status === 200);
-  check("agents payload labels origin", !!agents.body?.dataOrigin);
-  check("agents payload has items", Array.isArray(agents.body?.items) && agents.body.items.length > 0);
+  check("agents endpoint is unavailable without verified telemetry", agents.status === 503);
+  check("agents payload has no generated items", Array.isArray(agents.body?.items) && agents.body.items.length === 0);
 
   const detail = await json("/api/agents/1");
-  check("agent detail HTTP 200", detail.status === 200);
-  check("agent detail labels origin", !!detail.body?.dataOrigin);
+  check("agent detail is unavailable without verified telemetry", detail.status === 503);
 
   const signals = await json("/api/signals?limit=5");
-  check("signals endpoint HTTP 200", signals.status === 200);
-  check("signals payload labels origin", !!signals.body?.dataOrigin);
+  check("signals endpoint is unavailable without provider data", signals.status === 503);
+  check("signals payload is empty", Array.isArray(signals.body?.signals) && signals.body.signals.length === 0);
 
   const scan = await json("/api/scan", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ count: 3 }),
   });
-  check("scan endpoint HTTP 200", scan.status === 200);
-  check("scan payload labels origin", !!scan.body?.dataOrigin);
+  check("synthetic scan endpoint is disabled", scan.status === 409);
+  check("scan returns no generated signals", Array.isArray(scan.body?.signals) && scan.body.signals.length === 0);
 
   // 5. Optional backend probe must remain informational (never an error).
   const backend = await json("/api/backend");
@@ -153,21 +97,9 @@ async function main() {
     `status=${backend.body?.status}`,
   );
 
-  // 6. Honest counts: online agents are a subset of generated profiles.
-  const stats = market.body?.agents ?? {};
-  const online = (stats.active ?? 0) + (stats.scanning ?? 0) + (stats.debating ?? 0);
-  check("online count is reported separately from profile total", online > 0 && online <= (stats.total ?? 0), `online=${online}/${stats.total}`);
-  check("UI labels profiles, not autonomous agents", html.includes("PROFILES") || html.includes("profiles"));
-
-  // 7. Refresh/recovery: each poll payload must carry enough state for the
-  // client to re-derive its demo banner (TerminalShell sets demoReason from
-  // dataOrigin), otherwise a DB state change would leave a stale label.
-  check("snapshot carries dataOrigin for live demo-state sync", origin === "database-simulated" || origin === "demo-synthetic");
-  check(
-    "demo flag is consistent with data origin",
-    origin === "demo-synthetic" ? market.body?.demo === true : market.body?.demo !== true,
-    `origin=${origin} demo=${market.body?.demo}`,
-  );
+  // 6. No fake counts or generated agent state may be surfaced.
+  check("snapshot has no simulated activity metrics", !/PROFILES|generated profiles|simulated online states|signals logged/i.test(html));
+  check("agent activity is explicitly disabled", html.includes("AUTONOMOUS EXECUTION DISABLED") || html.includes("Agent activity disabled"));
 
   if (failures.length > 0) {
     console.error(`\n${failures.length} check(s) failed.`);

@@ -16,10 +16,10 @@ import { deriveSceneTelemetry } from "@/lib/scene";
  *
  * There is exactly one WebGL/canvas surface on the page: the registered
  * ThreeUI `ConstellationField` (`gateway-flow`) rendered by <Scene />. Nothing
- * else draws. All 550 agents feed this one scene through aggregated telemetry:
+ * else draws. Verified agent telemetry will feed this scene when available:
  *
- *   speed     ← share of agents actively working the tape
- *   opacity   ← signal velocity across the swarm
+ *   speed     ← verified agent activity, when connected
+ *   opacity   ← verified signal activity, when connected
  *   tint      ← selected desk colour (CSS `color` blend over the shader)
  *   density   ← pinned to the configured 1.00 (rebuilding the scene is costly)
  */
@@ -53,7 +53,7 @@ export function ReactiveCore({
   // ---- swarm → scene telemetry -------------------------------------------
   const { working, activity, energy, speed, opacity } = deriveSceneTelemetry(stats, signals.length);
 
-  // Stable, memoised lattice of all 550 agents (grouped per desk).
+  // Lattice contains only verified agent records returned by the API.
   const lattice = useMemo(() => {
     const groups = stats.byFocus.filter((row) => row.count > 0);
     const cells: { key: string; color: string; focus: string }[] = [];
@@ -141,7 +141,7 @@ export function ReactiveCore({
             NO VERIFIED QUOTE
           </div>
           <div className="font-mono text-[8px] tracking-[0.1em] text-muted uppercase">
-            simulated model values · no price feed
+            price feed unavailable
             <span className="ml-2 text-muted">{consensusView?.bias.toUpperCase() ?? "NEUTRAL"}</span>
           </div>
         </div>
@@ -197,17 +197,17 @@ export function ReactiveCore({
             <button
               type="button"
               onClick={onScan}
-              disabled={scanning}
+              disabled={scanning || demoMode}
               className="rounded-sm border border-iris/50 bg-iris/10 px-2 py-1 font-mono text-[9px] tracking-[0.12em] text-iris uppercase transition-colors hover:bg-iris/20 disabled:opacity-50"
             >
-              {scanning ? "scanning…" : demoMode ? "simulate scan" : "run scan"}
+              {scanning ? "scanning…" : demoMode ? "unavailable" : "run scan"}
             </button>
           </div>
         </div>
 
         {/* side rail */}
         <div className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 space-y-1">
-          {["550-AGENT MESH", "REACTIVE SHADER", "ONE SURFACE"].map((label, index) => (
+          {["RESEARCH CORE", "REACTIVE SHADER", "ONE SURFACE"].map((label, index) => (
             <div key={label} className="flex items-center gap-1.5">
               <span className="h-1 w-1 rounded-full" style={{ background: accent, opacity: 1 - index * 0.28 }} />
               <span className="font-mono text-[8px] tracking-[0.18em] text-muted/80">{label}</span>

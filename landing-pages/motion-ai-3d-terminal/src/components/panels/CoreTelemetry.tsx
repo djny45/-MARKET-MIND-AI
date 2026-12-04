@@ -57,7 +57,7 @@ export function CoreTelemetry({
                 style={{ background: FOCUS_COLOR[agent.focus] ?? "#7c879e" }}
               />
               <span className="truncate font-mono text-[9px] text-ink/75 hover:text-iris">{agent.codename}</span>
-              <span className="ml-auto font-mono text-[9px] tabular-nums text-mint/80">{agent.accuracy.toFixed(1)}</span>
+              <span className="ml-auto font-mono text-[9px] tabular-nums text-mint/80">{agent.accuracy === null ? "—" : agent.accuracy.toFixed(1)}</span>
             </button>
           ))}
         </div>

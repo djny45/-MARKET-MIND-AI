@@ -51,7 +51,7 @@ The initial engine implements market input, data-quality checks, simple moving a
 ## Current limitations
 - Demo values are user-provided sample data, not a live market feed.
 - Provider adapters, operator authentication, saved workspaces, real-time streaming, advanced charting, and the 550-worker registry are implemented in source; task-level specialist benchmarks and cloud-hosted autonomous agents remain future milestones.
-- No broker connection, order routing, automated trading, or paper-trading functionality is included.
+- Research-only boundary: no broker connection, order routing, automated trading, or trade-simulation execution is part of this application.
 
 ## Instrument discovery, chart and news workspace
 

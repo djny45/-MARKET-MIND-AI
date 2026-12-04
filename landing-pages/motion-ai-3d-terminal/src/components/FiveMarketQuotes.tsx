@@ -47,7 +47,7 @@ const MARKET_LABELS: Record<string, string> = {
 };
 
 function formatPrice(quote: Quote): string {
-  if (quote.last === null || !Number.isFinite(quote.last)) return "—";
+  if (quote.last == null || !Number.isFinite(quote.last)) return "—";
   const value = `${quote.last.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${quote.currency}`;
   return quote.source === "siftingio-commodities" && quote.bid !== undefined && quote.ask !== undefined
     ? `MIDPOINT · ${value}`
@@ -99,7 +99,8 @@ export function FiveMarketQuotes() {
           quotes: (market.quotes ?? []).map((quote: any) => ({
             ...quote,
             last: quote.last ?? quote.price ?? null,
-            timestamp: quote.timestamp ?? quote.event_at ?? quote.retrieved_at ?? null,
+            timestamp: quote.timestamp ?? quote.event_at ?? null,
+            retrieved_at: quote.retrieved_at ?? null,
             source: quote.source ?? null,
             price_unit: quote.price_unit ?? quote.metadata?.price_unit ?? null,
             benchmark: quote.benchmark ?? quote.metadata?.benchmark ?? null,
@@ -112,6 +113,7 @@ export function FiveMarketQuotes() {
       setLoading(false);
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
+      setSnapshot(null);
       setError(cause instanceof Error ? cause.message : "Research API unavailable");
       setLoading(false);
     }
@@ -188,7 +190,8 @@ export function FiveMarketQuotes() {
                     {quote.price_unit ?? quote.benchmark ?? ""}
                   </div>
                   <div className="mt-1 break-all text-[8px] text-muted">Source: {quote.source ?? "no provider connected"}</div>
-                  <div className="mt-0.5 text-[8px] text-muted">Observed: {formatTime(quote.timestamp)}</div>
+                  <div className="mt-0.5 text-[8px] text-muted">Event time: {formatTime(quote.timestamp)}</div>
+                  <div className="mt-0.5 text-[8px] text-muted">Retrieved: {formatTime(quote.retrieved_at)}</div>
                   {quote.stale ? <div className="mt-1 font-mono text-[8px] text-amber-200">STALE OBSERVATION</div> : null}
                   {quote.reason ? <div className="mt-1 text-[8px] leading-relaxed text-rose-200">{quote.reason}</div> : null}
                 </div>

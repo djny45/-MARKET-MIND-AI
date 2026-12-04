@@ -147,6 +147,15 @@ export async function readResearchBars(
 ): Promise<ResearchBarsResult> {
   const base = process.env.MARKET_MIND_HISTORY_API_URL?.replace(/\/$/, "");
   if (!base) return unavailable("MARKET_MIND_HISTORY_API_URL is not configured.");
+  try {
+    const historyHost = new URL(base).hostname.toLowerCase();
+    if (historyHost.endsWith(".workers.dev")) {
+      return unavailable("MARKET_MIND_HISTORY_API_URL points to the skills Worker. Configure a FastAPI backend URL for historical bars.");
+    }
+  } catch {
+    return unavailable("MARKET_MIND_HISTORY_API_URL must be a valid HTTPS base URL.");
+  }
+  if (!base.startsWith("https://")) return unavailable("MARKET_MIND_HISTORY_API_URL must use HTTPS.");
   if (!ALLOWED_INTERVALS.has(interval)) return unavailable("Unsupported research-bar interval.");
 
   const token = process.env.MARKET_MIND_API_TOKEN?.trim();

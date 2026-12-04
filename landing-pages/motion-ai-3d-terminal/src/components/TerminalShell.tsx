@@ -263,7 +263,7 @@ export function TerminalShell({
               <div className="hidden rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:block">
                 <div className="font-mono text-[7.5px] tracking-[0.16em] text-muted/80 uppercase">Sessions</div>
                 <div className="font-mono text-[10.5px] tabular-nums text-iris">
-                  {activeSessions}/4 <span className="text-muted/70">open</span>
+                  {snapshot.sessions.length > 0 ? `${activeSessions}/4` : "—"} <span className="text-muted/70">{snapshot.sessions.length > 0 ? "open" : "unavailable"}</span>
                 </div>
               </div>
               <button

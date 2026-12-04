@@ -1,8 +1,7 @@
 /**
- * Server-side, read-only bridge to the FastAPI historical OHLCV research route.
- *
- * Provider bars remain HISTORICAL. The bridge never re-labels a historical
- * observation as LIVE and never exposes the backend token to the browser.
+ * Server-side bridge to the authenticated FastAPI historical OHLCV research API.
+ * Refresh is an explicit protected ingestion POST; ordinary reads are GET only.
+ * Provider bars remain HISTORICAL and are never relabelled as LIVE.
  */
 
 export type ResearchBar = {
@@ -33,6 +32,7 @@ export type ResearchBarsResult = {
 const DEFAULT_SYMBOLS = ["BTCUSD", "ETHUSD", "SOLUSD", "BNBUSD"];
 const ALLOWED_INTERVALS = new Set(["15m", "1h", "4h", "1d"]);
 const MAX_ROWS_PER_SYMBOL = 500;
+const DEFAULT_INTERVAL = "15m";
 
 type BackendHistory = {
   symbol?: string;
@@ -54,7 +54,14 @@ type BackendHistory = {
   status?: string | null;
   statuses?: string[];
   retrieved_at?: string | null;
+  detail?: string;
   data_note?: string;
+  ingestion?: {
+    source?: string;
+    status?: string;
+    retrieved_at?: string;
+    warnings?: string[];
+  };
 };
 
 function unavailable(detail: string): ResearchBarsResult {
@@ -70,7 +77,7 @@ function unavailable(detail: string): ResearchBarsResult {
   };
 }
 
-function parseSymbols(value: string | null): string[] {
+export function parseSymbols(value: string | null): string[] {
   const requested = (value ?? DEFAULT_SYMBOLS.join(","))
     .split(",")
     .map((symbol) => symbol.trim().toUpperCase())
@@ -78,7 +85,14 @@ function parseSymbols(value: string | null): string[] {
   return [...new Set(requested)].slice(0, 12);
 }
 
-function isValidBar(bar: BackendHistory["bars"] extends Array<infer T> | undefined ? T : never): boolean {
+function marketGroupFor(symbol: string): string {
+  if (/^(BTC|ETH|SOL|BNB)(USD|USDT)$/.test(symbol)) return "crypto";
+  if (/^(EUR|GBP|USD|JPY|AUD|CAD|CHF|NZD)[A-Z]{3}$/.test(symbol)) return "forex";
+  if (/^(NIFTY50|NIFTYBANK|SENSEX|RELIANCE|TCS|INFY|HDFCBANK|ICICIBANK)$/.test(symbol)) return "india";
+  return "us";
+}
+
+function isValidBar(bar: NonNullable<BackendHistory["bars"]>[number]): boolean {
   if (!bar || typeof bar.timestamp !== "string" || !Number.isFinite(Date.parse(bar.timestamp))) return false;
   if (typeof bar.retrieved_at !== "string" || !Number.isFinite(Date.parse(bar.retrieved_at))) return false;
   const values = [bar.open, bar.high, bar.low, bar.close, bar.volume];
@@ -87,16 +101,50 @@ function isValidBar(bar: BackendHistory["bars"] extends Array<infer T> | undefin
   if ((bar.high ?? 0) < Math.max(bar.open ?? 0, bar.low ?? 0, bar.close ?? 0)) return false;
   if ((bar.low ?? 0) > Math.min(bar.open ?? 0, bar.high ?? 0, bar.close ?? 0)) return false;
   if (typeof bar.source !== "string" || !bar.source.trim()) return false;
+  // The research structure panel consumes historical candles only.
   if (bar.status !== "historical") return false;
   return true;
 }
 
+async function fetchHistory(
+  base: string,
+  symbol: string,
+  interval: string,
+  headers: Record<string, string>,
+  signal: AbortSignal,
+  refresh: boolean,
+): Promise<BackendHistory> {
+  const query = new URLSearchParams({
+    symbol,
+    interval,
+    limit: String(MAX_ROWS_PER_SYMBOL),
+  });
+  if (refresh) query.set("market_group", marketGroupFor(symbol));
+
+  const endpoint = refresh
+    ? "/api/terminal/research-bars"
+    : "/api/terminal/bars/history";
+  const response = await fetch(`${base}${endpoint}?${query.toString()}`, {
+    method: refresh ? "POST" : "GET",
+    headers,
+    cache: "no-store",
+    signal,
+  });
+  const payload = await response.json().catch(() => null) as BackendHistory | null;
+  if (!response.ok || !payload || !Array.isArray(payload.bars)) {
+    const detail = typeof payload?.detail === "string"
+      ? payload.detail
+      : `Historical API returned HTTP ${response.status}`;
+    throw new Error(`${symbol}: ${detail}`);
+  }
+  return payload;
+}
+
 export async function readResearchBars(
   requestedSymbols: string[],
-  interval = "4h",
+  interval = DEFAULT_INTERVAL,
   refresh = false,
 ): Promise<ResearchBarsResult> {
-  // Keep the skill-catalog Worker and FastAPI history service as separate origins.
   const base = process.env.MARKET_MIND_HISTORY_API_URL?.replace(/\/$/, "");
   if (!base) return unavailable("MARKET_MIND_HISTORY_API_URL is not configured.");
   if (!ALLOWED_INTERVALS.has(interval)) return unavailable("Unsupported research-bar interval.");
@@ -106,51 +154,40 @@ export async function readResearchBars(
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const timer = setTimeout(() => controller.abort(), 25000);
   try {
     const symbols = [...new Set(requestedSymbols)]
+      .map((symbol) => symbol.trim().toUpperCase())
       .filter((symbol) => /^[A-Z0-9/]{3,20}$/.test(symbol))
       .slice(0, 12);
     if (!symbols.length) return unavailable("No valid symbols were requested.");
 
     const results = await Promise.all(symbols.map(async (symbol) => {
-      const url = new URL("/api/terminal/research-bars", base);
-      url.searchParams.set("symbol", symbol);
-      const marketGroup =
-        /^(BTC|ETH|SOL|BNB)(USD|USDT)$/.test(symbol) ? "crypto" :
-        /^(EUR|GBP|USD|JPY|AUD|CAD|CHF|NZD)[A-Z]{3}$/.test(symbol) ? "forex" :
-        /^(NIFTY50|NIFTYBANK|SENSEX|RELIANCE|TCS|INFY|HDFCBANK|ICICIBANK)$/.test(symbol) ? "india" :
-        "us";
-      url.searchParams.set("market_group", marketGroup);
-      url.searchParams.set("interval", interval);
-      url.searchParams.set("limit", String(MAX_ROWS_PER_SYMBOL));
-      const response = await fetch(url, {
-        // Normal polling is read-only. Provider ingestion is an explicit POST.
-        method: refresh ? "POST" : "GET",
-        headers,
-        cache: "no-store",
-        signal: controller.signal,
-      });
-      const payload = await response.json().catch(() => null) as BackendHistory | null;
-      if (!response.ok || !payload || !Array.isArray(payload.bars)) {
-        const detail = typeof (payload as {detail?: unknown} | null)?.detail === "string"
-          ? (payload as {detail: string}).detail
-          : typeof (payload as {error?: unknown} | null)?.error === "string"
-            ? (payload as {error: string}).error
-            : `Historical API returned HTTP ${response.status}`;
-        throw new Error(`${symbol}: ${detail}`);
+      let payload: BackendHistory;
+      if (refresh) {
+        try {
+          payload = await fetchHistory(base, symbol, interval, headers, controller.signal, true);
+        } catch (error) {
+          // A provider denial (e.g. 451/403) must not be hidden by a stale
+          // or synthetic sample. Fall back only to the stored history GET.
+          const history = await fetchHistory(base, symbol, interval, headers, controller.signal, false);
+          if (!Array.isArray(history.bars)) throw error;
+          history.detail = error instanceof Error ? `${error.message}; stored history shown without refresh` : "Provider refresh failed; stored history shown without refresh.";
+          payload = history;
+        }
+      } else {
+        payload = await fetchHistory(base, symbol, interval, headers, controller.signal, false);
       }
       return payload;
     }));
 
     const bars: ResearchBar[] = [];
-    const seriesMeta: Array<{source: string; status: string; retrievedAt: string}> = [];
-    for (const payload of results) {
-      const symbol = String(payload.symbol ?? "").toUpperCase();
-      const series = (payload.bars ?? [])
-        .filter(isValidBar)
-        .slice(-MAX_ROWS_PER_SYMBOL);
-      for (const bar of series) {
+    const errors: string[] = [];
+    for (let index = 0; index < results.length; index++) {
+      const payload = results[index];
+      const symbol = String(payload.symbol ?? symbols[index]).toUpperCase();
+      if (payload.detail) errors.push(payload.detail);
+      for (const bar of (payload.bars ?? []).filter(isValidBar).slice(-MAX_ROWS_PER_SYMBOL)) {
         bars.push({
           symbol,
           interval: payload.interval ?? interval,
@@ -165,13 +202,11 @@ export async function readResearchBars(
           status: bar.status!,
         });
       }
-      const source = payload.source;
-      const retrievedAt = payload.retrieved_at;
-      if (source && retrievedAt) {
-        seriesMeta.push({source, status: payload.status ?? "historical", retrievedAt});
-      }
     }
-    if (!bars.length) return unavailable("No stored historical OHLCV bars were returned by the backend.");
+
+    if (!bars.length) {
+      return unavailable(errors[0] ?? "No stored historical OHLCV bars were returned by the backend.");
+    }
 
     const sorted = bars.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
     const newest = sorted.reduce((current, bar) =>
@@ -188,7 +223,9 @@ export async function readResearchBars(
       asOf: newest.retrievedAt,
       freshnessMinutes,
       stale: freshnessMinutes > 60,
-      detail: "Historical provider observations only; not guaranteed current or execution-grade. Per-bar source and retrieval time are retained.",
+      detail: errors.length
+        ? `Stored historical observations loaded; refresh warning: ${errors.join("; ")}`
+        : "Stored historical provider observations only; not guaranteed current or execution-grade. Per-bar source and retrieval time are retained.",
     };
   } catch (error) {
     const detail = error instanceof Error && error.name === "AbortError"
@@ -199,5 +236,3 @@ export async function readResearchBars(
     clearTimeout(timer);
   }
 }
-
-export { parseSymbols };

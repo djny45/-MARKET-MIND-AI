@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ReactiveCore } from "@/components/ReactiveCore";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { Sparkline } from "@/components/Sparkline";
@@ -55,14 +55,11 @@ export function TerminalShell({
       "",
   );
   const [selectedMarket, setSelectedMarket] = useState<MarketKey>("gold");
-  const [scanning, setScanning] = useState(false);
-  const [autoScan, setAutoScan] = useState(true);
   const [drawerAgent, setDrawerAgent] = useState<number | null>(null);
   const [now, setNow] = useState<Date | null>(null);
-  const [connection, setConnection] = useState<"simulated" | "stale" | "offline">("simulated");
+  const [connection, setConnection] = useState<"unavailable" | "stale">("unavailable");
   const [backend, setBackend] = useState<BackendSnapshot | null>(null);
   const [researchBars, setResearchBars] = useState<ResearchBarsResult | null>(null);
-  const scanningRef = useRef(false);
 
   const selectedInstrument = useMemo(
     () => snapshot.instruments.find((item) => item.symbol === selectedSymbol) ?? snapshot.instruments[0],
@@ -85,7 +82,7 @@ export function TerminalShell({
     const poll = async () => {
       try {
         const response = await fetch("/api/market", { signal: controller.signal, cache: "no-store" });
-        if (!response.ok) throw new Error("snapshot failed");
+        if (!response.ok) throw new Error("verified market snapshot unavailable");
         const payload = (await response.json()) as MarketSnapshot & { demo?: boolean; demoReason?: string | null };
         if (cancelled) return;
         setSnapshot(payload);
@@ -95,10 +92,10 @@ export function TerminalShell({
             ? (payload.demoReason ?? "database unavailable")
             : null,
         );
-        setConnection("simulated");
+        setConnection("unavailable");
       } catch (error) {
         if ((error as Error).name === "AbortError" || cancelled) return;
-        setConnection((current) => (current === "simulated" ? "stale" : "offline"));
+        setConnection("stale");
       }
     };
 
@@ -154,47 +151,6 @@ export function TerminalShell({
       clearInterval(timer);
     };
   }, []);
-
-  const runScan = useCallback(async () => {
-    if (scanningRef.current) return;
-    scanningRef.current = true;
-    setScanning(true);
-    try {
-      const response = await fetch("/api/scan", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ count: 3 }),
-      });
-      if (!response.ok) throw new Error("scan failed");
-      const payload = (await response.json()) as { signals: SignalView[]; consensus: MarketSnapshot["consensus"] };
-      setSnapshot((previous) => ({
-        ...previous,
-        signals: [...payload.signals, ...previous.signals].slice(0, 24),
-        consensus: payload.consensus.length > 0 ? payload.consensus : previous.consensus,
-        asOf: new Date().toISOString(),
-      }));
-      setConnection("simulated");
-    } catch (error) {
-      console.error(error);
-    } finally {
-      scanningRef.current = false;
-      setScanning(false);
-    }
-  }, []);
-
-  const scanRef = useRef(runScan);
-
-  useEffect(() => {
-    scanRef.current = runScan;
-  }, [runScan]);
-
-  useEffect(() => {
-    if (!autoScan) return;
-    const timer = setInterval(() => {
-      void scanRef.current();
-    }, 11_000);
-    return () => clearInterval(timer);
-  }, [autoScan]);
 
   const handleSelectInstrument = useCallback((instrument: InstrumentView) => {
     setSelectedSymbol(instrument.symbol);
@@ -299,13 +255,7 @@ export function TerminalShell({
                   }}
                 />
                 <span className="font-mono text-[8.5px] tracking-[0.14em] text-muted uppercase">
-                  {connection === "offline"
-                    ? "offline · retrying"
-                    : connection === "stale"
-                      ? "stale feed · resyncing"
-                      : demoReason !== null
-                        ? "demo feed · synthetic"
-                        : "simulated feed"}
+                  {connection === "stale" ? "provider unavailable · retrying" : "market data unavailable"}
                 </span>
               </div>
               <div className="hidden rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:block">
@@ -314,18 +264,11 @@ export function TerminalShell({
                   {activeSessions}/4 <span className="text-muted/70">open</span>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={runScan}
-                disabled={scanning}
-                className="group relative overflow-hidden rounded-sm border border-iris/50 bg-gradient-to-b from-iris/20 to-iris/5 px-2.5 py-[7px] font-mono text-[9px] tracking-[0.16em] text-iris-bright uppercase transition-all hover:border-iris hover:shadow-[0_0_24px_-6px_rgba(242,196,107,0.6)] disabled:opacity-60"
-              >
-                {scanning ? "scanning…" : demoReason !== null ? "simulate swarm" : "deploy swarm"}
-              </button>
+              <span className="rounded-sm border border-line/70 bg-panel/70 px-2 py-[7px] font-mono text-[8px] tracking-[0.12em] text-muted uppercase">research only</span>
             </div>
           </div>
         </div>
-        <TickerTape instruments={snapshot.instruments} />
+        <TickerTape />
       </header>
 
       {demoReason !== null && (
@@ -340,11 +283,11 @@ export function TerminalShell({
       <main className="mx-auto max-w-[1720px] space-y-3 px-3 py-3 lg:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="rounded-sm border border-iris/30 bg-iris/[0.07] px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.16em] text-iris uppercase">
-              research · simulated data
+            <span className="rounded-sm border border-line/70 bg-panel/70 px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.16em] text-muted uppercase">
+              verified provider data only
             </span>
             <span className="font-mono text-[8.5px] tracking-[0.12em] text-muted uppercase">
-              gold · silver · crude · forex · usa · india · crypto · 550 generated profiles
+              unavailable sources remain blank · historical data stays labelled
             </span>
           </div>
           <div className="flex items-center gap-2 font-mono text-[8.5px] tracking-[0.1em] text-muted uppercase">
@@ -388,10 +331,6 @@ export function TerminalShell({
               signals={snapshot.signals}
               selectedMarket={selectedMarket}
               onMarketChange={handleMarketChange}
-              onScan={runScan}
-              scanning={scanning}
-              autoScan={autoScan}
-              onToggleAutoScan={() => setAutoScan((value) => !value)}
               demoMode={demoReason !== null}
             />
             <CoreTelemetry
@@ -414,11 +353,6 @@ export function TerminalShell({
             <SignalFeed
               signals={snapshot.signals}
               onOpenAgent={setDrawerAgent}
-              onScan={runScan}
-              scanning={scanning}
-              autoScan={autoScan}
-              onToggleAutoScan={() => setAutoScan((value) => !value)}
-              demoMode={demoReason !== null}
             />
           </div>
           <div className="col-span-12 lg:col-span-7">

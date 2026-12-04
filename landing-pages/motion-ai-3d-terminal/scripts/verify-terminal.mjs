@@ -39,7 +39,7 @@ async function main() {
   check("homepage HTTP 200", home.status === 200, `status=${home.status}`);
   check("homepage renders terminal shell", html.includes("terminal") || html.includes("market mind ai"));
   check("homepage has no boot-only fallback", !html.includes("awaiting database handshake"));
-  check("homepage exposes verified-quote unavailable state", html.includes("NO VERIFIED QUOTE") || html.includes("quote unavailable"));
+  check("homepage exposes verified-quote unavailable state", html.includes("NO VERIFIED QUOTE"));
   check("homepage labels generated signals as simulated", html.includes("Simulated Agent Signals"));
   check("homepage does not claim a live signal feed", !html.includes("Live Agent Signals"));
 

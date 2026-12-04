@@ -285,7 +285,7 @@ export function TerminalShell({
           role="status"
           className="sticky top-[57px] z-30 border-b border-amber-400/30 bg-amber-400/10 px-3 py-2 text-center font-mono text-[9px] uppercase tracking-[0.14em] text-amber-200"
         >
-verified market observations unavailable · no generated prices are displayed
+verified market observations unavailable · price fields are hidden until source data is validated
         </div>
       )}
 

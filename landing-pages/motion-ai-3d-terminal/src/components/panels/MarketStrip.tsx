@@ -8,7 +8,7 @@ export function TickerTape() {
   return (
     <div className="ticker-mask relative overflow-hidden border-y border-line/70 bg-carbon/80">
       <div className="flex items-center justify-center gap-3 py-2 font-mono text-[9px] tracking-[0.14em] text-muted uppercase">
-        **PROVIDER OBSERVATIONS ONLY · NO SYNTHETIC PRICES**
+        PROVIDER OBSERVATIONS ONLY · NO SYNTHETIC PRICES
       </div>
     </div>
   );

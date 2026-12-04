@@ -13,7 +13,7 @@ export function SignalFeed({
   scanning,
   autoScan,
   onToggleAutoScan,
-  demoMode = false,
+  dataUnavailable = false,
 }: {
   signals: SignalView[];
   onOpenAgent: (id: number) => void;
@@ -21,7 +21,7 @@ export function SignalFeed({
   scanning: boolean;
   autoScan: boolean;
   onToggleAutoScan: () => void;
-  demoMode?: boolean;
+  dataUnavailable?: boolean;
 }) {
   const [filter, setFilter] = useState<"all" | MarketKey>("all");
   const visible = useMemo(
@@ -40,7 +40,7 @@ export function SignalFeed({
             <button
               type="button"
               onClick={onToggleAutoScan}
-              disabled={demoMode}
+              disabled={dataUnavailable}
               className="rounded-sm border px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.12em] uppercase transition-colors"
               style={{
                 color: autoScan ? "#5fe6a6" : "#7c879e",
@@ -52,10 +52,10 @@ export function SignalFeed({
             <button
               type="button"
               onClick={onScan}
-              disabled={scanning || demoMode}
+              disabled={scanning || dataUnavailable}
               className="rounded-sm border border-iris/40 bg-iris/10 px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.12em] text-iris uppercase transition-colors hover:bg-iris/20 disabled:opacity-50"
             >
-              {scanning ? "…" : demoMode ? "unavailable" : "scan"}
+              {scanning ? "…" : dataUnavailable ? "unavailable" : "scan"}
             </button>
           </div>
         }

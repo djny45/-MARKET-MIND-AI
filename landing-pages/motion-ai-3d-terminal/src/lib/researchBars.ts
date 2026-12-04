@@ -149,8 +149,15 @@ export async function readResearchBars(
   if (!base) return unavailable("MARKET_MIND_HISTORY_API_URL is not configured.");
   try {
     const historyHost = new URL(base).hostname.toLowerCase();
-    if (historyHost.endsWith(".workers.dev")) {
-      return unavailable("MARKET_MIND_HISTORY_API_URL points to the skills Worker. Configure a FastAPI backend URL for historical bars.");
+    // This Cloudflare Worker has the D1-backed historical OHLCV routes.
+    // Do not reject every workers.dev host: the previous blanket check
+    // incorrectly treated this dedicated research API as the skills Worker.
+    // Keep other workers.dev services blocked until explicitly configured.
+    if (
+      historyHost.endsWith(".workers.dev") &&
+      historyHost !== "market-mind-research-api.market-mind-research.workers.dev"
+    ) {
+      return unavailable("MARKET_MIND_HISTORY_API_URL points to an unverified Cloudflare Worker. Configure the approved historical research API URL.");
     }
   } catch {
     return unavailable("MARKET_MIND_HISTORY_API_URL must be a valid HTTPS base URL.");

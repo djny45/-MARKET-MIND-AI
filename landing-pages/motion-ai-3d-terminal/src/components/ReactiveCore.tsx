@@ -108,7 +108,7 @@ export function ReactiveCore({
               </span>
             </div>
             <p className="mt-1 font-mono text-[9px] tracking-[0.15em] text-muted uppercase">
-              {stats.total.toLocaleString()} generated profiles driving one shader
+              verified agent telemetry unavailable
               <span className="text-iris"> · {Math.round(energy * 100)}% energy</span>
             </p>
           </div>
@@ -149,7 +149,7 @@ export function ReactiveCore({
         {/* ── agent lattice: every one of the 550, tinted per desk ──────── */}
         <div className="pointer-events-none absolute inset-x-3.5 bottom-[74px]">
           <div className="mb-1 flex items-center justify-between font-mono text-[8px] tracking-[0.14em] text-muted/80 uppercase">
-            <span>agent lattice · {visibleLattice.length} generated profiles</span>
+            <span>agent lattice · awaiting verified agent records</span>
             <span className="text-aqua/80">desk tinted</span>
           </div>
           <div

@@ -166,9 +166,7 @@ export function AgentDirectory({
               <th className="px-2 py-1.5 font-medium">Desk</th>
               <th className="hidden px-2 py-1.5 font-medium lg:table-cell">Model</th>
               <th className="px-2 py-1.5 font-medium">Status</th>
-              <th className="px-2 py-1.5 font-medium">Accuracy</th>
-              <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">P&amp;L</th>
-              <th className="px-3 py-1.5 text-right font-medium">ms</th>
+              <th className="px-2 py-1.5 font-medium">Source status</th>
             </tr>
           </thead>
           <tbody>
@@ -212,29 +210,13 @@ export function AgentDirectory({
                   <td className="px-2 py-1.5">
                     <StatusPill status={agent.status} />
                   </td>
-                  <td className="px-2 py-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <div className="w-12">
-                        <Meter value={agent.accuracy} color={accent} height={2.5} />
-                      </div>
-                      <span className="font-mono text-[9px] tabular-nums text-ink/75">{agent.accuracy.toFixed(1)}</span>
-                    </div>
-                  </td>
-                  <td className="hidden px-2 py-1.5 text-right sm:table-cell">
-                    <span
-                      className="font-mono text-[9px] tabular-nums"
-                      style={{ color: agent.pnl >= 0 ? "#5fe6a6" : "#fd7f95" }}
-                    >
-                      {formatMoney(agent.pnl, 0)}
-                    </span>
-                  </td>
-                  <td className="px-3 py-1.5 text-right font-mono text-[9px] tabular-nums text-muted">{agent.latencyMs}</td>
+                  <td className="px-2 py-1.5 font-mono text-[9px] text-muted">source verification pending</td>
                 </tr>
               );
             })}
             {!loading && items.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-3 py-8 text-center font-mono text-[10px] tracking-[0.12em] text-muted uppercase">
+                <td colSpan={6} className="px-3 py-8 text-center font-mono text-[10px] tracking-[0.12em] text-muted uppercase">
                   {unavailable ? "agent records unavailable" : "no agent records match this filter"}
                 </td>
               </tr>

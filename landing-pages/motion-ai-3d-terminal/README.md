@@ -5,7 +5,7 @@ repository. It is a research/education interface: a 3D Gateway Flow shader
 stage behind a dense financial terminal. Agent and market panels remain empty
 until provider-validated observations and verified agent records are connected.
 
-> **Data honesty:** the local engine generates illustrative prices, agent metrics, P&L, accuracy figures and signals. They are not verified market observations or independently verified AI performance. The generated engine and synthetic profile generator have been removed from the active application. The terminal must not display fabricated prices, changes, volume, OHLC levels, signals, agent performance or activity. The five-market provider board is the only market-quote surface: it may display observations only with source, status and timestamps; when no provider is connected it must show unavailable. Optional historical research bars are disabled on this terminal and must not be introduced as a second quote surface. No broker execution, order routing, wallet handling or live trading exists in this app.
+ > **Data honesty:** generated market values, agent profiles, P&L, accuracy figures and signals are not provider observations or verified AI performance. The generated engine, snapshot fallback and synthetic profile generator have been removed from the active application. The terminal displays no fabricated prices, changes, volume, OHLC levels, signals, agent performance or activity. The five-market provider board is the only market-quote surface: observations may appear only with source, status and timestamps; otherwise the board must show unavailable. Optional historical research bars remain disabled. This application does not provide broker execution, order routing, wallet handling or live trading.
 
 ## Location and independence
 
@@ -124,8 +124,9 @@ Health check: `curl -s http://localhost:3000/api/health`
 returns `{"ok":true,"database":"connected"}` only when `select 1` and a
 read-only schema check succeed. Without a database it returns HTTP 503 with
 `database:"unconfigured"`, `"unavailable"` or `"schema-incomplete"` — it never
-falsely reports a connection. Agent-grid readiness is reported separately in
-the `agents` field. Database attempts are bounded by `DATABASE_TIMEOUT_MS`.
+falsely reports a connection. Database connectivity is not treated as agent-grid
+readiness or market-data availability. Agent telemetry remains unavailable until
+verified records are connected. Database attempts are bounded by `DATABASE_TIMEOUT_MS`.
 
 Verify the unreachable-database regression:
 `node scripts/verify-unreachable-db.mjs` (no credentials used or written).
@@ -191,9 +192,9 @@ Stop ngrok when finished.
 
 ## Research-only boundary
 
-Permitted: market observation, price visualisation, historical analysis, agent
-and consensus research, simulated backtesting, risk research and data-quality
-monitoring. Prohibited and absent: real-money execution, broker routing,
+Permitted: provider-backed market observation, price visualisation, historical
+analysis, agent and consensus research when verified records exist, risk research
+and data-quality monitoring. Prohibited and absent: real-money execution, broker routing,
 wallet keys, transaction signing, autonomous live trading and live market-making.
 
 ## Known limitations / remaining issues
@@ -203,7 +204,7 @@ wallet keys, transaction signing, autonomous live trading and live market-making
   fallback-shell poisoning, cross-request cache dedup race). `next` and
   `eslint-config-next` are now pinned to **16.4.6** (fixed in 16.4.5+):
   `npm audit --omit=dev` reports 0 production vulnerabilities and
-  `npm run build` exits cleanly with all routes generated. The remaining
+  `npm run build` must pass before the next preview can be considered ready. The remaining
   dev-only `esbuild` advisories under `drizzle-kit` are not shipped in the
   production bundle.
 - No PostgreSQL instance was available during validation, so the simulated

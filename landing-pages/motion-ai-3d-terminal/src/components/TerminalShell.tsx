@@ -15,8 +15,6 @@ import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
 import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
-import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
-import type { ResearchBarsResult } from "@/lib/researchBars";
 
 const CLOCKS = [
   { label: "NEW YORK", zone: "America/New_York" },
@@ -59,7 +57,6 @@ export function TerminalShell({
   const [now, setNow] = useState<Date | null>(null);
   const [connection, setConnection] = useState<"simulated" | "stale" | "offline">("simulated");
   const [backend, setBackend] = useState<BackendSnapshot | null>(null);
-  const [researchBars, setResearchBars] = useState<ResearchBarsResult | null>(null);
   const scanningRef = useRef(false);
 
   const selectedInstrument = useMemo(
@@ -133,25 +130,6 @@ export function TerminalShell({
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const controller = new AbortController();
-    const check = async () => {
-      try {
-        const response = await fetch("/api/research-bars", { signal: controller.signal, cache: "no-store" });
-        if (response.ok && !cancelled) setResearchBars((await response.json()) as ResearchBarsResult);
-      } catch {
-        /* optional research feed; never break the terminal */
-      }
-    };
-    void check();
-    const timer = setInterval(() => void check(), 30_000);
-    return () => {
-      cancelled = true;
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, []);
 
   const runScan = useCallback(async () => {
     if (scanningRef.current) return;
@@ -351,8 +329,6 @@ export function TerminalShell({
             <span className="text-iris/80">market mind core v4.2.1</span>
           </div>
         </div>
-
-        {researchBars ? <ResearchBarStrip data={researchBars} /> : null}
 
         <MarketStrip
           sessions={snapshot.sessions}

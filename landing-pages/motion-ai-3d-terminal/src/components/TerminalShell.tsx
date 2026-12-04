@@ -195,7 +195,7 @@ export function TerminalShell({
                   MARKET MIND <span className="text-iris">AI</span><span className="ml-1 text-aqua/70">Ω</span>
                 </h1>
                 <p className="mt-1 hidden font-mono text-[8px] tracking-[0.2em] text-muted uppercase sm:block">
-                  550-agent multi-market intelligence terminal
+                  multi-market research terminal
                 </p>
               </div>
             </div>
@@ -274,7 +274,7 @@ export function TerminalShell({
             </span>
           </div>
           <div className="flex items-center gap-2 font-mono text-[8.5px] tracking-[0.1em] text-muted uppercase">
-            <span className="hidden sm:inline">snapshot {new Date(snapshot.asOf).toISOString().slice(11, 19)} utc</span>
+            <span className="hidden sm:inline">checked {new Date(snapshot.asOf).toISOString().slice(11, 19)} utc</span>
             <span className="text-line-bright">|</span>
             <span className="text-iris/80">market mind core v4.2.1</span>
           </div>
@@ -346,9 +346,9 @@ export function TerminalShell({
           <span className="flex items-center gap-2">
             <span className="text-muted">autonomous scanning disabled</span>
             <span className="text-line-bright">/</span>
-            <span className="text-aqua/80">{snapshot.agents.totalSignals.toLocaleString()} signals logged</span>
+            <span className="text-muted">no simulated signals</span>
             <span className="text-line-bright">/</span>
-            <span>render: reactive 3d swarm</span>
+            <span>render: 3D visualization</span>
           </span>
         </footer>
       </main>

@@ -36,6 +36,7 @@ export function AgentDirectory({
   const [page, setPage] = useState(1);
   const [data, setData] = useState<AgentListResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
@@ -53,7 +54,8 @@ export function AgentDirectory({
         perPage: "12",
       });
       const response = await fetch(`/api/agents?${params.toString()}`, { signal: controller.signal });
-      if (!response.ok) throw new Error("agent fetch failed");
+      if (!response.ok) { setUnavailable(true); setData({items:[],total:0,page:1,perPage:12,totalPages:0}); return; }
+      setUnavailable(false);
       const payload = (await response.json()) as AgentListResponse;
       setData(payload);
     } catch (error) {
@@ -85,7 +87,7 @@ export function AgentDirectory({
         right={
           <span className="flex items-center gap-1.5 font-mono text-[8.5px] tracking-[0.12em] uppercase">
             <span className={`h-1.5 w-1.5 rounded-full ${loading ? "bg-iris" : "bg-mint"} ${loading ? "animate-pulse" : ""}`} />
-            <span className={loading ? "text-iris" : "text-mint"}>{loading ? "syncing" : "live"}</span>
+            <span className={loading ? "text-iris" : unavailable ? "text-rose" : "text-mint"}>{loading ? "checking" : unavailable ? "unavailable" : "connected"}</span>
           </span>
         }
       />
@@ -236,7 +238,7 @@ export function AgentDirectory({
             {!loading && items.length === 0 ? (
               <tr>
                 <td colSpan={8} className="px-3 py-8 text-center font-mono text-[10px] tracking-[0.12em] text-muted uppercase">
-                  no agents match this filter
+                  {unavailable ? "agent records unavailable" : "no agent records match this filter"}
                 </td>
               </tr>
             ) : null}
@@ -272,7 +274,7 @@ export function AgentDirectory({
           >
             next
           </button>
-          <span className="ml-1 font-mono text-[8.5px] text-muted/70">12 / page · 550 total</span>
+          <span className="ml-1 font-mono text-[8.5px] text-muted/70">12 / page</span>
         </div>
       </div>
     </div>

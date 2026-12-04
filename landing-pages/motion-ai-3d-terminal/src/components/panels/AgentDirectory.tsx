@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FocusBadge, Meter, PanelHeader, StatusPill } from "@/components/ui";
+import { FocusBadge, PanelHeader, StatusPill } from "@/components/ui";
 import { FOCUS_COLOR } from "@/lib/ui";
 import type { AgentView } from "@/lib/types";
 

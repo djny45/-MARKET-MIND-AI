@@ -78,7 +78,7 @@ export function TerminalShell({
         const payload = (await response.json()) as MarketSnapshot;
         if (cancelled) return;
         setSnapshot(payload);
-        setConnection(payload.dataOrigin === "provider-verified" ? "unavailable" : "unavailable");
+        setConnection("unavailable");
       } catch (error) {
         if ((error as Error).name === "AbortError" || cancelled) return;
         setConnection((current) => (current === "unavailable" ? "offline" : "stale"));
@@ -203,7 +203,7 @@ export function TerminalShell({
                   MARKET MIND <span className="text-iris">AI</span><span className="ml-1 text-aqua/70">Ω</span>
                 </h1>
                 <p className="mt-1 hidden font-mono text-[8px] tracking-[0.2em] text-muted uppercase sm:block">
-                  550-agent multi-market intelligence terminal
+                  multi-market research terminal
                 </p>
               </div>
             </div>
@@ -245,7 +245,7 @@ export function TerminalShell({
                   <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-mint" />
                 </span>
                 <span className="font-mono text-[9px] tracking-[0.12em] text-ink/80">
-                  {(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} ONLINE / {snapshot.agents.total.toLocaleString()} PROFILES
+                  AGENT DATA UNAVAILABLE
                 </span>
               </div>
               <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 md:flex">
@@ -415,7 +415,7 @@ function AssetCard({ instrument, onOpenDesk }: { instrument: InstrumentView; onO
           <div className="font-mono text-[11px] font-semibold tracking-[0.12em] text-amber-200 uppercase">No verified quote</div>
           <p className="mt-1 font-mono text-[9px] leading-relaxed text-muted">No provider-verified observation is currently available. Prices and derived metrics remain hidden until a source and timestamps can be validated.</p>
         </div>
-        <div className="font-mono text-[8px] tracking-[0.1em] text-muted/70 uppercase">No price, percentage change, volume or OHLC levels are published from the simulation engine.</div>
+        <div className="font-mono text-[8px] tracking-[0.1em] text-muted/70 uppercase">No price, percentage change, volume or OHLC levels are published without verified provider observations.</div>
       </div>
     </div>
   );

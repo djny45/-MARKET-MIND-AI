@@ -44,12 +44,30 @@ class IntervalSupportTests(unittest.TestCase):
     def test_forex_only_supports_daily(self):
         self.assertEqual(interval_support("forex")["supported_intervals"], ["1d"])
 
-    def test_equities_and_crypto_support_four_intervals(self):
-        for group in ("us", "india", "crypto"):
-            self.assertEqual(
-                interval_support(group)["supported_intervals"],
-                ["15m", "1h", "4h", "1d"],
-            )
+    def test_interval_support_matches_each_provider_capability(self):
+        self.assertEqual(interval_support("us")["supported_intervals"], ["15m", "1h", "1d"])
+        self.assertEqual(interval_support("india")["supported_intervals"], ["15m", "1h", "1d"])
+        self.assertEqual(interval_support("crypto")["supported_intervals"], ["4h", "1d"])
+
+    def test_equity_4h_is_rejected_before_yahoo_fetch(self):
+        with patch("app.yahoo_finance_adapter.YahooFinanceAdapter.get_bars_sync") as fetch:
+            with self.assertRaisesRegex(ValueError, "us supports intervals"):
+                ingest_bars("AAPL", "us", "4h", store=False)
+        fetch.assert_not_called()
+
+    def test_crypto_uses_provider_supported_4h_ohlc(self):
+        from app.four_market_bars import _coingecko_bars
+        payload = [
+            [int((NOW - timedelta(days=7-i)).timestamp() * 1000),
+             100+i, 103+i, 99+i, 102+i]
+            for i in range(5)
+        ]
+        with patch("app.provider_policy.LIMITER.call", return_value=payload):
+            batch = _coingecko_bars("BTCUSD", "4h", 100)
+        self.assertEqual(batch.interval, "4h")
+        self.assertEqual(batch.status, DataStatus.HISTORICAL)
+        self.assertEqual(len(batch.bars), 5)
+
 
     def test_exchange_timezones_declared_only_where_real(self):
         self.assertEqual(interval_support("us")["exchange_timezone"], "America/New_York")

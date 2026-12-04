@@ -3,7 +3,7 @@
  * Regression: an unreachable DATABASE_URL must never leave any browser-facing
  * endpoint waiting forever. Starts a local production server against a
  * black-holed address and asserts every route settles within a bound and
- * falls back to a labelled demo snapshot.
+ * fails closed with an explicit unavailable state and never manufactures data.
  *
  *   node scripts/verify-unreachable-db.mjs
  *
@@ -92,16 +92,20 @@ try {
       check(`${route.path} responds within ${DEADLINE_MS}ms`, result.ms < DEADLINE_MS, `${result.ms}ms status=${result.status}`);
 
       if (route.kind === "html") {
-        check(`${route.path} uses labelled demo fallback`, result.text.includes("demo-synthetic"));
+        check(`${route.path} discloses unavailable verified data`, /verified data|provider observations|unavailable/i.test(result.text));
         check(`${route.path} has no boot screen`, !result.text.includes("awaiting database handshake"));
+        check(`${route.path} makes no demo-data claim`, !/demo-synthetic|simulated online states|generated profiles/i.test(result.text));
       } else if (route.kind === "health") {
         const body = parseJson(result.text);
         check("health reports unavailable, not connected", body?.database === "unavailable", `database=${body?.database}`);
         check("health never claims ok", body?.ok === false);
       } else {
         const body = parseJson(result.text);
-        check(`${route.path} HTTP 200 in demo mode`, result.status === 200, `status=${result.status}`);
-        check(`${route.path} labels data as demo-synthetic`, body?.dataOrigin === "demo-synthetic", `origin=${body?.dataOrigin}`);
+        const expectedStatus = route.path === "/api/scan" ? 409 : 503;
+        check(`${route.path} fails closed without provider data`, result.status === expectedStatus, `status=${result.status}`);
+        check(`${route.path} labels data origin unavailable`, body?.dataOrigin === "unavailable", `origin=${body?.dataOrigin}`);
+        check(`${route.path} exposes no generated records`, !Array.isArray(body?.agents) || body.agents.length === 0);
+        check(`${route.path} exposes no synthetic signals`, !Array.isArray(body?.signals) || body.signals.length === 0);
       }
     } catch (error) {
       check(`${route.path} responds within ${DEADLINE_MS}ms`, false, error instanceof Error ? error.message : String(error));
@@ -123,5 +127,5 @@ if (failures.length) {
   console.error(`\n${failures.length} check(s) failed.\n\nServer log:\n${serverLog.slice(-2000)}`);
   process.exit(1);
 }
-console.log("\nUnreachable-database regression passed: no browser-facing endpoint hangs.");
+console.log("\nUnreachable-database regression passed: endpoints are bounded and fail closed without synthetic data.");
 process.exit(0);

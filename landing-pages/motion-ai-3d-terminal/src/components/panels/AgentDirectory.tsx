@@ -80,12 +80,12 @@ export function AgentDirectory({
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
       <PanelHeader
         title="Agent Grid"
-        subtitle={`${total.toLocaleString()} / ${agentTotal.toLocaleString()} agents`}
+        subtitle={agentTotal > 0 ? `${total.toLocaleString()} / ${agentTotal.toLocaleString()} verified records` : "verified agent records unavailable"}
         accent="#5fe6a6"
         right={
           <span className="flex items-center gap-1.5 font-mono text-[8.5px] tracking-[0.12em] uppercase">
             <span className={`h-1.5 w-1.5 rounded-full ${loading ? "bg-iris" : "bg-mint"} ${loading ? "animate-pulse" : ""}`} />
-            <span className={loading ? "text-iris" : "text-mint"}>{loading ? "syncing" : "live"}</span>
+            <span className={loading ? "text-iris" : "text-mint"}>{loading ? "syncing" : agentTotal > 0 ? "available" : "unavailable"}</span>
           </span>
         }
       />
@@ -99,7 +99,7 @@ export function AgentDirectory({
               setQuery(event.target.value);
               setPage(1);
             }}
-            placeholder="search 550 agents · role · model"
+            placeholder="search verified agent records"
             className="w-full rounded-sm border border-line/80 bg-black/30 py-1 pr-2 pl-6 font-mono text-[10px] tracking-wide text-ink placeholder:text-muted/60 focus:border-iris/50 focus:outline-none"
           />
         </div>
@@ -272,7 +272,7 @@ export function AgentDirectory({
           >
             next
           </button>
-          <span className="ml-1 font-mono text-[8.5px] text-muted/70">12 / page · 550 total</span>
+          <span className="ml-1 font-mono text-[8.5px] text-muted/70">12 / page · verified records only</span>
         </div>
       </div>
     </div>

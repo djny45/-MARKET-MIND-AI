@@ -17,6 +17,7 @@ import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
 import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
 import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
+import { MarketStructureResearchPanel } from "@/components/panels/MarketStructureResearchPanel";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 
 const CLOCKS = [
@@ -354,6 +355,7 @@ export function TerminalShell({
         </div>
 
         {researchBars ? <ResearchBarStrip data={researchBars} /> : null}
+        {researchBars ? <MarketStructureResearchPanel data={researchBars} /> : null}
 
         <MarketStrip
           sessions={snapshot.sessions}

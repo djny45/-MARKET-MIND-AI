@@ -19,7 +19,7 @@ import { deriveSceneTelemetry } from "@/lib/scene";
  * ThreeUI `ConstellationField` (`gateway-flow`) rendered by <Scene />. Nothing
  * else draws. All 550 agents feed this one scene through aggregated telemetry:
  *
- *   speed     ← share of agents actively working the tape
+ *   speed     ← share of agents actively profiles the tape
  *   opacity   ← signal velocity across the swarm
  *   tint      ← selected desk colour (CSS `color` blend over the shader)
  *   density   ← pinned to the configured 1.00 (rebuilding the scene is costly)
@@ -31,11 +31,6 @@ export function ReactiveCore({
   signals,
   selectedMarket,
   onMarketChange,
-  onScan,
-  scanning,
-  autoScan,
-  onToggleAutoScan,
-  demoMode = false,
 }: {
   instrument: InstrumentView | undefined;
   stats: AgentStats;
@@ -43,11 +38,6 @@ export function ReactiveCore({
   signals: SignalView[];
   selectedMarket: MarketKey;
   onMarketChange: (market: MarketKey) => void;
-  onScan: () => void;
-  scanning: boolean;
-  autoScan: boolean;
-  onToggleAutoScan: () => void;
-  demoMode?: boolean;
 }) {
   const accent = FOCUS_COLOR[selectedMarket] ?? "#f6c76b";
 
@@ -109,7 +99,7 @@ export function ReactiveCore({
               </span>
             </div>
             <p className="mt-1 font-mono text-[9px] tracking-[0.15em] text-muted uppercase">
-              {stats.total.toLocaleString()} generated profiles driving one shader
+              {stats.total.toLocaleString()} static profile visualization · not autonomous execution
               <span className="text-iris"> · {Math.round(energy * 100)}% energy</span>
             </p>
           </div>
@@ -150,7 +140,7 @@ export function ReactiveCore({
         {/* ── agent lattice: every one of the 550, tinted per desk ──────── */}
         <div className="pointer-events-none absolute inset-x-3.5 bottom-[74px]">
           <div className="mb-1 flex items-center justify-between font-mono text-[8px] tracking-[0.14em] text-muted/80 uppercase">
-            <span>agent lattice · {visibleLattice.length} generated profiles</span>
+            <span>profile lattice · {visibleLattice.length} static profiles</span>
             <span className="text-aqua/80">desk tinted</span>
           </div>
           <div
@@ -177,38 +167,19 @@ export function ReactiveCore({
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
             <Metric label="speed" value={`${speed.toFixed(2)}×`} color="#a78bfa" />
             <Metric label="profiles" value={stats.total.toLocaleString()} color="#f6c76b" />
-            <Metric label="working" value={working.toString()} color="#5fe6a6" />
-            <Metric label="debating" value={stats.debating.toString()} color="#c4b5fd" />
-            <Metric label="signals" value={signals.length.toString()} color="#4fe6d8" />
-            <Metric label="acc" value={`${stats.avgAccuracy.toFixed(1)}%`} color="#7fa6ff" />
+            <Metric label="active profiles" value={working.toString()} color="#5fe6a6" />
+            <Metric label="profile groups" value={stats.byFocus.length.toString()} color="#c4b5fd" />
+            <Metric label="research records" value={signals.length.toString()} color="#4fe6d8" />
+            <Metric label="verified metrics" value="—" color="#7fa6ff" />
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onToggleAutoScan}
-              className="rounded-sm border px-1.5 py-1 font-mono text-[9px] tracking-[0.12em] uppercase transition-colors"
-              style={{
-                color: autoScan ? "#5fe6a6" : "#8a90ac",
-                borderColor: autoScan ? "rgba(95,230,166,0.5)" : "rgba(49,58,99,0.8)",
-                background: autoScan ? "rgba(95,230,166,0.1)" : "transparent",
-              }}
-            >
-              auto {autoScan ? "on" : "off"}
-            </button>
-            <button
-              type="button"
-              onClick={onScan}
-              disabled={scanning}
-              className="rounded-sm border border-iris/50 bg-iris/10 px-2 py-1 font-mono text-[9px] tracking-[0.12em] text-iris uppercase transition-colors hover:bg-iris/20 disabled:opacity-50"
-            >
-              {scanning ? "scanning…" : demoMode ? "simulate scan" : "run scan"}
-            </button>
+          <div className="font-mono text-[8px] tracking-[0.12em] text-muted uppercase">
+            research visualization · no simulated scans
           </div>
         </div>
 
         {/* side rail */}
         <div className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 space-y-1">
-          {["550-AGENT MESH", "REACTIVE SHADER", "ONE SURFACE"].map((label, index) => (
+          {["PROFILE MESH", "REACTIVE SHADER", "ONE SURFACE"].map((label, index) => (
             <div key={label} className="flex items-center gap-1.5">
               <span className="h-1 w-1 rounded-full" style={{ background: accent, opacity: 1 - index * 0.28 }} />
               <span className="font-mono text-[8px] tracking-[0.18em] text-muted/80">{label}</span>

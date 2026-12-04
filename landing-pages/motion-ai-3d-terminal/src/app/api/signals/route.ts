@@ -1,27 +1,16 @@
-import { isDatabaseConfigured, withDatabaseTimeout } from "@/db";
-import { buildDemoSnapshot } from "@/lib/demoSnapshot";
-import { getRecentSignals } from "@/lib/engine";
+import { NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-const NO_STORE = { headers: { "Cache-Control": "no-store" } };
-
-function demoSignals(limit: number) {
-  // Read-only synthetic fallback; never claims database connectivity.
-  return Response.json(
-    { signals: buildDemoSnapshot().signals.slice(0, limit), dataOrigin: "demo-synthetic", demo: true },
-    NO_STORE,
+/** No synthetic or database-simulated signal feed is served. */
+export async function GET() {
+  return NextResponse.json(
+    {
+      status: "unavailable",
+      detail: "No verified provider-backed research signals are connected.",
+      signals: [],
+      dataOrigin: "unavailable",
+    },
+    { status: 503, headers: { "Cache-Control": "no-store" } },
   );
-}
-
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const limit = Math.min(80, Math.max(1, Number(url.searchParams.get("limit") ?? "24") || 24));
-  if (!isDatabaseConfigured()) return demoSignals(limit);
-  try {
-    const signals = await withDatabaseTimeout(getRecentSignals(limit));
-    return Response.json({ signals, dataOrigin: "database-simulated" }, NO_STORE);
-  } catch {
-    return demoSignals(limit);
-  }
 }

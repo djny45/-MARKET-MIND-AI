@@ -27,7 +27,7 @@ from .user_session_middleware import (
     clear_session_cookies,
     set_session_cookies,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Any, Literal
 import hashlib
 import json
@@ -80,6 +80,7 @@ from . import social_sources
 from pathlib import Path
 from urllib.parse import urlparse
 from . import indicators
+from .market_structure import analyze_market_structure
 from .volume_indicators import calculate_volume_indicators
 from .liquidity_indicators import calculate_volume_profile
 from .performance import performance_metrics
@@ -390,6 +391,19 @@ class AgentUpdateProposalRequest(BaseModel):
 class IndicatorRequest(BaseModel):
  values: list[float] = Field(min_length=2)
  period: int = Field(default=14, ge=1, le=10000)
+
+
+class MarketStructureRequest(BaseModel):
+ high: list[float] = Field(min_length=3, max_length=10000)
+ low: list[float] = Field(min_length=3, max_length=10000)
+ close: list[float] = Field(min_length=3, max_length=10000)
+ swing_length: int = Field(default=3, ge=1, le=100)
+
+ @model_validator(mode="after")
+ def validate_equal_lengths(self):
+  if len({len(self.high), len(self.low), len(self.close)}) != 1:
+   raise ValueError("high, low, and close must have equal lengths")
+  return self
 
 class VolumeIndicatorRequest(BaseModel):
  high: list[float] = Field(min_length=2, max_length=10000)
@@ -2865,6 +2879,16 @@ def calculate(request: IndicatorRequest):
  except ValueError as exc:
   raise HTTPException(status_code=400,detail=str(exc)) from exc
 
+@app.post("/api/research/market-structure")
+def research_market_structure(request: MarketStructureRequest):
+ """Calculate confirmed market-structure observations; no predictions or orders."""
+ try:
+  return analyze_market_structure(
+   request.high, request.low, request.close, swing_length=request.swing_length,
+  )
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 class PerformanceRequest(BaseModel):
  values: list[float] = Field(min_length=3)
  benchmark: list[float] | None = None
@@ -3264,6 +3288,74 @@ def research_chart(symbol: str, interval: str = "1d", limit: int = 500):
   return build_chart_report(history)
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+@app.get("/api/terminal/research-bars")
+def terminal_research_bars(
+ symbol: str,
+ market_group: str,
+ interval: str = "15m",
+ limit: int = 500,
+):
+ """Read-only retrieval of stored historical OHLCV bars."""
+ if not symbol.strip() or len(symbol) > 32:
+  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
+ if interval not in ("15m", "1h", "4h", "1d"):
+  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
+ if not 1 <= limit <= 500:
+  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
+ if market_group not in ("india", "us", "crypto", "forex"):
+  raise HTTPException(status_code=400, detail="unsupported historical market group")
+ history = market_store.get_bars(symbol, interval, limit)
+ return {
+  "symbol": symbol.strip().upper(),
+  "interval": interval,
+  "available": bool(history.get("bars")),
+  **history,
+  "data_note": "Stored historical research bars only. No provider request is made by this GET route.",
+  "execution": {"broker_execution": False, "real_money": False, "order_routing": False},
+ }
+
+
+@app.post("/api/terminal/research-bars")
+def refresh_terminal_research_bars(
+ symbol: str,
+ market_group: str,
+ interval: str = "15m",
+ limit: int = 500,
+ venue: str = "",
+ _principal: Any = Depends(require_user_role("analyst")),
+):
+ """Explicitly refresh and persist historical bars; analyst access required."""
+ if not symbol.strip() or len(symbol) > 32:
+  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
+ if interval not in ("15m", "1h", "4h", "1d"):
+  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
+ if not 1 <= limit <= 500:
+  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
+ try:
+  ingestion = ingest_four_market_bars(
+   symbol, market_group, interval, limit, venue,
+  )
+  history = market_store.get_bars(symbol, interval, limit)
+ except (ValueError, FourMarketIngestionError) as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ except Exception as exc:  # noqa: BLE001 - provider or storage failures are explicit
+  raise HTTPException(status_code=502, detail="historical research provider/storage unavailable: " + str(exc)) from exc
+ return {
+  "symbol": symbol.strip().upper(),
+  "interval": interval,
+  "available": bool(history.get("bars")),
+  **history,
+  "ingestion": {
+   "source": ingestion.get("source"),
+   "status": ingestion.get("status"),
+   "retrieved_at": ingestion.get("retrieved_at"),
+   "warnings": ingestion.get("warnings", []),
+  },
+  "data_note": "Historical provider observations only. No LIVE status is inferred.",
+  "execution": {"broker_execution": False, "real_money": False, "order_routing": False},
+ }
+
 
 @app.get("/api/market-data/history")
 def market_data_history(symbol: str, interval: str = "1d", limit: int = 500):

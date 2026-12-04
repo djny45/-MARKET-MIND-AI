@@ -1,15 +1,12 @@
 /**
- * Single entry point for market snapshots.
+ * Market snapshot provider gate.
  *
- * Tries the real (simulated, database-backed) engine first. If PostgreSQL is
- * missing or unreachable, falls back to a clearly-labelled read-only
- * synthetic demo snapshot so the terminal stays usable. This never claims
- * database connectivity it does not have.
+ * The former local engine produces simulated market data. It is deliberately
+ * not called by the terminal until a verified provider-backed snapshot
+ * service is connected. Keep the shell renderable with an empty, explicit
+ * unavailable snapshot; never substitute synthetic prices or signals.
  */
-
-import { isDatabaseConfigured, withDatabaseTimeout } from "@/db";
-import { buildDemoSnapshot } from "./demoSnapshot";
-import { getSnapshot } from "./engine";
+import { marketSessions } from "./market";
 import type { MarketSnapshot } from "./types";
 
 export type SnapshotResult = {
@@ -18,33 +15,31 @@ export type SnapshotResult = {
   reason: string | null;
 };
 
-/** Fixed, non-sensitive reason: no host, port or internal topology is exposed. */
-const DEMO_REASON = "database unavailable or not configured";
-
-function demoResult(): SnapshotResult {
-  return { snapshot: buildDemoSnapshot(), demo: true, reason: DEMO_REASON };
-}
-
-/**
- * Load a snapshot with a bounded first attempt and at most one bounded retry.
- * A missing DATABASE_URL needs no retry at all; a hung or black-holed
- * database can never leave the page waiting forever. After the deadline the
- * labelled read-only demo snapshot is served instead.
- */
 export async function loadSnapshot(): Promise<SnapshotResult> {
-  if (!isDatabaseConfigured()) return demoResult();
-
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    try {
-      const snapshot = await withDatabaseTimeout(getSnapshot());
-      return { snapshot, demo: false, reason: null };
-    } catch (error) {
-      const detail = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
-      console.warn(
-        `database snapshot attempt ${attempt} failed${attempt === 1 ? "; retrying" : "; using labelled synthetic demo"}:`,
-        detail,
-      );
-    }
-  }
-  return demoResult();
+  return {
+    snapshot: {
+      dataOrigin: "unavailable",
+      asOf: new Date().toISOString(),
+      instruments: [],
+      sessions: marketSessions(),
+      consensus: [],
+      agents: {
+        total: 0,
+        active: 0,
+        scanning: 0,
+        debating: 0,
+        idle: 0,
+        riskHold: 0,
+        avgAccuracy: 0,
+        totalSignals: 0,
+        avgLatency: 0,
+        byFocus: [],
+        aggregatePnl: 0,
+      },
+      signals: [],
+      leaderboard: [],
+    },
+    demo: true,
+    reason: "No verified provider-backed market snapshot service is connected.",
+  };
 }

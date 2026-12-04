@@ -194,11 +194,6 @@ async function createSignals(count: number, marketFilter?: MarketKey): Promise<S
   return created;
 }
 
-export async function generateSignals(count: number): Promise<SignalView[]> {
-  await ensureSeeded();
-  return createSignals(count);
-}
-
 function buildConsensus(recent: SignalView[]): ConsensusView[] {
   return MARKETS.map((market) => {
     const relevant = recent.filter((signal) => signal.market === market.key);
@@ -260,91 +255,38 @@ async function getAgentStats(): Promise<AgentStats> {
 
 export async function getSnapshot(): Promise<MarketSnapshot> {
   await advanceMarket();
-
   const [instrumentRows, candleRows, agentStats, initialSignals, leaderboardRows] = await Promise.all([
     db.select().from(instruments),
-    db
-      .select({
-        instrumentId: candles.instrumentId,
-        price: candles.price,
-        ts: candles.ts,
-      })
-      .from(candles)
-      .where(gte(candles.ts, new Date(Date.now() - 3 * 60 * 60 * 1000)))
-      .orderBy(desc(candles.ts))
-      .limit(1_200),
+    db.select().from(candles).orderBy(desc(candles.ts)).limit(1000),
     getAgentStats(),
     getRecentSignals(220),
-    db.select().from(agents).orderBy(desc(agents.accuracy)).limit(6),
+    db.select().from(agents).orderBy(desc(agents.pnl)).limit(12),
   ]);
-
-  let recentSignals = initialSignals;
-  const uncovered = MARKETS.map((market) => market.key).filter(
-    (market) => !recentSignals.some((signal) => signal.market === market),
-  );
-  if (uncovered.length > 0) {
-    for (const market of uncovered) {
-      await createSignals(3, market);
-    }
-    recentSignals = await getRecentSignals(220);
-  }
-
-  const sparkByInstrument = new Map<number, number[]>();
-  for (const candle of candleRows) {
-    const list = sparkByInstrument.get(candle.instrumentId) ?? [];
-    if (list.length < 56) list.push(candle.price);
-    sparkByInstrument.set(candle.instrumentId, list);
-  }
-
-  const instrumentViews: InstrumentView[] = instrumentRows
-    .map((row) => {
-      const change = row.price - row.prevClose;
-      const spark = (sparkByInstrument.get(row.id) ?? []).slice().reverse();
-      return {
-        id: row.id,
-        symbol: row.symbol,
-        name: row.name,
-        market: (isMarketKey(row.market) ? row.market : "gold") as MarketKey,
-        kind: row.kind,
-        currency: row.currency,
-        unit: row.unit,
-        decimals: row.decimals,
-        price: row.price,
-        prevClose: row.prevClose,
-        dayHigh: row.dayHigh,
-        dayLow: row.dayLow,
-        volume: row.volume,
-        change,
-        changePct: (change / row.prevClose) * 100,
-        sparkline: spark.length > 1 ? [...spark, row.price] : [row.prevClose, row.price],
-      };
-    })
-    .sort(
-      (a, b) =>
-        MARKETS.findIndex((market) => market.key === a.market) -
-        MARKETS.findIndex((market) => market.key === b.market),
-    );
-
+  const latest = new Map<number, typeof candles.$inferSelect>();
+  for (const row of candleRows) if (!latest.has(row.instrumentId)) latest.set(row.instrumentId,row);
+  const instrumentViews: InstrumentView[] = instrumentRows.map(row => {
+    const price = Number(row.price);
+    const previous = Number(row.prevClose);
+    return {
+      id: row.id, symbol: row.symbol, name: row.name, market: row.market as MarketKey,
+      kind: row.kind, currency: row.currency, unit: row.unit, decimals: row.decimals,
+      price, prevClose: previous, dayHigh: Number(row.dayHigh), dayLow: Number(row.dayLow),
+      volume: Number(row.volume), change: price-previous,
+      changePct: previous ? ((price-previous)/previous)*100 : 0,
+      sparkline: latest.has(row.id) ? [Number(latest.get(row.id)!.price)] : [],
+    };
+  });
   return {
-    dataOrigin: "database-simulated",
+    dataOrigin: "provider-observations",
     asOf: new Date().toISOString(),
     instruments: instrumentViews,
     sessions: marketSessions(),
-    consensus: buildConsensus(recentSignals),
+    consensus: buildConsensus(initialSignals),
     agents: agentStats,
-    signals: recentSignals.slice(0, 14),
+    signals: initialSignals,
     leaderboard: leaderboardRows.map(toAgentView),
   };
 }
-
-export type AgentQuery = {
-  q?: string;
-  focus?: string;
-  status?: string;
-  sort?: string;
-  page?: number;
-  perPage?: number;
-};
 
 export async function listAgents(query: AgentQuery): Promise<{
   items: AgentView[];

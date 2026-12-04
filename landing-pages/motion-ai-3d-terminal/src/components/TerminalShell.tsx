@@ -38,7 +38,7 @@ export function TerminalShell({
   initialSnapshot: MarketSnapshot;
 }) {
   const [snapshot, setSnapshot] = useState<MarketSnapshot>(initialSnapshot);
-  const unavailable = initialSnapshot.dataOrigin === "unavailable";
+  const unavailable = snapshot.dataOrigin !== "provider-verified";
   const [selectedSymbol, setSelectedSymbol] = useState(
     initialSnapshot.instruments.find((item) => item.market === "gold")?.symbol ??
       initialSnapshot.instruments[0]?.symbol ??
@@ -49,7 +49,7 @@ export function TerminalShell({
   const [autoScan, setAutoScan] = useState(false);
   const [drawerAgent, setDrawerAgent] = useState<number | null>(null);
   const [now, setNow] = useState<Date | null>(null);
-  const [connection, setConnection] = useState<"unavailable" | "stale" | "offline">("unavailable");
+  const [connection, setConnection] = useState<"verified" | "unavailable" | "stale" | "offline">("unavailable");
   const [backend, setBackend] = useState<BackendSnapshot | null>(null);
   const scanningRef = useRef(false);
 
@@ -78,7 +78,7 @@ export function TerminalShell({
         const payload = (await response.json()) as MarketSnapshot;
         if (cancelled) return;
         setSnapshot(payload);
-        setConnection("unavailable");
+        setConnection(payload.dataOrigin === "provider-verified" ? "verified" : "unavailable");
       } catch (error) {
         if ((error as Error).name === "AbortError" || cancelled) return;
         setConnection((current) => (current === "unavailable" ? "offline" : "stale"));
@@ -252,12 +252,12 @@ export function TerminalShell({
                 <span
                   className="h-1.5 w-1.5 rounded-full"
                   style={{
-                    background: connection === "offline" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#7d8994",
-                    boxShadow: `0 0 8px ${connection === "offline" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#7d8994"}`,
+                    background: connection === "verified" ? "#5fe6a6" : connection === "offline" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#7d8994",
+                    boxShadow: `0 0 8px ${connection === "verified" ? "#5fe6a6" : connection === "offline" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#7d8994"}`,
                   }}
                 />
                 <span className="font-mono text-[8.5px] tracking-[0.14em] text-muted uppercase">
-                  {connection === "offline" ? "offline · retrying" : connection === "stale" ? "stale feed · resyncing" : "market data unavailable"}
+                  {connection === "verified" ? "provider feed verified" : connection === "offline" ? "offline · retrying" : connection === "stale" ? "stale feed · resyncing" : "market data unavailable"}
                 </span>
               </div>
               <div className="hidden rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:block">
@@ -293,7 +293,7 @@ verified market observations unavailable · no generated prices are displayed
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="rounded-sm border border-iris/30 bg-iris/[0.07] px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.16em] text-iris uppercase">
-              research · provider data unavailable
+              {unavailable ? "research · provider data unavailable" : "research · verified provider observations"}
             </span>
             <span className="font-mono text-[8.5px] tracking-[0.12em] text-muted uppercase">
               gold · silver · crude · forex · usa · india · crypto
@@ -376,7 +376,7 @@ verified market observations unavailable · no generated prices are displayed
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 py-3 font-mono text-[8.5px] tracking-[0.12em] text-muted/70 uppercase">
           <span>
-            market mind ai · verified market data unavailable · no agent activity or performance metrics are published
+            market mind ai · {unavailable ? "verified market data unavailable" : "provider-verified market observations"} · no agent activity or performance metrics are published
           </span>
           <span className="flex items-center gap-2">
             <span className="text-muted">agent telemetry unavailable</span>

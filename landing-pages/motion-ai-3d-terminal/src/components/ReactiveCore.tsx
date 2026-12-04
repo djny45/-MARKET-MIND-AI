@@ -9,19 +9,14 @@ import {
 } from "@/lib/ui";
 import { MARKETS, type MarketKey } from "@/lib/market";
 import type { AgentStats, ConsensusView, InstrumentView, SignalView } from "@/lib/types";
-import { deriveSceneTelemetry } from "@/lib/scene";
+
 
 /**
  * The single reactive 3D element of the terminal.
  *
  * There is exactly one WebGL/canvas surface on the page: the registered
  * ThreeUI `ConstellationField` (`gateway-flow`) rendered by <Scene />. Nothing
- * else draws. All 550 agents feed this one scene through aggregated telemetry:
- *
- *   speed     ← share of agents actively working the tape
- *   opacity   ← signal velocity across the swarm
- *   tint      ← selected desk colour (CSS `color` blend over the shader)
- *   density   ← pinned to the configured 1.00 (rebuilding the scene is costly)
+ * else draws. The scene is a visual workspace and does not imply agent activity.
  */
 export function ReactiveCore({
   instrument,
@@ -51,9 +46,11 @@ export function ReactiveCore({
   const accent = FOCUS_COLOR[selectedMarket] ?? "#f6c76b";
 
   // ---- swarm → scene telemetry -------------------------------------------
-  const { energy, speed, opacity } = deriveSceneTelemetry(stats, signals.length);
+  const energy = 0.18;
+  const speed = 1;
+  const opacity = 0.5;
 
-  // Stable, memoised lattice of all 550 agents (grouped per desk).
+  // Display only records actually returned by the API.
   const lattice = useMemo(() => {
     const groups = stats.byFocus.filter((row) => row.count > 0);
     const cells: { key: string; color: string; focus: string }[] = [];
@@ -108,7 +105,7 @@ export function ReactiveCore({
               </span>
             </div>
             <p className="mt-1 font-mono text-[9px] tracking-[0.15em] text-muted uppercase">
-              {stats.total.toLocaleString()} sourced agent records
+              {stats.total.toLocaleString()} verified agent records
               <span className="text-iris"> · {Math.round(energy * 100)}% energy</span>
             </p>
           </div>
@@ -146,7 +143,7 @@ export function ReactiveCore({
           </div>
         </div>
 
-        {/* ── agent lattice: every one of the 550, tinted per desk ──────── */}
+        {/* Agent records, when provider-backed records are available. */}
         <div className="pointer-events-none absolute inset-x-3.5 bottom-[74px]">
           <div className="mb-1 flex items-center justify-between font-mono text-[8px] tracking-[0.14em] text-muted/80 uppercase">
             <span>agent records · {visibleLattice.length}</span>
@@ -207,7 +204,7 @@ export function ReactiveCore({
 
         {/* side rail */}
         <div className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 space-y-1">
-          {["550-AGENT MESH", "REACTIVE SHADER", "ONE SURFACE"].map((label, index) => (
+          {["MARKET RESEARCH", "REACTIVE SHADER", "ONE SURFACE"].map((label, index) => (
             <div key={label} className="flex items-center gap-1.5">
               <span className="h-1 w-1 rounded-full" style={{ background: accent, opacity: 1 - index * 0.28 }} />
               <span className="font-mono text-[8px] tracking-[0.18em] text-muted/80">{label}</span>

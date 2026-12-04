@@ -93,7 +93,7 @@ export function ConsensusBoard({
         </div>
         <div className="mt-2 grid grid-cols-3 gap-2">
           <MiniStat label="Generated profiles" value={stats.total.toString()} />
-          <MiniStat label="Accuracy" value="not verified" />
+          <MiniStat label="Accuracy" value="not measured" />
           <MiniStat label="P&L" value="not measured" />
         </div>
         <div className="mt-2 flex flex-wrap gap-1">

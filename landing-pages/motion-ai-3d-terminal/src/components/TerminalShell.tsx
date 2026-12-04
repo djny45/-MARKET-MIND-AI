@@ -292,52 +292,61 @@ export function TerminalShell({
         <FiveMarketQuotes />
         <ResearchSkillLibrary />
 
-        <div className="grid grid-cols-12 gap-3">
-          <div className="order-2 col-span-12 xl:order-1 xl:col-span-3">
-            <Watchlist
-              instruments={snapshot.instruments}
-              sessions={snapshot.sessions}
-              selectedSymbol={selectedInstrument?.symbol ?? ""}
-              selectedMarket={selectedMarket}
-              onSelect={handleSelectInstrument}
-              onMarketChange={handleMarketChange}
-            />
+        {snapshot.instruments.length > 0 ? (
+          <div className="grid grid-cols-12 gap-3">
+            <div className="order-2 col-span-12 xl:order-1 xl:col-span-3">
+              <Watchlist
+                instruments={snapshot.instruments}
+                sessions={snapshot.sessions}
+                selectedSymbol={selectedInstrument?.symbol ?? ""}
+                selectedMarket={selectedMarket}
+                onSelect={handleSelectInstrument}
+                onMarketChange={handleMarketChange}
+              />
+            </div>
+            <div className="order-1 col-span-12 space-y-3 xl:order-2 xl:col-span-6">
+              <ReactiveCore
+                instrument={selectedInstrument}
+                stats={snapshot.agents}
+                consensus={snapshot.consensus}
+                signals={snapshot.signals}
+                selectedMarket={selectedMarket}
+                onMarketChange={handleMarketChange}
+              />
+              <CoreTelemetry
+                stats={snapshot.agents}
+                leaderboard={snapshot.leaderboard}
+                signals={snapshot.signals}
+                onOpenAgent={setDrawerAgent}
+              />
+            </div>
+            <div className="order-3 col-span-12 space-y-3 xl:col-span-3">
+              <ConsensusBoard consensus={snapshot.consensus} stats={snapshot.agents} focus={selectedMarket} />
+              {selectedInstrument ? (
+                <AssetCard instrument={selectedInstrument} onOpenDesk={() => handleMarketChange(selectedInstrument.market)} />
+              ) : null}
+            </div>
           </div>
-          <div className="order-1 col-span-12 space-y-3 xl:order-2 xl:col-span-6">
-            <ReactiveCore
-              instrument={selectedInstrument}
-              stats={snapshot.agents}
-              consensus={snapshot.consensus}
-              signals={snapshot.signals}
-              selectedMarket={selectedMarket}
-              onMarketChange={handleMarketChange}
-            />
-            <CoreTelemetry
-              stats={snapshot.agents}
-              leaderboard={snapshot.leaderboard}
-              signals={snapshot.signals}
-              onOpenAgent={setDrawerAgent}
-            />
+        ) : (
+          <div className="panel rounded-xl border border-line/70 p-5 text-center">
+            <div className="font-mono text-xs tracking-[0.14em] text-ink uppercase">No verified market snapshot</div>
+            <p className="mt-2 font-mono text-[10px] text-muted">Quotes remain above. Watchlist and agent analytics will appear only when verified provider-backed records are connected.</p>
           </div>
-          <div className="order-3 col-span-12 space-y-3 xl:col-span-3">
-            <ConsensusBoard consensus={snapshot.consensus} stats={snapshot.agents} focus={selectedMarket} />
-            {selectedInstrument ? (
-              <AssetCard instrument={selectedInstrument} onOpenDesk={() => handleMarketChange(selectedInstrument.market)} />
+        )}
+        {snapshot.signals.length > 0 || snapshot.leaderboard.length > 0 ? (
+          <div className="grid grid-cols-12 gap-3">
+            {snapshot.signals.length > 0 ? (
+              <div className="col-span-12 lg:col-span-5">
+                <SignalFeed signals={snapshot.signals} onOpenAgent={setDrawerAgent} />
+              </div>
+            ) : null}
+            {snapshot.leaderboard.length > 0 ? (
+              <div className="col-span-12 lg:col-span-7">
+                <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} />
+              </div>
             ) : null}
           </div>
-        </div>
-
-        <div className="grid grid-cols-12 gap-3">
-          <div className="col-span-12 lg:col-span-5">
-            <SignalFeed
-              signals={snapshot.signals}
-              onOpenAgent={setDrawerAgent}
-            />
-          </div>
-          <div className="col-span-12 lg:col-span-7">
-            <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} />
-          </div>
-        </div>
+        ) : null}
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 py-3 font-mono text-[8.5px] tracking-[0.12em] text-muted/70 uppercase">
           <span>

@@ -80,13 +80,13 @@ export function MarketStrip({
                 {session?.label ?? "—"}
               </span>
             </div>
-            <div className="mt-1.5 flex items-end justify-between gap-2">
-              <div>
-                <div className="font-mono text-[15px] font-semibold tabular-nums" style={{ color: "#8a90ac" }}>
+            <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <div className="min-w-0">
+                <div className="break-words font-mono text-[10px] font-semibold tracking-[0.08em] text-muted uppercase sm:text-[11px]">
                   NO VERIFIED QUOTE
                 </div>
                 <div className="font-mono text-[8px] tracking-[0.1em] text-muted/80 uppercase">
-                  {own.length} simulated instruments · {agentCounts[market.key] ?? 0} generated profiles
+                  {own.length} reference instruments · generated profiles are not live
                 </div>
               </div>
               <div className="text-right">
@@ -99,14 +99,8 @@ export function MarketStrip({
                 </div>
               </div>
             </div>
-            <div className="mt-1.5 h-[2px] w-full overflow-hidden rounded-full bg-white/[0.06]">
-              <div
-                className="h-full rounded-full transition-all duration-700"
-                style={{
-                  width: "6%",
-                  background: `linear-gradient(90deg, ${accent}44, ${accent})`,
-                }}
-              />
+            <div className="mt-1.5 border-t border-line/40 pt-1 font-mono text-[7px] tracking-[0.1em] text-muted/60 uppercase">
+              Quote coverage unavailable · not a measured metric
             </div>
           </button>
         );

@@ -1,13 +1,9 @@
 /**
  * Optional, server-side, read-only bridge to operator-attested research bars.
  *
- * This is deliberately NOT the terminal's PostgreSQL `DATABASE_URL`. It reads
- * the local backend SQLite database only when MARKET_MIND_RESEARCH_DB is set
- * to an explicit path. It never writes, never logs the path/DSN, and never
- * leaves this module: browsers receive only the selected public research bars.
- *
- * Data is labelled `binance-public-research`: a 15-minute public-exchange
- * research feed, not a licensed real-time feed and not execution-grade.
+ * This reads only an explicitly configured local SQLite research database.
+ * It never writes, logs its path, or exposes database credentials to browsers.
+ * An absent database is an explicit unavailable state, not an empty live feed.
  */
 
 import { DatabaseSync } from "node:sqlite";
@@ -29,22 +25,22 @@ export type ResearchBar = {
 export type ResearchBarsResult = {
   enabled: boolean;
   available: boolean;
-  dataOrigin: "binance-public-research";
+  dataOrigin: "operator-attested-research";
   bars: ResearchBar[];
   asOf: string | null;
-  /** Minutes between the newest bar timestamp and its retrieval time. */
   freshnessMinutes: number | null;
   stale: boolean;
   detail: string;
 };
 
 const STALE_AFTER_MINUTES = 60;
+const APPROVED_SOURCE = "binance-public";
 
-function empty(disabled: boolean, detail: string): ResearchBarsResult {
+function unavailable(enabled: boolean, detail: string): ResearchBarsResult {
   return {
-    enabled: !disabled,
+    enabled,
     available: false,
-    dataOrigin: "binance-public-research",
+    dataOrigin: "operator-attested-research",
     bars: [],
     asOf: null,
     freshnessMinutes: null,
@@ -53,27 +49,36 @@ function empty(disabled: boolean, detail: string): ResearchBarsResult {
   };
 }
 
+function validTimestamp(value: string): boolean {
+  return Number.isFinite(Date.parse(value));
+}
+
 /**
- * Read the latest attested live bars for the requested symbols.
- * Returns a disabled/unavailable result instead of throwing so the terminal
- * remains fully functional without this optional research database.
+ * Return a homogeneous, provenance-safe series. Mixed, synthetic, delayed,
+ * historical, malformed, or stale rows are never relabelled as live.
  */
 export function readResearchBars(symbols: string[]): ResearchBarsResult {
   const path = process.env.MARKET_MIND_RESEARCH_DB?.trim();
-  if (!path) return empty(true, "MARKET_MIND_RESEARCH_DB is not set; research bars unavailable.");
-  if (symbols.length === 0) return empty(false, "No symbols requested.");
+  if (!path) {
+    return unavailable(false, "MARKET_MIND_RESEARCH_DB is not set; research bars unavailable.");
+  }
+  const normalizedSymbols = [...new Set(symbols.map((item) => item.trim().toUpperCase()))]
+    .filter((item) => /^[A-Z0-9/]{3,20}$/.test(item))
+    .slice(0, 12);
+  if (normalizedSymbols.length === 0) {
+    return unavailable(true, "No valid symbols requested.");
+  }
 
   let db: DatabaseSync | null = null;
   try {
     db = new DatabaseSync(path, { readOnly: true });
-    // Fail closed on any non-attested source: only this exact source/status is read.
-    const placeholders = symbols.map(() => "?").join(",");
+    const placeholders = normalizedSymbols.map(() => "?").join(", ");
     const rows = db.prepare(
       `SELECT symbol, interval, open, high, low, close, volume, timestamp, retrieved_at, source, status
        FROM market_bars
-       WHERE source = 'binance-public' AND status = 'live' AND symbol IN (${placeholders})
-       ORDER BY timestamp DESC`,
-    ).all(...symbols) as {
+       WHERE source = ? AND status = 'live' AND symbol IN (${placeholders})
+       ORDER BY symbol ASC, interval ASC, timestamp DESC`,
+    ).all(APPROVED_SOURCE, ...normalizedSymbols) as {
       symbol: string;
       interval: string;
       timestamp: string;
@@ -87,47 +92,70 @@ export function readResearchBars(symbols: string[]): ResearchBarsResult {
       status: string;
     }[];
 
-    const bars: ResearchBar[] = rows.map((row) => ({
-      symbol: row.symbol,
-      interval: row.interval,
-      timestamp: row.timestamp,
-      retrievedAt: row.retrieved_at,
-      open: Number(row.open),
-      high: Number(row.high),
-      low: Number(row.low),
-      close: Number(row.close),
-      volume: Number(row.volume),
-      source: row.source,
-      status: row.status,
-    }));
-    if (bars.length === 0) {
-      return { ...empty(false, "No attested live research bars found."), enabled: true };
+    const now = Date.now();
+    const bars: ResearchBar[] = [];
+    for (const row of rows) {
+      const values = [row.open, row.high, row.low, row.close, row.volume].map(Number);
+      const [open, high, low, close, volume] = values;
+      if (
+        row.source !== APPROVED_SOURCE ||
+        row.status !== "live" ||
+        !["15m"].includes(row.interval) ||
+        !validTimestamp(row.timestamp) ||
+        !validTimestamp(row.retrieved_at) ||
+        !values.every(Number.isFinite) ||
+        low <= 0 ||
+        high < Math.max(open, low, close) ||
+        low > Math.min(open, high, close) ||
+        volume < 0
+      ) continue;
+      const ageMinutes = (now - Date.parse(row.retrieved_at)) / 60_000;
+      const barLagMinutes = (Date.parse(row.retrieved_at) - Date.parse(row.timestamp)) / 60_000;
+      if (ageMinutes < -2 || ageMinutes > STALE_AFTER_MINUTES || barLagMinutes < -2 || barLagMinutes > STALE_AFTER_MINUTES) continue;
+      bars.push({
+        symbol: row.symbol,
+        interval: row.interval,
+        timestamp: row.timestamp,
+        retrievedAt: row.retrieved_at,
+        open, high, low, close, volume,
+        source: row.source,
+        status: row.status,
+      });
     }
 
-    const newest = bars[0];
-    const asOf = newest.retrievedAt;
+    if (bars.length === 0) {
+      return unavailable(true, "No fresh, valid, operator-attested 15m Binance research bars found.");
+    }
+
+    const bySeries = new Map<string, ResearchBar[]>();
+    for (const bar of bars) {
+      const key = `${bar.symbol}:${bar.interval}`;
+      const series = bySeries.get(key) ?? [];
+      series.push(bar);
+      bySeries.set(key, series);
+    }
+    const selected = [...bySeries.values()].flatMap((series) =>
+      series.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)).slice(-500)
+    ).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    const newest = selected.reduce((latest, bar) =>
+      Date.parse(bar.retrievedAt) > Date.parse(latest.retrievedAt) ? bar : latest
+    );
     const freshnessMinutes = Math.max(
       0,
       Math.round((Date.parse(newest.retrievedAt) - Date.parse(newest.timestamp)) / 60_000),
     );
-    // Also guard against an old retrieval regardless of bar timestamp.
-    const retrievalAgeMinutes = Math.max(0, Math.round((Date.now() - Date.parse(newest.retrievedAt)) / 60_000));
-    const stale = retrievalAgeMinutes > STALE_AFTER_MINUTES || freshnessMinutes > STALE_AFTER_MINUTES;
     return {
       enabled: true,
       available: true,
-      dataOrigin: "binance-public-research",
-      bars,
-      asOf,
+      dataOrigin: "operator-attested-research",
+      bars: selected,
+      asOf: newest.retrievedAt,
       freshnessMinutes,
-      stale,
-      detail: stale
-        ? `Attested research bars are stale (last retrieved ${retrievalAgeMinutes} min ago).`
-        : "Operator-attested binance-public 15m research bars. Not live/execution-grade data.",
+      stale: false,
+      detail: "Fresh operator-attested Binance public 15m research bars. Not licensed real-time or execution-grade data.",
     };
   } catch {
-    // Never expose the path, SQL or exception text to the browser.
-    return { ...empty(false, "Research bar database could not be read."), enabled: true };
+    return unavailable(true, "Research bar database could not be read or did not match the expected schema.");
   } finally {
     db?.close();
   }

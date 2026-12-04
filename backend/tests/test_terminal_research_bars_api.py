@@ -71,7 +71,7 @@ class TerminalResearchBarsAPITests(unittest.TestCase):
             "retrieved_at": "2026-12-04T00:00:00+00:00",
             "warnings": ["Volume not provided by public OHLC endpoint."],
         }
-        with patch("app.main.market_store.get_bars", side_effect=[empty, stored]), \
+        with patch("app.main.market_store.get_bars", return_value=stored) as read, \
              patch("app.main.ingest_four_market_bars", return_value=ingestion) as ingest:
             response = self.client.post(
                 "/api/terminal/research-bars",
@@ -84,6 +84,7 @@ class TerminalResearchBarsAPITests(unittest.TestCase):
         self.assertEqual(payload["bars"][0]["source"], "coingecko-public")
         self.assertFalse(payload["execution"]["broker_execution"])
         ingest.assert_called_once_with("BTCUSD", "crypto", "15m", 500, "")
+        read.assert_called_once_with("BTCUSD", "15m", 500)
 
     def test_rejects_invalid_group_without_provider_call(self):
         with patch("app.main.market_store.get_bars") as read, \

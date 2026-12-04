@@ -85,7 +85,7 @@ export type AgentStats = {
 };
 
 /** Origin label shown in the UI: database-backed simulation or synthetic demo. */
-export type DataOrigin = "database-simulated" | "demo-synthetic";
+export type DataOrigin = "database-simulated" | "demo-synthetic" | "unavailable";
 
 export type MarketSnapshot = {
   dataOrigin: DataOrigin;

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FocusBadge, Meter, PanelHeader, StatusPill } from "@/components/ui";
-import { FOCUS_COLOR, formatMoney } from "@/lib/ui";
+import { FOCUS_COLOR } from "@/lib/ui";
 import type { AgentView } from "@/lib/types";
 
 type AgentListResponse = {
@@ -32,7 +32,7 @@ export function AgentDirectory({
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState("all");
   const [status, setStatus] = useState("all");
-  const [sort, setSort] = useState("accuracy");
+  const [sort, setSort] = useState("name");
   const [page, setPage] = useState(1);
   const [data, setData] = useState<AgentListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,13 +76,13 @@ export function AgentDirectory({
 
   const items = data?.items ?? [];
   const totalPages = data?.totalPages ?? 1;
-  const total = data?.total ?? agentTotal;
+  const total = unavailable ? 0 : data?.total ?? agentTotal;
 
   return (
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
       <PanelHeader
         title="Agent Grid"
-        subtitle={`${total.toLocaleString()} / ${agentTotal.toLocaleString()} agents`}
+        subtitle={unavailable ? "Agent records unavailable" : `${total.toLocaleString()} verified agent records`}
         accent="#5fe6a6"
         right={
           <span className="flex items-center gap-1.5 font-mono text-[8.5px] tracking-[0.12em] uppercase">
@@ -101,7 +101,7 @@ export function AgentDirectory({
               setQuery(event.target.value);
               setPage(1);
             }}
-            placeholder="search 550 agents · role · model"
+            placeholder="search verified agent records"
             className="w-full rounded-sm border border-line/80 bg-black/30 py-1 pr-2 pl-6 font-mono text-[10px] tracking-wide text-ink placeholder:text-muted/60 focus:border-iris/50 focus:outline-none"
           />
         </div>
@@ -113,10 +113,7 @@ export function AgentDirectory({
           }}
           className="rounded-sm border border-line/80 bg-black/30 px-1.5 py-1 font-mono text-[9px] tracking-[0.08em] text-muted uppercase focus:border-iris/50 focus:outline-none"
         >
-          <option value="accuracy">sort · accuracy</option>
-          <option value="pnl">sort · p&amp;l</option>
-          <option value="signals">sort · signals</option>
-          <option value="latency">sort · latency</option>
+          <option value="name">sort · name</option>
         </select>
         <select
           value={status}

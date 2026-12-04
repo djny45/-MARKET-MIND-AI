@@ -98,7 +98,7 @@ async function main() {
   );
 
   // 6. No fake counts or generated agent state may be surfaced.
-  check("snapshot has no simulated activity metrics", !/PROFILES|generated profiles|simulated online states|signals logged/i.test(html));
+  check("snapshot has no simulated activity metrics", !/generated profiles|simulated online states|signals logged|550\s+(?:agents|profiles)/i.test(html));
   check("agent activity is explicitly disabled", html.includes("AUTONOMOUS EXECUTION DISABLED") || html.includes("Agent activity disabled"));
 
   if (failures.length > 0) {

@@ -93,7 +93,7 @@ function isValidBar(bar: BackendHistory["bars"] extends Array<infer T> | undefin
 
 export async function readResearchBars(
   requestedSymbols: string[],
-  interval = "15m",
+  interval = "4h",
   refresh = false,
 ): Promise<ResearchBarsResult> {
   // Keep the skill-catalog Worker and FastAPI history service as separate origins.

@@ -44,7 +44,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   );
   const [selectedMarket, setSelectedMarket] = useState<MarketKey>("gold");
   const [scanning, setScanning] = useState(false);
-  const [autoScan, setAutoScan] = useState(true);
+  const [autoScan, setAutoScan] = useState(false);
   const [drawerAgent, setDrawerAgent] = useState<number | null>(null);
   const [now, setNow] = useState<Date | null>(null);
   const [connection, setConnection] = useState<"available" | "stale" | "offline" | "unavailable">("unavailable");
@@ -135,7 +135,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         consensus: payload.consensus.length > 0 ? payload.consensus : previous.consensus,
         asOf: new Date().toISOString(),
       }));
-      setConnection("available");
+      setConnection("unavailable");
     } catch (error) {
       console.error(error);
     } finally {
@@ -377,7 +377,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
             market mind ai · {unavailableReason !== null ? "market data unavailable" : "provider observations"} · {snapshot.agents.total > 0 ? snapshot.agents.total.toLocaleString() : "agent records unavailable"} · <span className="text-muted/50">research only</span>
           </span>
           <span className="flex items-center gap-2">
-            <span className="text-mint/80">{unavailableReason !== null ? "provider connection unavailable" : "provider observations loaded"}</span>
+            <span className="text-mint/80">{unavailableReason !== null ? "provider connection unavailable" : "provider availability pending"}</span>
             <span className="text-line-bright">/</span>
             <span className="text-aqua/80">{snapshot.agents.totalSignals > 0 ? `${snapshot.agents.totalSignals.toLocaleString()} signals logged` : "no verified signal records"}</span>
             <span className="text-line-bright">/</span>

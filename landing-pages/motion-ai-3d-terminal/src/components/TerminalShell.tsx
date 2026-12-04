@@ -186,12 +186,6 @@ export function TerminalShell({
     [snapshot.instruments],
   );
 
-  const agentCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const row of snapshot.agents.byFocus) counts[row.focus] = row.count;
-    return counts;
-  }, [snapshot.agents.byFocus]);
-
   const sessionStatus = snapshot.sessions;
   const activeSessions = sessionStatus.filter((session) => session.status === "open").length;
 
@@ -334,7 +328,6 @@ export function TerminalShell({
           sessions={snapshot.sessions}
           instruments={snapshot.instruments}
           consensus={snapshot.consensus}
-          agentCounts={agentCounts}
           selectedMarket={selectedMarket}
           onMarketChange={handleMarketChange}
         />

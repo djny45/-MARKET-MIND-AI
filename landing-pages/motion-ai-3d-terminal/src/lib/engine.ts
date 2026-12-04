@@ -158,37 +158,17 @@ async function getAgentStats(): Promise<AgentStats> {
 }
 
 export async function getSnapshot(): Promise<MarketSnapshot> {
-  await advanceMarket();
-  const [instrumentRows, candleRows, agentStats, initialSignals, leaderboardRows] = await Promise.all([
-    db.select().from(instruments),
-    db.select().from(candles).orderBy(desc(candles.ts)).limit(1000),
-    getAgentStats(),
-    getRecentSignals(220),
-    db.select().from(agents).orderBy(desc(agents.pnl)).limit(12),
-  ]);
-  const latest = new Map<number, typeof candles.$inferSelect>();
-  for (const row of candleRows) if (!latest.has(row.instrumentId)) latest.set(row.instrumentId,row);
-  const instrumentViews: InstrumentView[] = instrumentRows.map(row => {
-    const price = Number(row.price);
-    const previous = Number(row.prevClose);
-    return {
-      id: row.id, symbol: row.symbol, name: row.name, market: row.market as MarketKey,
-      kind: row.kind, currency: row.currency, unit: row.unit, decimals: row.decimals,
-      price, prevClose: previous, dayHigh: Number(row.dayHigh), dayLow: Number(row.dayLow),
-      volume: Number(row.volume), change: price-previous,
-      changePct: previous ? ((price-previous)/previous)*100 : 0,
-      sparkline: latest.has(row.id) ? [Number(latest.get(row.id)!.price)] : [],
-    };
-  });
+  // Existing DB rows are not evidence of external-provider provenance.
+  // Return an empty provider-origin snapshot until ingestion writes validated observations.
   return {
-    dataOrigin: "provider-observations",
-    asOf: new Date().toISOString(),
-    instruments: instrumentViews,
-    sessions: marketSessions(),
-    consensus: buildConsensus(initialSignals),
-    agents: agentStats,
-    signals: initialSignals,
-    leaderboard: leaderboardRows.map(toAgentView),
+    dataOrigin: "provider-unavailable",
+    asOf: new Date(0).toISOString(),
+    instruments: [],
+    sessions: [],
+    consensus: [],
+    agents: EMPTY_STATS,
+    signals: [],
+    leaderboard: [],
   };
 }
 

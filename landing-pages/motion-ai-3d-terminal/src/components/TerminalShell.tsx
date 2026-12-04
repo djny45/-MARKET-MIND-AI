@@ -32,19 +32,11 @@ function formatZone(date: Date, zone: string): string {
   }).format(date);
 }
 
-export function TerminalShell({
-  initialSnapshot,
-  demoReason: demoReasonProp = null,
-}: {
-  initialSnapshot: MarketSnapshot;
-  demoReason?: string | null;
-}) {
+export function TerminalShell({ initialSnapshot, unavailableReason: unavailableReasonProp = null }: { initialSnapshot: MarketSnapshot; unavailableReason?: string | null }) {
   const [snapshot, setSnapshot] = useState<MarketSnapshot>(initialSnapshot);
   // Derived from the live payload so a refresh/recovery that changes the
   // database state also changes the banner and footer — never stale labels.
-  const [demoReason, setDemoReason] = useState<string | null>(
-    initialSnapshot.dataOrigin === "demo-synthetic" ? (demoReasonProp ?? "database unavailable") : null,
-  );
+  const [unavailableReason, setUnavailableReason] = useState<string | null>(unavailableReasonProp ?? null);
   const [selectedSymbol, setSelectedSymbol] = useState(
     initialSnapshot.instruments.find((item) => item.market === "gold")?.symbol ??
       initialSnapshot.instruments[0]?.symbol ??
@@ -55,7 +47,7 @@ export function TerminalShell({
   const [autoScan, setAutoScan] = useState(true);
   const [drawerAgent, setDrawerAgent] = useState<number | null>(null);
   const [now, setNow] = useState<Date | null>(null);
-  const [connection, setConnection] = useState<"simulated" | "stale" | "offline">("simulated");
+  const [connection, setConnection] = useState<"available" | "stale" | "offline" | "unavailable">("unavailable");
   const [backend, setBackend] = useState<BackendSnapshot | null>(null);
   const scanningRef = useRef(false);
 
@@ -80,20 +72,14 @@ export function TerminalShell({
     const poll = async () => {
       try {
         const response = await fetch("/api/market", { signal: controller.signal, cache: "no-store" });
-        if (!response.ok) throw new Error("snapshot failed");
-        const payload = (await response.json()) as MarketSnapshot & { demo?: boolean; demoReason?: string | null };
+        const payload = (await response.json()) as MarketSnapshot & { unavailable?: boolean; reason?: string | null };
         if (cancelled) return;
         setSnapshot(payload);
-        // Keep the demo banner and data-origin labels in sync with each poll.
-        setDemoReason(
-          payload.dataOrigin === "demo-synthetic"
-            ? (payload.demoReason ?? "database unavailable")
-            : null,
-        );
-        setConnection("simulated");
+        setUnavailableReason(payload.unavailable ? (payload.reason ?? "Market data unavailable") : null);
+        setConnection(payload.unavailable ? "unavailable" : "available");
       } catch (error) {
         if ((error as Error).name === "AbortError" || cancelled) return;
-        setConnection((current) => (current === "simulated" ? "stale" : "offline"));
+        setConnection((current) => (current === "available" ? "stale" : "offline"));
       }
     };
 
@@ -132,7 +118,7 @@ export function TerminalShell({
 
 
   const runScan = useCallback(async () => {
-    if (scanningRef.current) return;
+    if (scanningRef.current || unavailableReason !== null) return;
     scanningRef.current = true;
     setScanning(true);
     try {
@@ -149,14 +135,14 @@ export function TerminalShell({
         consensus: payload.consensus.length > 0 ? payload.consensus : previous.consensus,
         asOf: new Date().toISOString(),
       }));
-      setConnection("simulated");
+      setConnection("available");
     } catch (error) {
       console.error(error);
     } finally {
       scanningRef.current = false;
       setScanning(false);
     }
-  }, []);
+  }, [unavailableReason]);
 
   const scanRef = useRef(runScan);
 
@@ -165,12 +151,12 @@ export function TerminalShell({
   }, [runScan]);
 
   useEffect(() => {
-    if (!autoScan) return;
+    if (!autoScan || unavailableReason !== null) return;
     const timer = setInterval(() => {
       void scanRef.current();
     }, 11_000);
     return () => clearInterval(timer);
-  }, [autoScan]);
+  }, [autoScan, unavailableReason]);
 
   const handleSelectInstrument = useCallback((instrument: InstrumentView) => {
     setSelectedSymbol(instrument.symbol);
@@ -264,18 +250,12 @@ export function TerminalShell({
                 <span
                   className="h-1.5 w-1.5 rounded-full"
                   style={{
-                    background: connection === "offline" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#a78bfa",
+                    background: connection === "offline" || connection === "unavailable" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#5fe6a6",
                     boxShadow: `0 0 8px ${connection === "offline" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#a78bfa"}`,
                   }}
                 />
                 <span className="font-mono text-[8.5px] tracking-[0.14em] text-muted uppercase">
-                  {connection === "offline"
-                    ? "offline · retrying"
-                    : connection === "stale"
-                      ? "stale feed · resyncing"
-                      : demoReason !== null
-                        ? "demo feed · synthetic"
-                        : "simulated feed"}
+                  {connection === "offline" ? "offline · retrying" : connection === "stale" ? "stale feed · resyncing" : connection === "unavailable" ? "market data unavailable" : "provider data available"}
                 </span>
               </div>
               <div className="hidden rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:block">
@@ -287,10 +267,10 @@ export function TerminalShell({
               <button
                 type="button"
                 onClick={runScan}
-                disabled={scanning}
+                disabled={scanning || unavailableReason !== null}
                 className="group relative overflow-hidden rounded-sm border border-iris/50 bg-gradient-to-b from-iris/20 to-iris/5 px-2.5 py-[7px] font-mono text-[9px] tracking-[0.16em] text-iris-bright uppercase transition-all hover:border-iris hover:shadow-[0_0_24px_-6px_rgba(242,196,107,0.6)] disabled:opacity-60"
               >
-                {scanning ? "scanning…" : demoReason !== null ? "simulate swarm" : "deploy swarm"}
+                {scanning ? "checking…" : "refresh research"}
               </button>
             </div>
           </div>
@@ -298,12 +278,12 @@ export function TerminalShell({
         <TickerTape instruments={snapshot.instruments} />
       </header>
 
-      {demoReason !== null && (
+      {unavailableReason !== null && (
         <div
           role="status"
           className="sticky top-[57px] z-30 border-b border-amber-400/30 bg-amber-400/10 px-3 py-2 text-center font-mono text-[9px] uppercase tracking-[0.14em] text-amber-200"
         >
-          read-only demo mode · database unavailable · synthetic sample data · not live market data
+          market data unavailable · {unavailableReason} · no values published
         </div>
       )}
 
@@ -311,10 +291,10 @@ export function TerminalShell({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="rounded-sm border border-iris/30 bg-iris/[0.07] px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.16em] text-iris uppercase">
-              research · simulated data
+              read-only research
             </span>
             <span className="font-mono text-[8.5px] tracking-[0.12em] text-muted uppercase">
-              gold · silver · crude · forex · usa · india · crypto · 550 generated profiles
+              gold · silver · crude · forex · usa · india · crypto
             </span>
           </div>
           <div className="flex items-center gap-2 font-mono text-[8.5px] tracking-[0.1em] text-muted uppercase">
@@ -358,7 +338,7 @@ export function TerminalShell({
               scanning={scanning}
               autoScan={autoScan}
               onToggleAutoScan={() => setAutoScan((value) => !value)}
-              demoMode={demoReason !== null}
+              demoMode={unavailableReason !== null}
             />
             <CoreTelemetry
               stats={snapshot.agents}
@@ -394,10 +374,10 @@ export function TerminalShell({
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 py-3 font-mono text-[8.5px] tracking-[0.12em] text-muted/70 uppercase">
           <span>
-            market mind ai · {demoReason !== null ? "synthetic demo data (no database)" : "simulated market data"} · {(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} online / {snapshot.agents.total.toLocaleString()} generated profiles · <span className="text-muted/50">not live data · not verified performance · not investment advice</span>
+            market mind ai · {unavailableReason !== null ? "market data unavailable" : "provider observations"} · {snapshot.agents.total.toLocaleString()} registered agent records · <span className="text-muted/50">research only</span>
           </span>
           <span className="flex items-center gap-2">
-            <span className="text-mint/80">{(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} simulated online states</span>
+            <span className="text-mint/80">{unavailableReason !== null ? "provider connection unavailable" : "provider observations loaded"}</span>
             <span className="text-line-bright">/</span>
             <span className="text-aqua/80">{snapshot.agents.totalSignals.toLocaleString()} signals logged</span>
             <span className="text-line-bright">/</span>
@@ -431,9 +411,9 @@ function AssetCard({ instrument, onOpenDesk }: { instrument: InstrumentView; onO
         </div>
         <div className="rounded-md border border-amber-400/25 bg-amber-400/[0.06] px-3 py-3">
           <div className="font-mono text-[11px] font-semibold tracking-[0.12em] text-amber-200 uppercase">No verified quote</div>
-          <p className="mt-1 font-mono text-[9px] leading-relaxed text-muted">The local engine generates illustrative research values only. Connect an approved provider in the verified price board to display an observed market price.</p>
+          <p className="mt-1 font-mono text-[9px] leading-relaxed text-muted">No provider-backed observation is currently available. Values will appear only after source and timestamp validation.</p>
         </div>
-        <div className="font-mono text-[8px] tracking-[0.1em] text-muted/70 uppercase">No price, percentage change, volume or OHLC levels are published from the simulation engine.</div>
+        <div className="font-mono text-[8px] tracking-[0.1em] text-muted/70 uppercase">Price, change, volume and OHLC values remain hidden until a provider observation is verified.</div>
       </div>
     </div>
   );

@@ -340,7 +340,7 @@ verified market observations unavailable · price fields are hidden until source
               scanning={scanning}
               autoScan={autoScan}
               onToggleAutoScan={() => setAutoScan((value) => !value)}
-              demoMode={true}
+              dataUnavailable={true}
             />
             <CoreTelemetry
               stats={snapshot.agents}
@@ -366,7 +366,7 @@ verified market observations unavailable · price fields are hidden until source
               scanning={scanning}
               autoScan={autoScan}
               onToggleAutoScan={() => setAutoScan((value) => !value)}
-              demoMode={true}
+              dataUnavailable={true}
             />
           </div>
           <div className="col-span-12 lg:col-span-7">

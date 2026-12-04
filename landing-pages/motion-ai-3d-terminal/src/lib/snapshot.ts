@@ -1,22 +1,18 @@
 /**
- * Single entry point for market snapshots.
+ * Single entry point for verified market observations.
  *
- * Database records are not assumed to be market observations. Until provider-
- * sourced observations are persisted with provenance, the terminal returns an
- * explicit unavailable state rather than manufacturing values.
+ * The current database engine still contains generated seed and market-advance
+ * logic. It is deliberately not called here. This route remains unavailable
+ * until the engine has a provider-provenance-backed read path.
  */
 
-import { isDatabaseConfigured, withDatabaseTimeout } from "@/db";
-import { getSnapshot } from "./engine";
 import type { MarketSnapshot } from "./types";
 
 export type SnapshotResult = {
   snapshot: MarketSnapshot;
-  available: boolean;
-  reason: string | null;
+  available: false;
+  reason: string;
 };
-
-const UNAVAILABLE_REASON = "verified market observations are not available";
 
 export function unavailableSnapshot(): MarketSnapshot {
   return {
@@ -35,34 +31,17 @@ export function unavailableSnapshot(): MarketSnapshot {
       totalSignals: 0,
       avgLatency: 0,
       byFocus: [],
-      aggregatePnl: 0,
+      aggregatePnl: null,
     },
     signals: [],
     leaderboard: [],
   };
 }
 
-/**
- * Load only existing records. Database records with no provider provenance
- * are filtered by the engine's verified-observation query; no seed or
- * simulation path is called.
- */
 export async function loadSnapshot(): Promise<SnapshotResult> {
-  if (!isDatabaseConfigured()) {
-    return { snapshot: unavailableSnapshot(), available: false, reason: UNAVAILABLE_REASON };
-  }
-
-  try {
-    const snapshot = await withDatabaseTimeout(getSnapshot());
-    const available = snapshot.instruments.length > 0;
-    return {
-      snapshot: available ? snapshot : unavailableSnapshot(),
-      available,
-      reason: available ? null : UNAVAILABLE_REASON,
-    };
-  } catch (error) {
-    const detail = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
-    console.warn("market snapshot unavailable:", detail);
-    return { snapshot: unavailableSnapshot(), available: false, reason: UNAVAILABLE_REASON };
-  }
+  return {
+    snapshot: unavailableSnapshot(),
+    available: false,
+    reason: "provider-validated market observations are not connected",
+  };
 }

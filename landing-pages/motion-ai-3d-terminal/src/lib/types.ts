@@ -83,7 +83,8 @@ export type AgentStats = {
   aggregatePnl: number | null;
 };
 
-export type DataOrigin = "provider-verified" | "unavailable";
+/** Legacy origins remain typed only for quarantined internal engine modules; API routes must not publish them. */
+export type DataOrigin = "provider-verified" | "unavailable" | "database-simulated" | "demo-synthetic";
 
 export type MarketSnapshot = {
   dataOrigin: DataOrigin;

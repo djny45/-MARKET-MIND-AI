@@ -39,6 +39,12 @@ from .provider_adapters import ADAPTERS, ProviderError
 # so a cache reset always affects the live policy instance.
 
 SUPPORTED_INTERVALS: tuple[str, ...] = ("15m", "1h", "4h", "1d")
+_MARKET_INTERVALS: dict[str, tuple[str, ...]] = {
+    "us": ("15m", "1h", "1d"),       # Yahoo hourly data is not a 4h candle.
+    "india": ("15m", "1h", "1d"),    # Yahoo hourly data is not a 4h candle.
+    "forex": ("1d",),
+    "crypto": ("4h", "1d"),          # CoinGecko Demo OHLC auto-granularity: 7d => 4h.
+}
 
 # CoinGecko OHLC accepts day counts, not arbitrary interval strings. We map
 # only the intervals we can honour without fabricating candles.
@@ -75,10 +81,17 @@ def _provider_symbol(symbol: str, market_group: str, venue: str = "") -> str:
     return normalized
 
 
-def _validate_interval(interval: str) -> str:
+def _validate_interval(interval: str, market_group: str | None = None) -> str:
     value = interval.strip().lower()
     if value not in SUPPORTED_INTERVALS:
         raise ValueError("interval must be one of 15m,1h,4h,1d")
+    if market_group is not None:
+        allowed = _MARKET_INTERVALS[market_group]
+        if value not in allowed:
+            raise ValueError(
+                f"{market_group} supports intervals: {', '.join(allowed)}; "
+                f"{value} is not supported by its provider"
+            )
     return value
 
 
@@ -268,7 +281,12 @@ def ingest_bars(
     group = market_group.strip().lower()
     if group not in ADAPTERS:
         raise ValueError("market_group must be one of india, us, crypto, forex")
-    value = _validate_interval(interval)
+    try:
+        value = _validate_interval(interval, group)
+    except ValueError as exc:
+        if group == "forex":
+            raise IngestionError(str(exc)) from exc
+        raise
     if not 1 <= limit <= 5000:
         raise ValueError("limit must be between 1 and 5000")
     if not symbol.strip() or len(symbol) > 32:
@@ -312,13 +330,14 @@ def interval_support(market_group: str) -> dict[str, Any]:
     group = market_group.strip().lower()
     if group not in ADAPTERS:
         raise ValueError("market_group must be one of india, us, crypto, forex")
-    if group == "forex":
-        supported, note = ("1d",), "ECB publishes one fixing per business day."
-    else:
-        supported, note = SUPPORTED_INTERVALS, (
-            "CoinGecko OHLC uses day-based windows mapped to these intervals."
-            if group == "crypto" else "Yahoo chart endpoint supports these intervals."
-        )
+    supported = _MARKET_INTERVALS[group]
+    notes = {
+        "us": "Yahoo hourly bars are supported; 4h candles are not aggregated and are therefore unavailable.",
+        "india": "Yahoo hourly bars are supported; 4h candles are not aggregated and are therefore unavailable.",
+        "forex": "ECB publishes one fixing per business day.",
+        "crypto": "CoinGecko public OHLC uses automatic granularity; the 7-day window returns 4-hour candles.",
+    }
+    note = notes[group]
     return {
         "market_group": group,
         "source": ADAPTERS[group].capability.name,

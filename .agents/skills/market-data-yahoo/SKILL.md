@@ -8,7 +8,7 @@ description: Fetch and validate Yahoo Finance chart history for research only.
 Use MARKET-MIND-AI's `YahooFinanceAdapter` from `backend/app/yahoo_finance_adapter.py` to request normalized OHLCV bars.
 
 ## Workflow
-1. Confirm symbol and supported interval: `15m`, `1h`, `4h`, or `1d`.
+1. Confirm symbol and supported interval: `15m`, `1h`, or `1d`. A `4h` request is rejected until correct aggregation is implemented and verified.
 2. Call the adapter with a bounded limit (1–5000).
 3. Preserve source, retrieval timestamp, data status, and warnings in the report.
 4. Check gaps, timestamps, symbol mapping, and stale-data risk before analysis.
@@ -17,7 +17,7 @@ Use MARKET-MIND-AI's `YahooFinanceAdapter` from `backend/app/yahoo_finance_adapt
 ## Limitations
 - Best-effort Yahoo Finance chart endpoint; availability, throttling, terms, and response formats may change.
 - This is not an official guaranteed API or a real-time feed.
-- `4h` currently requests hourly bars and does not aggregate them; avoid presenting them as 4-hour candles.
+- `4h` is not currently supported. Do not request it or present 1-hour bars as 4-hour candles.
 - Do not use the adapter as broker execution data, nor infer guaranteed prices or returns.
 - Never hide provider errors or freshness warnings.
 

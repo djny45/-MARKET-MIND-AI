@@ -54,9 +54,16 @@ class YahooFinanceAdapterTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_rejects_invalid_symbol_interval_and_limit(self):
         adapter = YahooFinanceAdapter()
-        for args in [("", "1d", 5), ("AAPL", "5m", 5), ("AAPL", "1d", 0), ("AAPL", "1d", 5001)]:
+        for args in [("", "1d", 5), ("AAPL", "5m", 5), ("AAPL", "1d", 0), ("AAPL", "1d", 5001), ("AAPL", "4h", 5)]:
             with self.subTest(args=args), self.assertRaises(ValueError):
                 await adapter.get_bars(*args)
+
+    async def test_rejects_four_hour_interval_without_fetching_hourly_bars(self):
+        adapter = YahooFinanceAdapter()
+        with patch.object(adapter, "_fetch_chart") as fetch:
+            with self.assertRaisesRegex(ValueError, "4h is not supported"):
+                await adapter.get_bars("AAPL", "4h", 10)
+        fetch.assert_not_called()
 
     async def test_empty_provider_result_raises_clear_error(self):
         adapter = YahooFinanceAdapter()

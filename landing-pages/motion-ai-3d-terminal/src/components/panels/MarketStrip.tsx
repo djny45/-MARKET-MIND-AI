@@ -14,7 +14,7 @@ export function TickerTape({ instruments }: { instruments: InstrumentView[] }) {
         {items.map((instrument, index) => (
           <div key={`${instrument.id}-${index}`} className="flex shrink-0 items-center gap-2 whitespace-nowrap">
             <span className="font-mono text-[10px] tracking-[0.1em] text-iris/90">{instrument.symbol}</span>
-            <span className="font-mono text-[9px] tracking-[0.1em] text-muted uppercase">simulated · no verified quote</span>
+            <span className="font-mono text-[9px] tracking-[0.1em] text-muted uppercase">quote unavailable</span>
             <span className="text-[8px] text-line-bright">◆</span>
           </div>
         ))}
@@ -84,16 +84,16 @@ export function MarketStrip({
                   NO VERIFIED QUOTE
                 </div>
                 <div className="font-mono text-[8px] tracking-[0.1em] text-muted/80 uppercase">
-                  {own.length} reference instruments · generated profiles are not live
+                  {own.length} reference instruments · provider data unavailable
                 </div>
               </div>
               <div className="text-right">
-                <div className="font-mono text-[8px] tracking-[0.12em] text-muted/80 uppercase">generated bias · simulated</div>
+                <div className="font-mono text-[8px] tracking-[0.12em] text-muted/80 uppercase">consensus unavailable</div>
                 <div
                   className="font-mono text-[10px] tracking-[0.1em] uppercase"
                   style={{ color: view?.bias === "long" ? "#5fe6a6" : view?.bias === "short" ? "#fd7f95" : "#a78bfa" }}
                 >
-                  {view ? `simulated ${view.bias}` : "—"}
+                  {view ? view.bias : "—"}
                 </div>
               </div>
             </div>

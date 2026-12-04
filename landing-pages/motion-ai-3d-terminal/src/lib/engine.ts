@@ -1,9 +1,8 @@
 import { and, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { agentEvents, agents, candles, instruments, signals } from "@/db/schema";
-import { generateAgents, RATIONALE_FRAGMENTS, TIMEFRAMES } from "./agents";
+
 import {
-  INSTRUMENT_DEFINITIONS,
   isMarketKey,
   marketSessions,
   MARKETS,
@@ -21,20 +20,10 @@ import type {
 
 const globalForEngine = globalThis as typeof globalThis & {
   __synodSeedPromise?: Promise<void>;
-  __synodLastAdvance?: number;
-  __synodLastCandle?: number;
   __synodLastPrune?: number;
 };
 
 const AGENT_STATUSES: AgentStatus[] = ["active", "scanning", "debating", "idle", "risk-hold"];
-
-function gauss(): number {
-  let u = 0;
-  let v = 0;
-  while (u === 0) u = Math.random();
-  while (v === 0) v = Math.random();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-}
 
 function toAgentStatus(value: string): AgentStatus {
   return (AGENT_STATUSES as string[]).includes(value) ? (value as AgentStatus) : "active";

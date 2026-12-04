@@ -179,7 +179,7 @@ export function ReactiveCore({
             <Metric label="working" value={working.toString()} color="#5fe6a6" />
             <Metric label="debating" value={stats.debating.toString()} color="#c4b5fd" />
             <Metric label="signals" value={signals.length.toString()} color="#4fe6d8" />
-            <Metric label="accuracy" value="not verified" color="#7fa6ff" />
+            <Metric label="accuracy" value="not measured" color="#7fa6ff" />
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <button

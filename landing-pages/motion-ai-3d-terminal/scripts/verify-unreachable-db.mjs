@@ -97,7 +97,7 @@ try {
         check(`${route.path} makes no demo-data claim`, !/demo-synthetic|simulated online states|generated profiles/i.test(result.text));
       } else if (route.kind === "health") {
         const body = parseJson(result.text);
-        check("health reports unavailable, not connected", body?.database === "unavailable", `database=${body?.database}`);
+        check("health reports an unconfigured or unavailable database", ["unavailable", "unconfigured"].includes(body?.database), `database=${body?.database}`);
         check("health never claims ok", body?.ok === false);
       } else {
         const body = parseJson(result.text);

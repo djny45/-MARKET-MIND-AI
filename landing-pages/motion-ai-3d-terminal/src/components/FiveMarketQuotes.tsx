@@ -78,7 +78,6 @@ function statusTone(status: string): string {
     case "LIVE": return "text-emerald-300 border-emerald-400/30 bg-emerald-400/10";
     case "DELAYED": return "text-amber-200 border-amber-400/30 bg-amber-400/10";
     case "HISTORICAL": return "text-sky-200 border-sky-400/30 bg-sky-400/10";
-    case "SYNTHETIC": return "text-violet-200 border-violet-400/30 bg-violet-400/10";
     case "UNAVAILABLE": return "text-muted border-line/60 bg-white/[0.03]";
     default: return "text-rose-200 border-rose-400/30 bg-rose-400/10";
   }
@@ -195,7 +194,7 @@ export function FiveMarketQuotes() {
                       <div className="truncate text-[9px] text-muted">{quote.name}</div>
                     </div>
                     <span className={`shrink-0 rounded border px-1 py-0.5 font-mono text-[7px] ${statusTone(quote.status_label ?? quote.status)}`}>
-                      {quote.status_label ?? quote.status}
+                      {(quote.status_label ?? quote.status).toUpperCase() === "SYNTHETIC" ? "UNAVAILABLE" : quote.status_label ?? quote.status}
                     </span>
                   </div>
                   <div className="mt-1 font-mono text-[13px] tabular-nums text-ink">{formatPrice(quote)}</div>

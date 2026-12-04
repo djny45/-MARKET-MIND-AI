@@ -37,7 +37,7 @@ export function Watchlist({
             className="font-mono text-[9px] tracking-[0.14em] text-muted uppercase transition-colors hover:text-iris"
             onClick={() => setFilter("all")}
           >
-            sync ↻
+            reset
           </button>
         }
       />
@@ -58,6 +58,7 @@ export function Watchlist({
       </div>
 
       <div className="flex-1 divide-y divide-line/50 overflow-y-auto">
+        {visible.length === 0 ? <div className="px-3 py-8 text-center font-mono text-[9px] uppercase tracking-[0.1em] text-muted">verified instrument records unavailable</div> : null}
         {visible.map((instrument) => {
           const selected = instrument.symbol === selectedSymbol;
           const accent = FOCUS_COLOR[instrument.market] ?? "#a78bfa";
@@ -94,7 +95,7 @@ export function Watchlist({
               </div>
               <div className="shrink-0 text-right">
                 <div className="font-mono text-[9px] tracking-[0.1em] text-muted uppercase">quote unavailable</div>
-                <div className="mt-0.5 font-mono text-[8px] text-muted/70 uppercase">simulated model</div>
+                <div className="mt-0.5 font-mono text-[8px] text-muted/70 uppercase">provider data pending</div>
               </div>
             </button>
           );

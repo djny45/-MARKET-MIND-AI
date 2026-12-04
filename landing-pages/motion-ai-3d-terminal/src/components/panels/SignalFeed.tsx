@@ -13,7 +13,7 @@ export function SignalFeed({
   scanning,
   autoScan,
   onToggleAutoScan,
-  demoMode = false,
+  dataUnavailable = false,
 }: {
   signals: SignalView[];
   onOpenAgent: (id: number) => void;
@@ -21,7 +21,7 @@ export function SignalFeed({
   scanning: boolean;
   autoScan: boolean;
   onToggleAutoScan: () => void;
-  demoMode?: boolean;
+  dataUnavailable?: boolean;
 }) {
   const [filter, setFilter] = useState<"all" | MarketKey>("all");
   const visible = useMemo(
@@ -32,14 +32,15 @@ export function SignalFeed({
   return (
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
       <PanelHeader
-        title="Simulated Agent Signals"
-        subtitle={`${signals.length} generated examples · not live signals`}
+        title="Research Signals"
+        subtitle="Provider-validated signals only"
         accent="#c4b5fd"
         right={
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={onToggleAutoScan}
+              disabled={dataUnavailable}
               className="rounded-sm border px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.12em] uppercase transition-colors"
               style={{
                 color: autoScan ? "#5fe6a6" : "#7c879e",
@@ -51,10 +52,10 @@ export function SignalFeed({
             <button
               type="button"
               onClick={onScan}
-              disabled={scanning}
+              disabled={scanning || dataUnavailable}
               className="rounded-sm border border-iris/40 bg-iris/10 px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.12em] text-iris uppercase transition-colors hover:bg-iris/20 disabled:opacity-50"
             >
-              {scanning ? "…" : demoMode ? "simulate" : "scan"}
+              {scanning ? "…" : dataUnavailable ? "unavailable" : "scan"}
             </button>
           </div>
         }
@@ -78,7 +79,7 @@ export function SignalFeed({
       <div className="flex-1 overflow-y-auto">
         {visible.length === 0 ? (
           <div className="p-6 text-center font-mono text-[10px] tracking-[0.12em] text-muted uppercase">
-            no signals on this desk yet — run a swarm scan
+            verified research signals are currently unavailable
           </div>
         ) : null}
         {visible.map((signal) => {
@@ -114,7 +115,7 @@ export function SignalFeed({
                 </span>
                 <span className="truncate font-mono text-[8.5px] text-muted/80">{signal.role}</span>
                 <span className="ml-auto shrink-0 font-mono text-[8.5px] text-muted">
-                  acc <span className="text-ink/80">{signal.accuracy.toFixed(1)}%</span>
+                  acc <span className="text-ink/80">{signal.accuracy === null ? "—" : `${signal.accuracy.toFixed(1)}%`}</span>
                 </span>
               </div>
 
@@ -126,7 +127,7 @@ export function SignalFeed({
                 </div>
                 <span className="font-mono text-[8.5px] tabular-nums text-muted">{signal.confidence}%</span>
                 <span className="font-mono text-[8.5px] tabular-nums text-muted/80">
-                  simulated · no quote levels
+                  unverified signal levels are not displayed
                 </span>
                 <button
                   type="button"
@@ -142,7 +143,7 @@ export function SignalFeed({
       </div>
 
       <div className="flex items-center justify-between border-t border-line/70 bg-black/20 px-3 py-1.5">
-        <span className="label">synthetic examples · not actionable market levels</span>
+        <span className="label">only provider-validated research signals are displayed</span>
         <span className="font-mono text-[8.5px] tracking-[0.12em] text-mint uppercase">
           {visible.filter((signal) => signal.direction === "bullish").length}L /{" "}
           {visible.filter((signal) => signal.direction === "bearish").length}S

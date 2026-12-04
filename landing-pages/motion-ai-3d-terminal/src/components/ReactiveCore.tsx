@@ -146,7 +146,7 @@ export function ReactiveCore({
           </div>
         </div>
 
-        {/* ── agent lattice: every one of the 550, tinted per desk ──────── */}
+        {/* ── verified agent lattice ───────────────────────────────────── */}
         <div className="pointer-events-none absolute inset-x-3.5 bottom-[74px]">
           <div className="mb-1 flex items-center justify-between font-mono text-[8px] tracking-[0.14em] text-muted/80 uppercase">
             <span>agent lattice · awaiting verified agent records</span>
@@ -175,7 +175,7 @@ export function ReactiveCore({
         <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-line/60 bg-void/70 px-3.5 py-2 backdrop-blur-md">
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
             <Metric label="speed" value={`${speed.toFixed(2)}×`} color="#a78bfa" />
-            <Metric label="profiles" value={stats.total.toLocaleString()} color="#f6c76b" />
+            <Metric label="records" value={stats.total.toLocaleString()} color="#f6c76b" />
             <Metric label="working" value={working.toString()} color="#5fe6a6" />
             <Metric label="debating" value={stats.debating.toString()} color="#c4b5fd" />
             <Metric label="signals" value={signals.length.toString()} color="#4fe6d8" />

@@ -18,7 +18,7 @@ export type SnapshotResult = {
 export async function loadSnapshot(): Promise<SnapshotResult> {
   return {
     snapshot: {
-      dataOrigin: "demo-synthetic",
+      dataOrigin: "unavailable",
       asOf: new Date().toISOString(),
       instruments: [],
       sessions: marketSessions(),

@@ -36,7 +36,7 @@ export function CoreTelemetry({
         value={signals.length > 0 ? `${ratio}% / ${100 - ratio}%` : "— / —"}
         hint={signals.length > 0 ? `${signals.length} verified signals` : "Verified signals unavailable"}
         accent="#c4b5fd"
-        bar={ratio}
+        bar={signals.length > 0 ? ratio : undefined}
       />
       <div className="panel rounded-lg px-2.5 py-2">
         <div className="flex items-center justify-between">

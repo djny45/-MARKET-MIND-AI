@@ -178,6 +178,20 @@ class IngestionTests(unittest.TestCase):
         self.assertTrue(all(bar["volume"] == 0 for bar in result["bars"]))
         self.assertTrue(any("not provided" in w for w in result["warnings"]))
 
+    def test_bnb_crypto_symbol_is_mapped_to_binancecoin(self):
+        payload = [
+            [int((NOW - timedelta(hours=i)).timestamp() * 1000),
+             600.0 + i, 605.0 + i, 598.0 + i, 602.0 + i]
+            for i in range(5, 0, -1)
+        ]
+        with patch("app.four_market_bars._get_json", return_value=payload), \
+             patch("app.four_market_bars.market_store.store_batch", return_value={}):
+            result = ingest_bars("BNBUSD", "crypto", "1d", store=False)
+        self.assertEqual(result["symbol"], "BNBUSD")
+        self.assertEqual(result["source"], "coingecko-public")
+        self.assertEqual(result["status"], "historical")
+        self.assertEqual(result["observation_count"], 5)
+
     def test_crypto_unmapped_symbol_is_rejected(self):
         with self.assertRaises(IngestionError):
             ingest_bars("DOGEUSD", "crypto", "1d")

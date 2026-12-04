@@ -124,9 +124,9 @@ export async function readResearchBars(
       url.searchParams.set("market_group", marketGroup);
       url.searchParams.set("interval", interval);
       url.searchParams.set("limit", String(MAX_ROWS_PER_SYMBOL));
-      if (refresh) url.searchParams.set("refresh", "true");
       const response = await fetch(url, {
-        method: "GET",
+        // Normal polling is read-only. Provider ingestion is an explicit POST.
+        method: refresh ? "POST" : "GET",
         headers,
         cache: "no-store",
         signal: controller.signal,

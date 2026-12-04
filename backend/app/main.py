@@ -81,6 +81,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 from . import indicators
 from .volume_indicators import calculate_volume_indicators
+from .orderflow_research import aggregate_trade_footprint, order_book_imbalance
+from .binance_public_feed import BinancePublicTradeFeed
 from .liquidity_indicators import calculate_volume_profile
 from .performance import performance_metrics
 from . import workspace
@@ -139,7 +141,20 @@ async def lifespan(app: FastAPI):
  # register paper-trading routes, or start a simulated execution loop.
  app.state.paper_broker = None
  app.state.paper_trader = None
- yield
+ public_feed = None
+ if os.getenv("BINANCE_PUBLIC_FEED_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
+  try:
+   public_feed = BinancePublicTradeFeed()
+   public_feed.start()
+  except Exception as exc:
+   # Public data is optional; a feed failure must not prevent research API startup.
+   app.state.binance_public_feed_startup_error = type(exc).__name__
+ app.state.binance_public_feed = public_feed
+ try:
+  yield
+ finally:
+  if public_feed is not None:
+   await public_feed.stop()
 
 
 app = FastAPI(
@@ -397,6 +412,18 @@ class VolumeIndicatorRequest(BaseModel):
  close: list[float] = Field(min_length=2, max_length=10000)
  volume: list[float] = Field(min_length=2, max_length=10000)
  period: int = Field(default=20, ge=1, le=10000)
+
+
+class OrderFlowFootprintRequest(BaseModel):
+ trades: list[dict[str, Any]] = Field(min_length=1, max_length=50000)
+ price_tick: float = Field(gt=0, le=1000000)
+ bucket_seconds: int = Field(default=60, ge=1, le=86400)
+
+
+class OrderBookImbalanceRequest(BaseModel):
+ bids: list[list[float]] = Field(min_length=1, max_length=1000)
+ asks: list[list[float]] = Field(min_length=1, max_length=1000)
+ depth_levels: int = Field(default=10, ge=1, le=1000)
 
 
 class LiquidityProfileRequest(BaseModel):
@@ -2832,6 +2859,62 @@ async def news_feed():
 async def news():
  result=await ingest_news()
  return result
+
+@app.get("/api/research/orderflow/live/status")
+def research_orderflow_live_status():
+ """Report the actual state of the optional public Binance Spot trade feed."""
+ feed = getattr(app.state, "binance_public_feed", None)
+ if feed is None:
+  return {
+   "enabled": False, "connected": False, "symbols": [],
+   "source": "binance_spot_public_aggTrade",
+   "status": "unavailable",
+   "warning": "Public feed is disabled or failed to initialize.",
+   "research_only": True, "broker_execution": False,
+  }
+ return feed.status()
+
+
+@app.get("/api/research/orderflow/live")
+def research_orderflow_live(symbol: str = "BTCUSDT", limit: int = 200):
+ """Return buffered public exchange trade prints; never substitute sample data."""
+ feed = getattr(app.state, "binance_public_feed", None)
+ if feed is None:
+  return {
+   "symbol": symbol.strip().upper(), "status": "unavailable",
+   "source": "binance_spot_public_aggTrade", "feed_connected": False,
+   "trade_count": 0, "trades": [],
+   "warning": "Public feed is disabled or unavailable; no live trades are supplied.",
+   "research_only": True, "broker_execution": False,
+  }
+ try:
+  return feed.snapshot(symbol, limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/research/orderflow/footprint")
+def research_orderflow_footprint(request: OrderFlowFootprintRequest):
+ """Aggregate supplied exchange trades; this endpoint does not fetch market data."""
+ try:
+  return aggregate_trade_footprint(
+   request.trades, price_tick=request.price_tick,
+   bucket_seconds=request.bucket_seconds,
+  )
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/research/orderflow/book-imbalance")
+def research_orderbook_imbalance(request: OrderBookImbalanceRequest):
+ """Measure supplied Level-2 depth; this endpoint does not fetch market data."""
+ try:
+  return order_book_imbalance(
+   request.bids, request.asks, depth_levels=request.depth_levels,
+  )
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 @app.post("/api/indicators/volume")
 def calculate_volume(request: VolumeIndicatorRequest):

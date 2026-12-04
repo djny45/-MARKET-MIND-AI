@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ReactiveCore } from "@/components/ReactiveCore";
 import { MarketStrip, TickerTape } from "@/components/panels/MarketStrip";
 import { type MarketKey } from "@/lib/market";
@@ -30,15 +30,12 @@ function formatZone(date: Date, zone: string): string {
 
 export function TerminalShell({
   initialSnapshot,
-  demoReason: demoReasonProp = null,
 }: {
   initialSnapshot: MarketSnapshot;
-  demoReason?: string | null;
 }) {
   const [snapshot, setSnapshot] = useState<MarketSnapshot>(initialSnapshot);
   // Derived from the live payload so a refresh/recovery that changes the
   // database state also changes the banner and footer — never stale labels.
-  const [demoReason, setDemoReason] = useState<string | null>(null);
   const [selectedMarket, setSelectedMarket] = useState<MarketKey>("gold");
   const [now, setNow] = useState<Date | null>(null);
   const [connection, setConnection] = useState<"unavailable" | "stale">("unavailable");
@@ -66,7 +63,6 @@ export function TerminalShell({
         if (cancelled) return;
         setSnapshot(payload);
         // Keep the demo banner and data-origin labels in sync with each poll.
-        setDemoReason(null);
         setConnection("unavailable");
       } catch (error) {
         if ((error as Error).name === "AbortError" || cancelled) return;
@@ -196,11 +192,8 @@ export function TerminalShell({
                   backend {backend?.status ?? "checking"}
                 </span>
               </div>
-              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Agent profiles are directory metadata; no autonomous scanning is running.">
-                <span className="h-1.5 w-1.5 rounded-full bg-muted" />
-                <span className="font-mono text-[9px] tracking-[0.12em] text-muted">
-                  {snapshot.agents.total.toLocaleString()} PROFILES · SCANNING DISABLED
-                </span>
+              <div className="hidden items-center rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex">
+                <span className="font-mono text-[9px] tracking-[0.12em] text-muted">AUTONOMOUS EXECUTION DISABLED</span>
               </div>
               <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 md:flex">
                 <span
@@ -257,7 +250,7 @@ export function TerminalShell({
         <FiveMarketQuotes />
         <ResearchSkillLibrary />
 
-        {snapshot.instruments.length > 0 ? (
+        
           <section className="panel rounded-xl border border-line/70 px-4 py-5">
           <div className="font-mono text-[9px] tracking-[0.16em] text-aqua uppercase">Agent activity disabled</div>
           <h2 className="mt-1 font-mono text-sm tracking-[0.12em] text-ink uppercase">Verified research workspace</h2>
@@ -276,89 +269,3 @@ export function TerminalShell({
   );
 }
 
-function AssetCard({ instrument, onOpenDesk }: { instrument: InstrumentView; onOpenDesk: () => void }) {
-  const accent = FOCUS_COLOR[instrument.market] ?? "#a78bfa";
-  const positive = instrument.changePct >= 0;
-  const position = Math.max(
-    0,
-    Math.min(100, ((instrument.price - instrument.dayLow) / Math.max(0.0000001, instrument.dayHigh - instrument.dayLow)) * 100),
-  );
-
-  return (
-    <div className="panel overflow-hidden rounded-xl">
-      <div className="flex items-center justify-between border-b border-line/70 px-3 py-2">
-        <div className="flex items-center gap-1.5">
-          <span className="h-3 w-[2px] rounded-full" style={{ background: accent, boxShadow: `0 0 8px ${accent}` }} />
-          <span className="font-mono text-[9.5px] tracking-[0.16em] text-ink/90 uppercase">Asset telemetry</span>
-        </div>
-        <button
-          type="button"
-          onClick={onOpenDesk}
-          className="font-mono text-[8px] tracking-[0.12em] uppercase"
-          style={{ color: accent }}
-        >
-          {instrument.market} desk ↗
-        </button>
-      </div>
-      <div className="px-3 py-2">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="font-mono text-[13px] font-medium tracking-wide text-ink">{instrument.symbol}</div>
-            <div className="font-mono text-[8.5px] tracking-[0.08em] text-muted uppercase">
-              {instrument.name} · {instrument.unit}
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="font-mono text-[15px] tabular-nums" style={{ color: positive ? "#9af0c8" : "#ffb0bb" }}>
-              {formatPrice(instrument.price, instrument.decimals)}
-            </div>
-            <div className="font-mono text-[9px] tabular-nums" style={{ color: positive ? "#5fe6a6" : "#fd7f95" }}>
-              {formatSignedPct(instrument.changePct)}
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-2 flex justify-end">
-          <Sparkline
-            data={instrument.sparkline}
-            color={positive ? "#5fe6a6" : "#fd7f95"}
-            width={240}
-            height={38}
-            className="w-full"
-          />
-        </div>
-
-        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[9px]">
-          <Row label="Open" value={formatPrice(instrument.prevClose, instrument.decimals)} />
-          <Row label="Volume" value={formatCompact(instrument.volume)} />
-          <Row label="High" value={formatPrice(instrument.dayHigh, instrument.decimals)} valueColor="#5fe6a6" />
-          <Row label="Low" value={formatPrice(instrument.dayLow, instrument.decimals)} valueColor="#fd7f95" />
-        </div>
-
-        <div className="mt-2">
-          <div className="flex items-center justify-between font-mono text-[8px] tracking-[0.1em] text-muted/80 uppercase">
-            <span>session low</span>
-            <span>session high</span>
-          </div>
-          <div className="relative mt-1 h-[3px] w-full rounded-full bg-gradient-to-r from-rose/40 via-line to-mint/40">
-            <span
-              className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-void"
-              style={{ left: `${position}%`, background: accent, boxShadow: `0 0 8px ${accent}` }}
-            />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Row({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
-  return (
-    <div className="flex items-center justify-between border-b border-line/30 pb-0.5">
-      <span className="tracking-[0.08em] text-muted/80 uppercase">{label}</span>
-      <span className="tabular-nums" style={{ color: valueColor ?? "rgba(232,236,245,0.85)" }}>
-        {value}
-      </span>
-    </div>
-  );
-}

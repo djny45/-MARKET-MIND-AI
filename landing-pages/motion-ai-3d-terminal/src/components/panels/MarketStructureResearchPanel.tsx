@@ -56,8 +56,8 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
   const run = useCallback(async (signal?: AbortSignal) => {
     setAnalysis(null);
     setError(null);
-    if (!data.enabled) {
-      setError("Research database is not configured. Set MARKET_MIND_RESEARCH_DB on the terminal server.");
+    if (!data.enabled || !data.available) {
+      setError(data.detail || "Historical research data is unavailable. Configure the backend history API and provider ingestion first.");
       return;
     }
     if (bars.length < 3) {

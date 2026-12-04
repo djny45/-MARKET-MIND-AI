@@ -170,7 +170,11 @@ export function FiveMarketQuotes() {
                   </div>
                   <div className="mt-1 break-all text-[8px] text-muted">Source: {quote.source}</div>
                   <div className="mt-0.5 text-[8px] text-muted">Observed: {formatTime(quote.timestamp)}</div>
-                  {quote.stale ? <div className="mt-1 font-mono text-[8px] text-amber-200">STALE OBSERVATION</div> : null}
+                  {quote.status.toUpperCase() === "UNAVAILABLE" && !quote.timestamp
+                    ? <div className="mt-1 font-mono text-[8px] text-amber-200">NO OBSERVATION RECEIVED</div>
+                    : quote.stale
+                      ? <div className="mt-1 font-mono text-[8px] text-amber-200">STALE OBSERVATION</div>
+                      : null}
                   {quote.reason ? <div className="mt-1 text-[8px] leading-relaxed text-rose-200">{quote.reason}</div> : null}
                 </div>
               ))}

@@ -109,91 +109,6 @@ export async function getRecentSignals(limit = 16): Promise<SignalView[]> {
   return rows.map(toSignalView);
 }
 
-async function createSignals(count: number, marketFilter?: MarketKey): Promise<SignalView[]> {
-  const statusFilter = inArray(agents.status, ["active", "scanning", "debating"]);
-  const rows = await db
-    .select()
-    .from(agents)
-    .where(
-      marketFilter
-        ? and(statusFilter, or(eq(agents.focus, marketFilter), eq(agents.focus, "macro")))
-        : statusFilter,
-    )
-    .orderBy(sql`random()`)
-    .limit(count);
-  if (rows.length === 0) return [];
-
-  const instrumentRows = await db.select().from(instruments);
-  const byMarket = new Map<string, InstrumentRow[]>();
-  for (const row of instrumentRows) {
-    const list = byMarket.get(row.market) ?? [];
-    list.push(row);
-    byMarket.set(row.market, list);
-  }
-
-  const created: SignalView[] = [];
-
-  for (const agent of rows) {
-    const focus = marketFilter ?? toFocus(agent.focus);
-    const marketPool =
-      focus === "macro" ? instrumentRows : (byMarket.get(focus) ?? instrumentRows);
-    const instrument = marketPool[Math.floor(Math.random() * marketPool.length)];
-    if (!instrument) continue;
-
-    const changePct = ((instrument.price - instrument.prevClose) / instrument.prevClose) * 100;
-    const roll = Math.random();
-    const bullishBias = changePct > 0 ? 0.12 : -0.12;
-    const direction: SignalView["direction"] =
-      roll < 0.45 + bullishBias ? "bullish" : roll < 0.82 + bullishBias ? "bearish" : "neutral";
-    const confidence = Math.min(98, 52 + Math.round(Math.random() * 44));
-    const timeframe = TIMEFRAMES[Math.floor(Math.random() * TIMEFRAMES.length)];
-    const marketKey = isMarketKey(instrument.market) ? instrument.market : focus;
-    const pool = RATIONALE_FRAGMENTS[focus === "macro" ? "macro" : marketKey];
-    const rationale = `${pool[Math.floor(Math.random() * pool.length)]} Focus: ${agent.specialty}.`;
-    const spread = 0.0016 + Math.random() * 0.0035;
-    const sign = direction === "bearish" ? -1 : direction === "neutral" ? 0 : 1;
-    const entry = instrument.price;
-    const target = entry * (1 + sign * spread);
-    const stop = entry * (1 - sign * spread * 0.55);
-
-    const [inserted] = await db
-      .insert(signals)
-      .values({
-        agentId: agent.id,
-        symbol: instrument.symbol,
-        market: marketKey,
-        direction,
-        confidence,
-        timeframe,
-        rationale,
-        entry: Number(entry.toFixed(6)),
-        target: Number(target.toFixed(6)),
-        stop: Number(stop.toFixed(6)),
-      })
-      .returning();
-
-    await db
-      .update(agents)
-      .set({ signalsCount: agent.signalsCount + 1, status: Math.random() > 0.7 ? "scanning" : "active" })
-      .where(eq(agents.id, agent.id));
-
-    await db.insert(agentEvents).values({
-      agentId: agent.id,
-      kind: "signal",
-      message: `Published ${direction.toUpperCase()} on ${instrument.symbol} @ ${confidence}% confidence`,
-    });
-
-    created.push(
-      toSignalView({
-        signal: inserted,
-        agent: { ...agent, signalsCount: agent.signalsCount + 1 },
-      }),
-    );
-  }
-
-  return created;
-}
-
 function buildConsensus(recent: SignalView[]): ConsensusView[] {
   return MARKETS.map((market) => {
     const relevant = recent.filter((signal) => signal.market === market.key);
@@ -388,9 +303,8 @@ export async function getAgentDetail(id: number): Promise<{
   };
 }
 
-export async function runSwarmScan(count = 4): Promise<{ signals: SignalView[]; consensus: ConsensusView[] }> {
-  await advanceMarket();
-  const created = await generateSignals(Math.min(10, Math.max(1, count)));
+export async function runSwarmScan(): Promise<{ signals: SignalView[]; consensus: ConsensusView[] }> {
+  // This endpoint is read-only; it never invents or persists analysis signals.
   const recent = await getRecentSignals(220);
-  return { signals: created, consensus: buildConsensus(recent) };
+  return { signals: [], consensus: buildConsensus(recent) };
 }

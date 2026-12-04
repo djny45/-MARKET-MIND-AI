@@ -206,12 +206,12 @@ export function TerminalShell({
                 <span
                   className="h-1.5 w-1.5 rounded-full"
                   style={{
-                    background: connection === "stale" ? "#fbbf24" : "#fd7f95",
-                    boxShadow: `0 0 8px ${connection === "stale" ? "#fbbf24" : "#fd7f95"}`,
+                    background: "#fd7f95",
+                    boxShadow: "0 0 8px #fd7f95",
                   }}
                 />
                 <span className="font-mono text-[8.5px] tracking-[0.14em] text-muted uppercase">
-                  {connection === "stale" ? "provider unavailable · retrying" : "market data unavailable"}
+                  market data unavailable
                 </span>
               </div>
               <div className="hidden rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:block">

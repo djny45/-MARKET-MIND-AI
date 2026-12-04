@@ -46,9 +46,7 @@ export function TerminalShell({
   const [snapshot, setSnapshot] = useState<MarketSnapshot>(initialSnapshot);
   // Derived from the live payload so a refresh/recovery that changes the
   // database state also changes the banner and footer — never stale labels.
-  const [demoReason, setDemoReason] = useState<string | null>(
-    initialSnapshot.dataOrigin === "demo-synthetic" ? (demoReasonProp ?? "database unavailable") : null,
-  );
+  const [demoReason, setDemoReason] = useState<string | null>(null);
   const [selectedSymbol, setSelectedSymbol] = useState(
     initialSnapshot.instruments.find((item) => item.market === "gold")?.symbol ??
       initialSnapshot.instruments[0]?.symbol ??
@@ -87,11 +85,7 @@ export function TerminalShell({
         if (cancelled) return;
         setSnapshot(payload);
         // Keep the demo banner and data-origin labels in sync with each poll.
-        setDemoReason(
-          payload.dataOrigin === "demo-synthetic"
-            ? (payload.demoReason ?? "database unavailable")
-            : null,
-        );
+        setDemoReason(null);
         setConnection("unavailable");
       } catch (error) {
         if ((error as Error).name === "AbortError" || cancelled) return;
@@ -237,13 +231,10 @@ export function TerminalShell({
                   backend {backend?.status ?? "checking"}
                 </span>
               </div>
-              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Only active, scanning and debating profiles count as online. The rest are generated profiles, not autonomous agents.">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint opacity-70" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-mint" />
-                </span>
-                <span className="font-mono text-[9px] tracking-[0.12em] text-ink/80">
-                  {(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} ONLINE / {snapshot.agents.total.toLocaleString()} PROFILES
+              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Agent profiles are directory metadata; no autonomous scanning is running.">
+                <span className="h-1.5 w-1.5 rounded-full bg-muted" />
+                <span className="font-mono text-[9px] tracking-[0.12em] text-muted">
+                  {snapshot.agents.total.toLocaleString()} PROFILES · SCANNING DISABLED
                 </span>
               </div>
               <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 md:flex">
@@ -271,14 +262,6 @@ export function TerminalShell({
         <TickerTape />
       </header>
 
-      {demoReason !== null && (
-        <div
-          role="status"
-          className="sticky top-[57px] z-30 border-b border-amber-400/30 bg-amber-400/10 px-3 py-2 text-center font-mono text-[9px] uppercase tracking-[0.14em] text-amber-200"
-        >
-          read-only demo mode · database unavailable · synthetic sample data · not live market data
-        </div>
-      )}
 
       <main className="mx-auto max-w-[1720px] space-y-3 px-3 py-3 lg:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -302,9 +285,6 @@ export function TerminalShell({
 
         <MarketStrip
           sessions={snapshot.sessions}
-          instruments={snapshot.instruments}
-          consensus={snapshot.consensus}
-          agentCounts={agentCounts}
           selectedMarket={selectedMarket}
           onMarketChange={handleMarketChange}
         />
@@ -331,7 +311,6 @@ export function TerminalShell({
               signals={snapshot.signals}
               selectedMarket={selectedMarket}
               onMarketChange={handleMarketChange}
-              demoMode={demoReason !== null}
             />
             <CoreTelemetry
               stats={snapshot.agents}
@@ -362,10 +341,10 @@ export function TerminalShell({
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 py-3 font-mono text-[8.5px] tracking-[0.12em] text-muted/70 uppercase">
           <span>
-            market mind ai · {demoReason !== null ? "synthetic demo data (no database)" : "simulated market data"} · {(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} online / {snapshot.agents.total.toLocaleString()} generated profiles · <span className="text-muted/50">not live data · not verified performance · not investment advice</span>
+            market mind ai · verified provider observations only · {snapshot.agents.total.toLocaleString()} profile records · <span className="text-muted/50">unavailable data remains blank · research only</span>
           </span>
           <span className="flex items-center gap-2">
-            <span className="text-mint/80">{(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} simulated online states</span>
+            <span className="text-muted">autonomous scanning disabled</span>
             <span className="text-line-bright">/</span>
             <span className="text-aqua/80">{snapshot.agents.totalSignals.toLocaleString()} signals logged</span>
             <span className="text-line-bright">/</span>

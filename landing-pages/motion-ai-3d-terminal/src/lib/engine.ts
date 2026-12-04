@@ -405,7 +405,7 @@ function buildConsensus(recent: SignalView[]): ConsensusView[] {
     let lead: SignalView | null = null;
 
     for (const signal of relevant) {
-      const weight = (signal.confidence / 100) * (0.6 + signal.accuracy / 100);
+      const weight = (signal.confidence / 100) * (0.6 + (signal.accuracy ?? 0) / 100);
       weighted += signal.direction === "bearish" ? -weight : signal.direction === "neutral" ? 0 : weight;
       if (signal.direction === "bullish") bullish += 1;
       else if (signal.direction === "bearish") bearish += 1;

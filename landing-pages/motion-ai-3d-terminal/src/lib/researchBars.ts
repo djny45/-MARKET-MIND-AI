@@ -1,12 +1,9 @@
 /**
- * Optional, server-side, read-only bridge to operator-attested research bars.
+ * Server-side, read-only bridge to the FastAPI historical OHLCV research route.
  *
- * This reads only an explicitly configured local SQLite research database.
- * It never writes, logs its path, or exposes database credentials to browsers.
- * An absent database is an explicit unavailable state, not an empty live feed.
+ * Provider bars remain HISTORICAL. The bridge never re-labels a historical
+ * observation as LIVE and never exposes the backend token to the browser.
  */
-
-import { DatabaseSync } from "node:sqlite";
 
 export type ResearchBar = {
   symbol: string;
@@ -25,7 +22,7 @@ export type ResearchBar = {
 export type ResearchBarsResult = {
   enabled: boolean;
   available: boolean;
-  dataOrigin: "binance-public-research";
+  dataOrigin: "backend-historical-research";
   bars: ResearchBar[];
   asOf: string | null;
   freshnessMinutes: number | null;
@@ -33,14 +30,38 @@ export type ResearchBarsResult = {
   detail: string;
 };
 
-const STALE_AFTER_MINUTES = 60;
-const APPROVED_SOURCE = "binance-public";
+const DEFAULT_SYMBOLS = ["BTCUSD", "ETHUSD", "SOLUSD", "BNBUSD"];
+const ALLOWED_INTERVALS = new Set(["15m", "1h", "4h", "1d"]);
+const MAX_ROWS_PER_SYMBOL = 500;
 
-function unavailable(enabled: boolean, detail: string): ResearchBarsResult {
+type BackendHistory = {
+  symbol?: string;
+  interval?: string;
+  available?: boolean;
+  bars?: Array<{
+    timestamp?: string;
+    open?: number;
+    high?: number;
+    low?: number;
+    close?: number;
+    volume?: number;
+    status?: string;
+    source?: string;
+    retrieved_at?: string;
+  }>;
+  source?: string | null;
+  sources?: string[];
+  status?: string | null;
+  statuses?: string[];
+  retrieved_at?: string | null;
+  data_note?: string;
+};
+
+function unavailable(detail: string): ResearchBarsResult {
   return {
-    enabled,
+    enabled: false,
     available: false,
-    dataOrigin: "binance-public-research",
+    dataOrigin: "backend-historical-research",
     bars: [],
     asOf: null,
     freshnessMinutes: null,
@@ -49,114 +70,124 @@ function unavailable(enabled: boolean, detail: string): ResearchBarsResult {
   };
 }
 
-function validTimestamp(value: string): boolean {
-  return Number.isFinite(Date.parse(value));
+function parseSymbols(value: string | null): string[] {
+  const requested = (value ?? DEFAULT_SYMBOLS.join(","))
+    .split(",")
+    .map((symbol) => symbol.trim().toUpperCase())
+    .filter((symbol) => /^[A-Z0-9/]{3,20}$/.test(symbol));
+  return [...new Set(requested)].slice(0, 12);
 }
 
-/**
- * Return a homogeneous, provenance-safe series. Mixed, synthetic, delayed,
- * historical, malformed, or stale rows are never relabelled as live.
- */
-export function readResearchBars(symbols: string[]): ResearchBarsResult {
-  const path = process.env.MARKET_MIND_RESEARCH_DB?.trim();
-  if (!path) {
-    return unavailable(false, "MARKET_MIND_RESEARCH_DB is not set; research bars unavailable.");
-  }
-  const normalizedSymbols = [...new Set(symbols.map((item) => item.trim().toUpperCase()))]
-    .filter((item) => /^[A-Z0-9/]{3,20}$/.test(item))
-    .slice(0, 12);
-  if (normalizedSymbols.length === 0) {
-    return unavailable(true, "No valid symbols requested.");
-  }
+function isValidBar(bar: BackendHistory["bars"] extends Array<infer T> | undefined ? T : never): boolean {
+  if (!bar || typeof bar.timestamp !== "string" || !Number.isFinite(Date.parse(bar.timestamp))) return false;
+  if (typeof bar.retrieved_at !== "string" || !Number.isFinite(Date.parse(bar.retrieved_at))) return false;
+  const values = [bar.open, bar.high, bar.low, bar.close, bar.volume];
+  if (!values.every((value) => typeof value === "number" && Number.isFinite(value))) return false;
+  if ((bar.low ?? 0) <= 0 || (bar.volume ?? -1) < 0) return false;
+  if ((bar.high ?? 0) < Math.max(bar.open ?? 0, bar.low ?? 0, bar.close ?? 0)) return false;
+  if ((bar.low ?? 0) > Math.min(bar.open ?? 0, bar.high ?? 0, bar.close ?? 0)) return false;
+  if (typeof bar.source !== "string" || !bar.source.trim()) return false;
+  if (bar.status !== "historical") return false;
+  return true;
+}
 
-  let db: DatabaseSync | null = null;
+export async function readResearchBars(
+  requestedSymbols: string[],
+  interval = "15m",
+  refresh = false,
+): Promise<ResearchBarsResult> {
+  const base = process.env.MARKET_MIND_HISTORY_API_URL?.replace(/\/$/, "") ||
+    process.env.MARKET_MIND_API_URL?.replace(/\/$/, "");
+  if (!base) return unavailable("MARKET_MIND_API_URL is not configured.");
+  if (!ALLOWED_INTERVALS.has(interval)) return unavailable("Unsupported research-bar interval.");
+
+  const token = process.env.MARKET_MIND_API_TOKEN?.trim();
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
   try {
-    db = new DatabaseSync(path, { readOnly: true });
-    const placeholders = normalizedSymbols.map(() => "?").join(", ");
-    const rows = db.prepare(
-      `SELECT symbol, interval, open, high, low, close, volume, timestamp, retrieved_at, source, status
-       FROM market_bars
-       WHERE source = ? AND status = 'live' AND symbol IN (${placeholders})
-       ORDER BY symbol ASC, interval ASC, timestamp DESC`,
-    ).all(APPROVED_SOURCE, ...normalizedSymbols) as {
-      symbol: string;
-      interval: string;
-      timestamp: string;
-      retrieved_at: string;
-      open: number;
-      high: number;
-      low: number;
-      close: number;
-      volume: number;
-      source: string;
-      status: string;
-    }[];
+    const symbols = [...new Set(requestedSymbols)]
+      .filter((symbol) => /^[A-Z0-9/]{3,20}$/.test(symbol))
+      .slice(0, 12);
+    if (!symbols.length) return unavailable("No valid symbols were requested.");
 
-    const now = Date.now();
-    const bars: ResearchBar[] = [];
-    for (const row of rows) {
-      const values = [row.open, row.high, row.low, row.close, row.volume].map(Number);
-      const [open, high, low, close, volume] = values;
-      if (
-        row.source !== APPROVED_SOURCE ||
-        row.status !== "live" ||
-        !["15m"].includes(row.interval) ||
-        !validTimestamp(row.timestamp) ||
-        !validTimestamp(row.retrieved_at) ||
-        !values.every(Number.isFinite) ||
-        low <= 0 ||
-        high < Math.max(open, low, close) ||
-        low > Math.min(open, high, close) ||
-        volume < 0
-      ) continue;
-      const ageMinutes = (now - Date.parse(row.retrieved_at)) / 60_000;
-      const barLagMinutes = (Date.parse(row.retrieved_at) - Date.parse(row.timestamp)) / 60_000;
-      if (ageMinutes < -2 || ageMinutes > STALE_AFTER_MINUTES || barLagMinutes < -2 || barLagMinutes > STALE_AFTER_MINUTES) continue;
-      bars.push({
-        symbol: row.symbol,
-        interval: row.interval,
-        timestamp: row.timestamp,
-        retrievedAt: row.retrieved_at,
-        open, high, low, close, volume,
-        source: row.source,
-        status: row.status,
+    const results = await Promise.all(symbols.map(async (symbol) => {
+      const url = new URL("/api/terminal/research-bars", base);
+      url.searchParams.set("symbol", symbol);
+      url.searchParams.set("market_group", symbol.endsWith("USD") ? "crypto" : "us");
+      url.searchParams.set("interval", interval);
+      url.searchParams.set("limit", String(MAX_ROWS_PER_SYMBOL));
+      if (refresh) url.searchParams.set("refresh", "true");
+      const response = await fetch(url, {
+        method: "GET",
+        headers,
+        cache: "no-store",
+        signal: controller.signal,
       });
-    }
+      const payload = await response.json().catch(() => null) as BackendHistory | null;
+      if (!response.ok || !payload || !Array.isArray(payload.bars)) {
+        throw new Error(`Historical API returned HTTP ${response.status} for ${symbol}`);
+      }
+      return payload;
+    }));
 
-    if (bars.length === 0) {
-      return unavailable(true, "No fresh, valid, operator-attested 15m Binance research bars found.");
+    const bars: ResearchBar[] = [];
+    const seriesMeta: Array<{source: string; status: string; retrievedAt: string}> = [];
+    for (const payload of results) {
+      const symbol = String(payload.symbol ?? "").toUpperCase();
+      const series = (payload.bars ?? [])
+        .filter(isValidBar)
+        .slice(-MAX_ROWS_PER_SYMBOL);
+      for (const bar of series) {
+        bars.push({
+          symbol,
+          interval: payload.interval ?? interval,
+          timestamp: bar.timestamp!,
+          retrievedAt: bar.retrieved_at!,
+          open: bar.open!,
+          high: bar.high!,
+          low: bar.low!,
+          close: bar.close!,
+          volume: bar.volume!,
+          source: bar.source!,
+          status: bar.status!,
+        });
+      }
+      const source = payload.source;
+      const retrievedAt = payload.retrieved_at;
+      if (source && retrievedAt) {
+        seriesMeta.push({source, status: payload.status ?? "historical", retrievedAt});
+      }
     }
+    if (!bars.length) return unavailable("No stored historical OHLCV bars were returned by the backend.");
 
-    const bySeries = new Map<string, ResearchBar[]>();
-    for (const bar of bars) {
-      const key = `${bar.symbol}:${bar.interval}`;
-      const series = bySeries.get(key) ?? [];
-      series.push(bar);
-      bySeries.set(key, series);
-    }
-    const selected = [...bySeries.values()].flatMap((series) =>
-      series.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)).slice(-500)
-    ).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
-    const newest = selected.reduce((latest, bar) =>
-      Date.parse(bar.retrievedAt) > Date.parse(latest.retrievedAt) ? bar : latest
+    const sorted = bars.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    const newest = sorted.reduce((current, bar) =>
+      Date.parse(bar.retrievedAt) > Date.parse(current.retrievedAt) ? bar : current
     );
-    const freshnessMinutes = Math.max(
-      0,
-      Math.round((Date.parse(newest.retrievedAt) - Date.parse(newest.timestamp)) / 60_000),
-    );
+    const freshnessMinutes = Math.max(0, Math.round(
+      (Date.now() - Date.parse(newest.retrievedAt)) / 60000,
+    ));
     return {
       enabled: true,
       available: true,
-      dataOrigin: "binance-public-research",
-      bars: selected,
+      dataOrigin: "backend-historical-research",
+      bars: sorted,
       asOf: newest.retrievedAt,
       freshnessMinutes,
-      stale: false,
-      detail: "Fresh operator-attested Binance public 15m research bars. Not licensed real-time or execution-grade data.",
+      stale: freshnessMinutes > 60,
+      detail: "Historical provider observations only; not guaranteed current or execution-grade. Per-bar source and retrieval time are retained.",
     };
-  } catch {
-    return unavailable(true, "Research bar database could not be read or did not match the expected schema.");
+  } catch (error) {
+    const detail = error instanceof Error && error.name === "AbortError"
+      ? "Historical API request timed out."
+      : error instanceof Error ? error.message : "Historical API is unavailable.";
+    return unavailable(detail);
   } finally {
-    db?.close();
+    clearTimeout(timer);
   }
 }
+
+export { parseSymbols };

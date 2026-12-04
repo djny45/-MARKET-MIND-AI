@@ -161,7 +161,7 @@ class IngestionTests(unittest.TestCase):
         self.assertTrue(any("single published fixing" in w for w in result["warnings"]))
 
     def test_forex_rejects_intraday_interval(self):
-        with self.assertRaises(IngestionError):
+        with self.assertRaisesRegex(IngestionError, "ECB reference rates support only the 1d interval"):
             ingest_bars("EURUSD", "forex", "1h")
 
     def test_crypto_ohlc_without_volume_is_handled(self):

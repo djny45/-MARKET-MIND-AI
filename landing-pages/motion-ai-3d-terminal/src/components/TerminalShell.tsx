@@ -2,17 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ReactiveCore } from "@/components/ReactiveCore";
-import { AgentDrawer } from "@/components/AgentDrawer";
-import { Sparkline } from "@/components/Sparkline";
-import { AgentDirectory } from "@/components/panels/AgentDirectory";
-import { ConsensusBoard } from "@/components/panels/ConsensusBoard";
-import { CoreTelemetry } from "@/components/panels/CoreTelemetry";
 import { MarketStrip, TickerTape } from "@/components/panels/MarketStrip";
-import { SignalFeed } from "@/components/panels/SignalFeed";
-import { Watchlist } from "@/components/panels/Watchlist";
-import { FOCUS_COLOR, formatSignedPct } from "@/lib/ui";
-import { formatCompact, formatPrice, type MarketKey } from "@/lib/market";
-import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
+import { type MarketKey } from "@/lib/market";
+import type { MarketSnapshot } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
 import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
@@ -47,22 +39,11 @@ export function TerminalShell({
   // Derived from the live payload so a refresh/recovery that changes the
   // database state also changes the banner and footer — never stale labels.
   const [demoReason, setDemoReason] = useState<string | null>(null);
-  const [selectedSymbol, setSelectedSymbol] = useState(
-    initialSnapshot.instruments.find((item) => item.market === "gold")?.symbol ??
-      initialSnapshot.instruments[0]?.symbol ??
-      "",
-  );
   const [selectedMarket, setSelectedMarket] = useState<MarketKey>("gold");
-  const [drawerAgent, setDrawerAgent] = useState<number | null>(null);
   const [now, setNow] = useState<Date | null>(null);
   const [connection, setConnection] = useState<"unavailable" | "stale">("unavailable");
   const [backend, setBackend] = useState<BackendSnapshot | null>(null);
   const [researchBars, setResearchBars] = useState<ResearchBarsResult | null>(null);
-
-  const selectedInstrument = useMemo(
-    () => snapshot.instruments.find((item) => item.symbol === selectedSymbol) ?? snapshot.instruments[0],
-    [selectedSymbol, snapshot.instruments],
-  );
 
   useEffect(() => {
     const initial = setTimeout(() => setNow(new Date()), 0);
@@ -146,25 +127,9 @@ export function TerminalShell({
     };
   }, []);
 
-  const handleSelectInstrument = useCallback((instrument: InstrumentView) => {
-    setSelectedSymbol(instrument.symbol);
-    setSelectedMarket(instrument.market);
-  }, []);
+  const handleMarketChange = useCallback((market: MarketKey) => setSelectedMarket(market), []);
 
-  const handleMarketChange = useCallback(
-    (market: MarketKey) => {
-      setSelectedMarket(market);
-      const instrument = snapshot.instruments.find((item) => item.market === market);
-      if (instrument) setSelectedSymbol(instrument.symbol);
-    },
-    [snapshot.instruments],
-  );
 
-  const agentCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const row of snapshot.agents.byFocus) counts[row.focus] = row.count;
-    return counts;
-  }, [snapshot.agents.byFocus]);
 
   const sessionStatus = snapshot.sessions;
   const activeSessions = sessionStatus.filter((session) => session.status === "open").length;
@@ -362,7 +327,6 @@ export function TerminalShell({
         </footer>
       </main>
 
-      <AgentDrawer agentId={drawerAgent} onClose={() => setDrawerAgent(null)} />
     </div>
   );
 }

@@ -25,7 +25,7 @@ export type ResearchBar = {
 export type ResearchBarsResult = {
   enabled: boolean;
   available: boolean;
-  dataOrigin: "operator-attested-research";
+  dataOrigin: "binance-public-research";
   bars: ResearchBar[];
   asOf: string | null;
   freshnessMinutes: number | null;
@@ -40,7 +40,7 @@ function unavailable(enabled: boolean, detail: string): ResearchBarsResult {
   return {
     enabled,
     available: false,
-    dataOrigin: "operator-attested-research",
+    dataOrigin: "binance-public-research",
     bars: [],
     asOf: null,
     freshnessMinutes: null,
@@ -147,7 +147,7 @@ export function readResearchBars(symbols: string[]): ResearchBarsResult {
     return {
       enabled: true,
       available: true,
-      dataOrigin: "operator-attested-research",
+      dataOrigin: "binance-public-research",
       bars: selected,
       asOf: newest.retrievedAt,
       freshnessMinutes,

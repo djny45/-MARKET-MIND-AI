@@ -94,7 +94,7 @@ export function Watchlist({
               </div>
               <div className="shrink-0 text-right">
                 <div className="font-mono text-[9px] tracking-[0.1em] text-muted uppercase">quote unavailable</div>
-                <div className="mt-0.5 font-mono text-[8px] text-muted/70 uppercase">simulated model</div>
+                <div className="mt-0.5 font-mono text-[8px] text-muted/70 uppercase">provider observation pending</div>
               </div>
             </button>
           );

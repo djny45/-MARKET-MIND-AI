@@ -5,7 +5,7 @@ repository. It is a research/education interface: a 3D Gateway Flow shader
 stage behind a dense financial terminal. Agent and market panels remain empty
 until provider-validated observations and verified agent records are connected.
 
- > **Data honesty:** generated market values, agent profiles, P&L, accuracy figures and signals are not provider observations or verified AI performance. The generated engine, snapshot fallback and synthetic profile generator have been removed from the active application. The terminal displays no fabricated prices, changes, volume, OHLC levels, signals, agent performance or activity. The five-market provider board is the only market-quote surface: observations may appear only with source, status and timestamps; otherwise the board must show unavailable. Optional historical research bars remain disabled. This application does not provide broker execution, order routing, wallet handling or live trading.
+> **Data integrity:** the terminal publishes market observations only when their provider, status and timestamps can be validated. It does not create replacement prices, OHLC values, volume, signals, agent activity or performance metrics when those inputs are missing. The five-market provider board is the only market-quote surface; otherwise it shows unavailable. Optional historical research bars remain disabled. This application does not provide broker execution, order routing, wallet handling or live trading.
 
 ## Location and independence
 
@@ -48,7 +48,7 @@ src/components/
   panels/                  AgentDirectory, ConsensusBoard, CoreTelemetry,
                            MarketStrip, Watchlist, SignalFeed
 src/lib/
-  engine.ts                fail-closed empty contracts; no synthetic seed or market advancement
+  engine.ts                fail-closed empty contracts; no database seeding or market advancement
   market.ts                7 markets (gold/silver/crude/FX/US/India/crypto) + instruments
   scene.ts, types.ts, ui.ts
   marketMindAdapter.ts     OPTIONAL typed read-only backend client
@@ -73,7 +73,7 @@ quote, entitlement or ingestion implied.
 
 - Brand identity renamed to **MARKET MIND AI Ω** at the user's request;
   subtitle, 12 specialist roles, codenames, callsigns, model identifiers,
-  All generated agent-profile logic and generated market-value routines have been removed.
+  Agent-profile generation and market-value generation routines have been removed.
 - Gateway Flow / ConstellationField 3D stage in a sandboxed iframe with
   `postMessage` controls and all **18** vendored shader source documents.
 - World clocks (New York, Mumbai, London), bounded market availability polling

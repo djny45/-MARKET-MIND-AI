@@ -29,12 +29,11 @@ export function ConsensusBoard({
           <span
             className="rounded-sm border px-1.5 py-[2px] font-mono text-[9px] tracking-[0.12em] uppercase"
             style={{
-              color: overall >= 0 ? "#5fe6a6" : "#fd7f95",
-              borderColor: overall >= 0 ? "rgba(87,224,160,0.4)" : "rgba(255,125,136,0.4)",
+              color: !available ? "#7c879e" : overall >= 0 ? "#5fe6a6" : "#fd7f95",
+              borderColor: !available ? "rgba(124,135,158,0.4)" : overall >= 0 ? "rgba(87,224,160,0.4)" : "rgba(255,125,136,0.4)",
             }}
           >
-            verified · net {overall > 0 ? "+" : ""}
-            {available ? overall : "UNAVAILABLE"}
+            {available ? `verified · net ${overall > 0 ? "+" : ""}${overall}` : "consensus unavailable"}
           </span>
         }
       />

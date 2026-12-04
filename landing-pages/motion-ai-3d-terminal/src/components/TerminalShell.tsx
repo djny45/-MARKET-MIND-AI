@@ -201,7 +201,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
                   MARKET MIND <span className="text-iris">AI</span><span className="ml-1 text-aqua/70">Ω</span>
                 </h1>
                 <p className="mt-1 hidden font-mono text-[8px] tracking-[0.2em] text-muted uppercase sm:block">
-                  550-agent multi-market intelligence terminal
+                  multi-market research terminal
                 </p>
               </div>
             </div>
@@ -237,13 +237,13 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
                   backend {backend?.status ?? "checking"}
                 </span>
               </div>
-              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Only active, scanning and debating profiles count as online. The rest are generated profiles, not autonomous agents.">
+              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Agent records are shown only when loaded from a verified source.">
                 <span className="relative flex h-1.5 w-1.5">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint opacity-70" />
                   <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-mint" />
                 </span>
                 <span className="font-mono text-[9px] tracking-[0.12em] text-ink/80">
-                  {(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} ONLINE / {snapshot.agents.total.toLocaleString()} PROFILES
+                  {unavailableReason !== null ? "AGENT DATA UNAVAILABLE" : `${snapshot.agents.total.toLocaleString()} AGENT RECORDS`}
                 </span>
               </div>
               <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 md:flex">
@@ -298,7 +298,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
             </span>
           </div>
           <div className="flex items-center gap-2 font-mono text-[8.5px] tracking-[0.1em] text-muted uppercase">
-            <span className="hidden sm:inline">snapshot {new Date(snapshot.asOf).toISOString().slice(11, 19)} utc</span>
+            <span className="hidden sm:inline">snapshot {snapshot.asOf === new Date(0).toISOString() ? "unavailable" : new Date(snapshot.asOf).toISOString().slice(11, 19) + " utc"}</span>
             <span className="text-line-bright">|</span>
             <span className="text-iris/80">market mind core v4.2.1</span>
           </div>
@@ -338,7 +338,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
               scanning={scanning}
               autoScan={autoScan}
               onToggleAutoScan={() => setAutoScan((value) => !value)}
-              demoMode={unavailableReason !== null}
+              unavailable={unavailableReason !== null}
             />
             <CoreTelemetry
               stats={snapshot.agents}
@@ -364,7 +364,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
               scanning={scanning}
               autoScan={autoScan}
               onToggleAutoScan={() => setAutoScan((value) => !value)}
-              demoMode={demoReason !== null}
+              unavailable={unavailableReason !== null}
             />
           </div>
           <div className="col-span-12 lg:col-span-7">

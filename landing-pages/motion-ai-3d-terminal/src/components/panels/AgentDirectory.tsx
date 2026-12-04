@@ -216,20 +216,20 @@ export function AgentDirectory({
                   <td className="px-2 py-1.5">
                     <div className="flex items-center gap-1.5">
                       <div className="w-12">
-                        <Meter value={agent.accuracy} color={accent} height={2.5} />
+                        <Meter value={agent.accuracy ?? 0} color={accent} height={2.5} />
                       </div>
-                      <span className="font-mono text-[9px] tabular-nums text-ink/75">{agent.accuracy.toFixed(1)}</span>
+                      <span className="font-mono text-[9px] tabular-nums text-ink/75">{agent.accuracy === null ? "—" : agent.accuracy.toFixed(1)}</span>
                     </div>
                   </td>
                   <td className="hidden px-2 py-1.5 text-right sm:table-cell">
                     <span
                       className="font-mono text-[9px] tabular-nums"
-                      style={{ color: agent.pnl >= 0 ? "#5fe6a6" : "#fd7f95" }}
+                      style={{ color: agent.pnl === null ? "#7c879e" : agent.pnl >= 0 ? "#5fe6a6" : "#fd7f95" }}
                     >
-                      {formatMoney(agent.pnl, 0)}
+                      {agent.pnl === null ? "—" : formatMoney(agent.pnl, 0)}
                     </span>
                   </td>
-                  <td className="px-3 py-1.5 text-right font-mono text-[9px] tabular-nums text-muted">{agent.latencyMs}</td>
+                  <td className="px-3 py-1.5 text-right font-mono text-[9px] tabular-nums text-muted">{agent.latencyMs === null ? "—" : agent.latencyMs}</td>
                 </tr>
               );
             })}

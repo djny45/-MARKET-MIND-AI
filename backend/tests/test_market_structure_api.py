@@ -30,7 +30,7 @@ class MarketStructureAPITests(unittest.TestCase):
             "low": [9, 10],
             "close": [9.5, 10.5, 11.5],
         })
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 422)
         self.assertIn("equal lengths", response.json()["detail"])
 
     def test_endpoint_validates_schema_bounds(self):

@@ -392,6 +392,19 @@ class IndicatorRequest(BaseModel):
  values: list[float] = Field(min_length=2)
  period: int = Field(default=14, ge=1, le=10000)
 
+
+class MarketStructureRequest(BaseModel):
+ high: list[float] = Field(min_length=3, max_length=10000)
+ low: list[float] = Field(min_length=3, max_length=10000)
+ close: list[float] = Field(min_length=3, max_length=10000)
+ swing_length: int = Field(default=3, ge=1, le=100)
+
+ @model_validator(mode="after")
+ def validate_equal_lengths(self):
+  if len({len(self.high), len(self.low), len(self.close)}) != 1:
+   raise ValueError("high, low, and close must have equal lengths")
+  return self
+
 class VolumeIndicatorRequest(BaseModel):
  high: list[float] = Field(min_length=2, max_length=10000)
  low: list[float] = Field(min_length=2, max_length=10000)

@@ -374,12 +374,12 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 py-3 font-mono text-[8.5px] tracking-[0.12em] text-muted/70 uppercase">
           <span>
-            market mind ai · {unavailableReason !== null ? "market data unavailable" : "provider observations"} · {snapshot.agents.total.toLocaleString()} registered agent records · <span className="text-muted/50">research only</span>
+            market mind ai · {unavailableReason !== null ? "market data unavailable" : "provider observations"} · {snapshot.agents.total > 0 ? snapshot.agents.total.toLocaleString() : "agent records unavailable"} · <span className="text-muted/50">research only</span>
           </span>
           <span className="flex items-center gap-2">
             <span className="text-mint/80">{unavailableReason !== null ? "provider connection unavailable" : "provider observations loaded"}</span>
             <span className="text-line-bright">/</span>
-            <span className="text-aqua/80">{snapshot.agents.totalSignals.toLocaleString()} signals logged</span>
+            <span className="text-aqua/80">{snapshot.agents.totalSignals > 0 ? `${snapshot.agents.totalSignals.toLocaleString()} signals logged` : "no verified signal records"}</span>
             <span className="text-line-bright">/</span>
             <span>render: reactive 3d swarm</span>
           </span>

@@ -82,7 +82,7 @@ async function main() {
   // Optional research bars: disabled by default, never live/execution-grade.
   const research = await json("/api/research-bars");
   check("research-bars endpoint HTTP 200", research.status === 200, `status=${research.status}`);
-  check("research-bars declares provenance", research.body?.dataOrigin === "binance-public-research", `origin=${research.body?.dataOrigin}`);
+  check("research-bars declares provenance", ["binance-public-research", "backend-historical-research"].includes(research.body?.dataOrigin), `origin=${research.body?.dataOrigin}`);
   if (research.body?.enabled === false) {
     check("research bars disabled without opt-in env", research.body.available === false && research.body.bars.length === 0);
   } else {

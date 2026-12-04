@@ -16,7 +16,21 @@ export async function GET(request: Request) {
     .map((s) => s.trim().toUpperCase())
     .filter((s) => /^[A-Z0-9/]{3,20}$/.test(s))
     .slice(0, 12);
-  return Response.json(readResearchBars(symbols), {
+  const result = readResearchBars(symbols);
+  // Market-structure analysis needs a coherent OHLC series, not just closing prices.
+  const grouped = new Map<string, typeof result.bars>();
+  for (const bar of result.bars) {
+    const rows = grouped.get(bar.symbol) ?? [];
+    rows.push(bar);
+    grouped.set(bar.symbol, rows);
+  }
+  const bars = [...grouped.values()].flatMap((rows) => rows.slice(-500));
+  const validBars = bars.filter((bar) =>
+    [bar.open, bar.high, bar.low, bar.close, bar.volume].every(Number.isFinite) &&
+    bar.low > 0 && bar.high >= Math.max(bar.open, bar.low, bar.close) &&
+    bar.low <= Math.min(bar.open, bar.high, bar.close) && bar.volume >= 0
+  );
+  return Response.json({ ...result, bars: validBars }, {
     headers: { "Cache-Control": "no-store" },
   });
 }

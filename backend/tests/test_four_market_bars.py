@@ -41,6 +41,11 @@ class IntervalSupportTests(unittest.TestCase):
             self.assertIn("supported_intervals", row)
             self.assertTrue(row["supported_intervals"])
 
+    def test_provider_support_notes_explain_interval_constraints(self):
+        self.assertIn("not aggregated", interval_support("us")["note"])
+        self.assertIn("not aggregated", interval_support("india")["note"])
+        self.assertIn("4-hour candles", interval_support("crypto")["note"])
+
     def test_forex_only_supports_daily(self):
         self.assertEqual(interval_support("forex")["supported_intervals"], ["1d"])
 

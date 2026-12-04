@@ -1,50 +1,68 @@
 /**
  * Single entry point for market snapshots.
  *
- * Tries the real (simulated, database-backed) engine first. If PostgreSQL is
- * missing or unreachable, falls back to a clearly-labelled read-only
- * synthetic demo snapshot so the terminal stays usable. This never claims
- * database connectivity it does not have.
+ * Database records are not assumed to be market observations. Until provider-
+ * sourced observations are persisted with provenance, the terminal returns an
+ * explicit unavailable state rather than manufacturing values.
  */
 
 import { isDatabaseConfigured, withDatabaseTimeout } from "@/db";
-import { buildDemoSnapshot } from "./demoSnapshot";
 import { getSnapshot } from "./engine";
 import type { MarketSnapshot } from "./types";
 
 export type SnapshotResult = {
   snapshot: MarketSnapshot;
-  demo: boolean;
+  available: boolean;
   reason: string | null;
 };
 
-/** Fixed, non-sensitive reason: no host, port or internal topology is exposed. */
-const DEMO_REASON = "database unavailable or not configured";
+const UNAVAILABLE_REASON = "verified market observations are not available";
 
-function demoResult(): SnapshotResult {
-  return { snapshot: buildDemoSnapshot(), demo: true, reason: DEMO_REASON };
+export function unavailableSnapshot(): MarketSnapshot {
+  return {
+    dataOrigin: "unavailable",
+    asOf: new Date().toISOString(),
+    instruments: [],
+    sessions: [],
+    consensus: [],
+    agents: {
+      total: 0,
+      active: 0,
+      scanning: 0,
+      debating: 0,
+      idle: 0,
+      riskHold: 0,
+      totalSignals: 0,
+      avgLatency: 0,
+      byFocus: [],
+      aggregatePnl: 0,
+    },
+    signals: [],
+    leaderboard: [],
+  };
 }
 
 /**
- * Load a snapshot with a bounded first attempt and at most one bounded retry.
- * A missing DATABASE_URL needs no retry at all; a hung or black-holed
- * database can never leave the page waiting forever. After the deadline the
- * labelled read-only demo snapshot is served instead.
+ * Load only existing records. Database records with no provider provenance
+ * are filtered by the engine's verified-observation query; no seed or
+ * simulation path is called.
  */
 export async function loadSnapshot(): Promise<SnapshotResult> {
-  if (!isDatabaseConfigured()) return demoResult();
-
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    try {
-      const snapshot = await withDatabaseTimeout(getSnapshot());
-      return { snapshot, demo: false, reason: null };
-    } catch (error) {
-      const detail = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
-      console.warn(
-        `database snapshot attempt ${attempt} failed${attempt === 1 ? "; retrying" : "; using labelled synthetic demo"}:`,
-        detail,
-      );
-    }
+  if (!isDatabaseConfigured()) {
+    return { snapshot: unavailableSnapshot(), available: false, reason: UNAVAILABLE_REASON };
   }
-  return demoResult();
+
+  try {
+    const snapshot = await withDatabaseTimeout(getSnapshot());
+    const available = snapshot.instruments.length > 0;
+    return {
+      snapshot: available ? snapshot : unavailableSnapshot(),
+      available,
+      reason: available ? null : UNAVAILABLE_REASON,
+    };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message.slice(0, 200) : "unknown error";
+    console.warn("market snapshot unavailable:", detail);
+    return { snapshot: unavailableSnapshot(), available: false, reason: UNAVAILABLE_REASON };
+  }
 }

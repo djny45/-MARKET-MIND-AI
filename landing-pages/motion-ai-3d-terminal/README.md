@@ -95,6 +95,7 @@ npm install
 cp .env.example .env.local      # then edit; never commit .env.local
 npm run typecheck
 npm run lint
+npm test
 npm run build
 npm run dev                     # http://localhost:3000
 ```
@@ -108,7 +109,9 @@ npm run dev                     # http://localhost:3000
 | `MARKET_MIND_API_URL` | No | Optional FastAPI backend base URL. Empty = fully self-contained local demo. |
 | `MARKET_MIND_API_TOKEN` | No | Optional bearer token for a backend that requires it. Never commit. |
 | `MARKET_MIND_API_TIMEOUT_MS` | No | Backend probe timeout, default 5000 ms. |
-| `MARKET_MIND_RESEARCH_DB` | No | Explicit path to a local backend SQLite DB for operator-attested `binance-public` research bars. Separate from `DATABASE_URL`; read-only, off by default. Never use in a public deployment. |
+| `MARKET_MIND_HISTORY_API_URL` | No | Approved Cloudflare Worker origin for D1 historical OHLCV reads. Empty = history strip disabled. |
+| `MARKET_MIND_API_TOKEN` | No | Bearer token shared with the Cloudflare Worker `API_TOKEN` secret. Required for history reads; never commit. |
+| `MARKET_MIND_INGEST_TOKEN` | No | Separate server-only gate for the Vercel POST ingestion route. Keep unset until ingestion is explicitly enabled. |
 
 ## PostgreSQL setup and Drizzle migrations
 
@@ -146,7 +149,8 @@ Verify the unreachable-database regression:
 | POST | `/api/scan` | `{ count }` | `runSwarmScan()`; generates simulated signals |
 | GET | `/api/health` | — | Actual PostgreSQL state |
 | GET | `/api/backend` | — | Optional backend probe status (never secrets) |
-| GET | `/api/research-bars` | `symbols` (comma list) | Opt-in read-only `binance-public` research bars; `dataOrigin: "binance-public-research"`, with `retrievedAt` and a `stale` flag. Disabled unless `MARKET_MIND_RESEARCH_DB` is set. Not live/execution-grade data. |
+| GET | `/api/research-bars` | `symbols`, `interval` | Read-only proxy to Cloudflare Worker `/api/terminal/research-bars` backed by D1. Preserves provider source, historical status and retrieval timestamps; never ingests on page polling. |
+| POST | `/api/research-bars` | `symbols`, `interval` | Explicit ingestion request only; requires `x-market-mind-ingest-token` matching `MARKET_MIND_INGEST_TOKEN`. Not used by ordinary page loads. |
 
 ## Optional MARKET-MIND-AI backend adapter
 
@@ -158,18 +162,26 @@ authentication_required`. The header shows this status honestly. It creates no
 duplicate agents and no duplicate market data; the local simulation and the
 backend remain clearly separated via `dataOrigin`.
 
-## Optional local research bars (opt-in, private use only)
+## Cloudflare D1 historical research bars
 
-If you set `MARKET_MIND_RESEARCH_DB` to the path of the backend SQLite database,
-`GET /api/research-bars` reads only rows with `source='binance-public'` and
-`status='live'` (BTC/ETH/SOL/BNB 15m bars) and a small strip shows them with
-source, bar timestamp, retrieval time and a staleness warning. This is a
-**read-only, server-side** bridge: it never writes, never exposes the file path,
-and is disabled by default. These are publicly sourced **research bars, not a
-licensed real-time feed and not execution-grade prices**. Do not enable this in
-a public deployment; it is intended for a private, single-operator research
-environment that has accepted the source terms. It is independent of
-`DATABASE_URL`, which remains unset for the demo-mode release.
+The optional research strip reads stored OHLCV observations from the Cloudflare
+Worker at `MARKET_MIND_HISTORY_API_URL`. The Worker GET endpoint is
+`/api/terminal/research-bars?symbol=BTCUSD&interval=4h&limit=500`; it reads
+from the `research_ohlcv_bars` D1 table. Vercel's `GET /api/research-bars`
+is a read-only proxy and is safe for the terminal's normal polling cycle.
+
+Ingestion is a separate operation: `POST /api/research-bars` requires the
+server-only `MARKET_MIND_INGEST_TOKEN` header gate and then calls the Worker
+POST endpoint. Do not enable this gate until the Worker `API_TOKEN` secret and
+the matching Vercel `MARKET_MIND_API_TOKEN` are configured. If the D1 table
+has no rows, the strip reports that historical data is unavailable; it never
+fills the gap with generated or demo prices.
+
+Each observation remains labelled with its provider `source`, interval,
+`status: "historical"` and `retrieved_at` timestamp. This is historical
+research data, not a live quote feed, not execution-grade data and not a
+trading signal. The 3D terminal UI and synthetic demo data remain separate.
+
 
 ## Shader integration
 

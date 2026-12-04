@@ -325,13 +325,14 @@ def interval_support(market_group: str) -> dict[str, Any]:
     group = market_group.strip().lower()
     if group not in ADAPTERS:
         raise ValueError("market_group must be one of india, us, crypto, forex")
-    if group == "forex":
-        supported, note = ("1d",), "ECB publishes one fixing per business day."
-    else:
-        supported, note = SUPPORTED_INTERVALS, (
-            "CoinGecko OHLC uses day-based windows mapped to these intervals."
-            if group == "crypto" else "Yahoo chart endpoint supports these intervals."
-        )
+    supported = _MARKET_INTERVALS[group]
+    notes = {
+        "us": "Yahoo hourly bars are supported; 4h candles are not aggregated and are therefore unavailable.",
+        "india": "Yahoo hourly bars are supported; 4h candles are not aggregated and are therefore unavailable.",
+        "forex": "ECB publishes one fixing per business day.",
+        "crypto": "CoinGecko public OHLC uses automatic granularity; the 7-day window returns 4-hour candles.",
+    }
+    note = notes[group]
     return {
         "market_group": group,
         "source": ADAPTERS[group].capability.name,

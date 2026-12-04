@@ -90,12 +90,12 @@ export function MarketStrip({
                 </div>
               </div>
               <div className="text-right">
-                <div className="font-mono text-[8px] tracking-[0.12em] text-muted/80 uppercase">consensus</div>
+                <div className="font-mono text-[8px] tracking-[0.12em] text-muted/80 uppercase">generated bias · simulated</div>
                 <div
                   className="font-mono text-[10px] tracking-[0.1em] uppercase"
                   style={{ color: view?.bias === "long" ? "#5fe6a6" : view?.bias === "short" ? "#fd7f95" : "#a78bfa" }}
                 >
-                  {view ? `${view.bias} ${view.score > 0 ? "+" : ""}${view.score}` : "—"}
+                  {view ? `simulated ${view.bias}` : "—"}
                 </div>
               </div>
             </div>

@@ -250,6 +250,15 @@ export function TerminalShell({
         <FiveMarketQuotes />
         <ResearchSkillLibrary />
 
+        <ReactiveCore
+          instrument={undefined}
+          stats={snapshot.agents}
+          consensus={[]}
+          signals={[]}
+          selectedMarket={selectedMarket}
+          onMarketChange={handleMarketChange}
+        />
+
         
           <section className="panel rounded-xl border border-line/70 px-4 py-5">
           <div className="font-mono text-[9px] tracking-[0.16em] text-aqua uppercase">Agent activity disabled</div>

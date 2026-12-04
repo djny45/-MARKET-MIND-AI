@@ -172,38 +172,6 @@ app.add_middleware(
 app.include_router(agent_council_router)
 
 
-def _init_paper_trading(app: FastAPI) -> None:
- """Initialize the virtual-paper subsystem only after explicit opt-in."""
- from .paper_trading.config import VirtualCapitalConfig
-
- config = VirtualCapitalConfig.from_env()
- if not config.enabled:
-  app.state.paper_broker = None
-  app.state.paper_trader = None
-  return
-
- try:
-  from .paper_trading.api import register_paper_routes
-  from .paper_trading.engine import VirtualBroker
-  from .paper_trading.live import LivePaperTrader
-
-  broker = VirtualBroker()
-  broker.initialize_all_portfolios()
-  app.state.paper_broker = broker
-  app.state.paper_trader = None
-  register_paper_routes(app, broker)
-  try:
-   trader = LivePaperTrader(broker)
-   trader.start()
-   app.state.paper_trader = trader
-  except Exception:
-   app.state.paper_trader = None  # never let trading-loop startup kill the API
- except Exception:
-  # Paper trading must never take down the research API.
-  app.state.paper_broker = None
-  app.state.paper_trader = None
-
-
 def recover_stale_tasks_on_startup():
  """Best-effort SQLite task recovery at process startup (single-process mode)."""
  if os.getenv("MARKET_MIND_STARTUP_RECOVERY", "true").strip().lower() in {"0", "false", "no", "off"}:

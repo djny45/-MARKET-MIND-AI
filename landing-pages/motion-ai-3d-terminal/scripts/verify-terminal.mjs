@@ -47,7 +47,7 @@ async function main() {
   check("agent detail reports unavailable with 503", detail.status === 503, `status=${detail.status}`);
 
   const signals = await json("/api/signals?limit=5");
-  check("signals endpoint reports unavailable", signals.status === 503 || signals.status === 200);
+  check("signals endpoint reports unavailable with 503", signals.status === 503, `status=${signals.status}`);
   check("signals payload is empty", Array.isArray(signals.body?.signals) && signals.body.signals.length === 0);
 
   const scan = await json("/api/scan", {

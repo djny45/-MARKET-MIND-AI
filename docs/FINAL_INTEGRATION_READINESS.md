@@ -10,7 +10,7 @@ secret change or production configuration change was performed.
 | --- | --- | --- |
 | `integration/recovery-2026-12-05` | `4b72e660` | Current integration HEAD before this report; research-only backend/terminal tree with Step 4 market-data fix and audit evidence |
 | `integration/recovery-2026-12-05` | `68b7fd81` | Only code commit in this recovery slice: provenance, UTC timestamp and OHLCV label integrity |
-| `fix/d1-test-import-node26` | `f429a0ad` | Local-only fix based on PR #180 head `ca026d2d`: committed D1 test import corrected and Node 26 regression added |
+| `fix/d1-test-import-node26` | `1d95f604` (includes `f429a0ad`) | Local-only fix based on PR #180 head `ca026d2d`: committed D1 test import corrected, Node 26 regression and script added, stale README command corrected |
 
 The integration branch is local-only; GitHub Actions has not run against
 `4b72e660`. The D1 branch is local-only and was not pushed.
@@ -91,8 +91,10 @@ changed. All relevant variables are unset in this environment:
 
 The approved host is
 `market-mind-research-api.market-mind-research.workers.dev`; other
-`workers.dev` hosts are blocked. The D1 table `research_ohlcv_bars` exists but
-has zero rows, and no ingestion was performed locally. See
+`workers.dev` hosts are blocked. The D1 table named in #180's README is
+`research_ohlcv_bars`; PR #178/#180 bodies report zero rows, but no real D1
+query, row count, Worker response or successful ingestion was executed
+locally, so the actual row count remains unverified. See
 [EXECUTION_LOG.md](./EXECUTION_LOG.md) for the original PR evidence and
 isolated test record.
 
@@ -107,6 +109,37 @@ isolated test record.
    recovery and any public deployment remain out of scope and unauthorized.
 4. The integration branch and D1 fix branch are local-only; no CI run on
    their exact heads is claimed.
+
+## D1 audit addendum (completed read-only worker)
+
+A separate read-only audit completed after the main validation pass. Its
+findings refine, but do not overturn, the status above:
+
+- The current integration `researchBars.ts` is a **local SQLite** bridge using
+  `node:sqlite` and `MARKET_MIND_RESEARCH_DB`; it is not a D1 bridge. No tracked
+  Wrangler config, Worker source, D1 binding, database ID/name or
+  `research_ohlcv_bars` DDL exists in any checked-out branch.
+- #180 contains #178 head, and both are based on a merge base that predates
+  four later #177 commits. They must be rebased/retested as one stack.
+- Empty D1 reads are intentional and fail closed, but the client derives the
+  empty message after filtering bars and does not inspect the Worker `count`.
+  Therefore it cannot prove a physical zero-row table.
+- The POST ingestion route in #180 has token gating but no application-level
+  rate limit or user/session authorization. Worker-side token validation and
+  provider credentials are external and unverifiable locally.
+- Stale documentation on #180 still describes a FastAPI/`API_AUTH_TOKEN`
+  backend; `verify-terminal.mjs` also accepts only the older data origins.
+  The stale README `npm test` command was corrected on local D1 branch
+  `1d95f604` to `npm run test:d1`.
+- Smallest operator-only read-only check: one authenticated GET to the
+  approved Worker route. HTTP 200 with matching symbol/interval and valid
+  bars verifies persisted data; `available:false`/`bars:[]` verifies an empty
+  read for that scope; 401/403 means auth is wrong; DNS/404/5xx proves nothing
+  about rows. It still cannot verify the POST/write path.
+
+The actual D1 row count, binding, schema, Worker auth implementation and
+end-to-end ingestion remain **unverified**. Zero rows is supported as expected
+pre-ingestion behavior, not as an observed fact.
 
 ## Conclusion
 

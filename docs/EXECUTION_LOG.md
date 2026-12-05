@@ -1149,3 +1149,22 @@ branch untouched). Ancestry check confirmed #178's head
   Scratch copy was outside the repository and not committed.
 - No D1 endpoint, token, row count or deployment was contacted or changed. The
   real-cloud gate remains BLOCKED as recorded above.
+
+---
+
+## 2026-12-05 10:55 — D1 audit addendum and README command fix
+
+The completed read-only D1 audit clarified that the real D1 row count is
+unverified: PR bodies report zero rows, but no real query, Worker response or
+ingestion was executed. Zero rows is expected before explicit POST ingestion,
+not an observed fact. The current integration `researchBars.ts` is a local
+SQLite bridge, not D1 code, and no tracked Wrangler/Worker/D1 binding or DDL
+exists.
+
+Local-only D1 branch `fix/d1-test-import-node26` advanced:
+- `f429a0ad` — import fix, Node 26 regression and test scripts.
+- `1d95f604` — README command corrected from `npm test` to `npm run test:d1`.
+
+The final report `docs/FINAL_INTEGRATION_READINESS.md` was amended with these
+facts and with the smallest operator-only GET check. No merge, push or secret
+change occurred.

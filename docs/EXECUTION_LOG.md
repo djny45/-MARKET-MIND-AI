@@ -726,3 +726,40 @@ commit, and no PR was opened because write access is pending.
    fix lands. **Locally verified 2026-12-05** against `c9a14f12` (Compose
    `/api/ready` 200, Trivy/pip-audit/npm audit clean). Still blocked on
    landing the branch on `main`; no merge was performed.
+
+---
+
+## 2026-12-05 03:46 — Terminal schema-copy drift guard (Step 9, one task)
+
+**Task:** resolve the "imported schema snapshot may diverge silently"
+blocker without deleting either copy. No push, merge or deploy.
+
+**Inspection:** `landing-pages/motion-ai-3d-terminal/src/db/schema.ts` and
+`…-import/src/db/schema.ts` are currently byte-identical (102 lines,
+SHA-256 `649937d70a18…`), while the surrounding `src/` trees have diverged
+(38 differing entries; the import tree is an archived snapshot that CI only
+`npm audit`s, `.github/workflows/quality.yml:426-431`). The active schema is
+imported by `engine.ts` and the health route.
+
+**Change:** `scripts/verify-terminal.mjs` gained a section-0 parity
+pre-flight (22 insertions, 1 file): it reads both schema copies and fails
+with "sync the copies consciously" if they differ or either is unreadable.
+Both copies and the 3D terminal design are preserved.
+
+**Tests executed this session:**
+
+- `node --check scripts/verify-terminal.mjs` → syntax OK.
+- Parity positive path (repo, `BASE_URL` unreachable): first check prints
+  `PASS terminal DB schema matches imported snapshot`; the script then fails
+  at the HTTP fetch as expected with no server running. The full HTTP suite
+  was **not** re-run (needs a production build/server; prior 51-PASS log is
+  on the pre-change script, so the new total would be 52 — not claimed).
+- Parity negative path (isolated copy under `/tmp`, import schema appended):
+  prints `FAIL terminal DB schema matches imported snapshot: …sync the
+  copies consciously`. Scratch copy removed afterwards.
+- `npm run lint` in the terminal app → exit 0.
+
+**Blocker status:** duplicate-schema item closed as guarded (copies retained,
+divergence now fails the terminal gate). Remaining Step 9 blockers still
+require authorization: push/CI on the integration branch and PR-family
+resolution.

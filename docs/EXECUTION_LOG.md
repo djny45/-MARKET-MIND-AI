@@ -763,3 +763,42 @@ Both copies and the 3D terminal design are preserved.
 divergence now fails the terminal gate). Remaining Step 9 blockers still
 require authorization: push/CI on the integration branch and PR-family
 resolution.
+
+---
+
+## 2026-12-05 03:52 — minimatch low advisory fixed in active terminal (Step 9)
+
+**Task:** close the documented low `minimatch` advisory (GHSA-3924-r96c-gp9w)
+in the active 3D terminal. Environment: Node v26.14.0, npm 12.2.3.
+
+**Inspection:** committed lockfile pinned nested
+`@typescript-eslint/typescript-estree` → `minimatch 11.0.9` (vulnerable range
+11.0.6–11.0.9, proto-key cache-key bypass, `dev: true`). A prior dry-run
+(`/tmp/opencode/terminal-audit-fix-dryrun.json`) showed exactly one change:
+11.0.9 → 11.0.10. No `package.json` override was needed.
+
+**Change:** `npm audit fix --ignore-scripts` in
+`landing-pages/motion-ai-3d-terminal` — 3-line `package-lock.json` diff
+(version/resolved/integrity of the one nested entry), commit `7a1004bf`.
+
+**Tests executed this session:**
+
+- `npm audit --json` after fix → **0 vulnerabilities at every level**
+  (info/low/moderate/high/critical all 0; previously 1 low).
+- `npm run lint` → exit 0. `npm run typecheck` → exit 0
+  (typescript-estree works with minimatch 11.0.10).
+- Full `npm ci` from-scratch reinstall was **not** re-run (disk: 727M free
+  on `/home`); installability of the single-entry lock change is inferred
+  from npm's own fix output, not claimed as a cleanroom install.
+
+**Accepted limitation (imported snapshot):** `…-terminal-import/package-lock.json`
+carries the same nested minimatch 11.0.9, and a lockfile-based
+`npm audit --json` there (no `node_modules` installed) reports 3 findings:
+cross-spawn (high, GHSA-w3gc-668g-rf8f), eslint (high), minimatch (low).
+`npm audit fix --package-lock-only --dry-run` produced **no** lockfile
+change without an installed tree, and a full install in that folder does
+not fit safely in the current free disk. The committed import lockfile was
+therefore left untouched (no hand-edited integrity hashes). CI regenerates
+these lockfiles (`quality.yml`: `npm install --package-lock-only` + artifact
++ PR lockfile-sync step), but that has not been run against this branch.
+Revisit when disk headroom or an authorized CI run is available.

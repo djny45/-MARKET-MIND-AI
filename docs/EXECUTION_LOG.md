@@ -873,3 +873,38 @@ re-retrieved the CI evidence and re-ran both isolated environments.
   local-only, so GitHub Actions has not re-run against it; landing/pushing
   requires explicit authorization. Next per directive: Step 3 (not started
   in this pass).
+
+---
+
+## 2026-12-05 04:06 — Step 3: complete backend suite (directive re-issue)
+
+**Scope:** Step 3 only — run the complete backend suite on the current
+tree; fix failures individually if any. None occurred, so no code change.
+No exception was suppressed and no assertion weakened.
+
+- **Commit SHA (code tree):** `054cbae0` (this entry is docs-only).
+- **Date/environment:** 2026-12-05; venv `/tmp/opencode/otel-fixed`,
+  Python 3.12.3, fastapi 0.165.1, starlette 1.10.0,
+  opentelemetry-api 1.45.3, pydantic 2.14.4; `MARKET_MIND_DB` under `/tmp`.
+- **Command:** `PYTHONPATH=backend …/otel-fixed/bin/python -c
+  'unittest discover("backend/tests") …'` → `/tmp/opencode/step3-full.log`.
+- **Result (executed this session):** `DISCOVERED_COUNT=1567`,
+  `TOTAL_RUN=1567`, `FAILURES=0`, `ERRORS=0`, `SKIPPED=1`, exit 0,
+  359.956s. The 1 skip matches the prior verbose run's
+  `test_ingress_config` ("nginx binary not installed" — optional-lane
+  prerequisite absent on this host, not a hidden failure).
+- **Coverage scope:** 212 tracked test files, incl. by name: research 39,
+  market 20, auth 9, worker 9, audit 5, provider 3, session 3, task 2,
+  telemetry 1 (`test_opentelemetry_compatibility`, also re-run targeted
+  4/4 in Step 2; market-quote/four-market targeted 19/19 earlier today).
+  This exercises API contracts, auth, error handling, research execution,
+  historical/provider data paths and telemetry as asserted by the suite.
+- **Test side effect:** suite rewrote tracked fixture
+  `docs/external-evidence/four-market-resilience.json` (generated totals
+  4→5 markets, same known side effect as prior cycles). Diff inspected and
+  the single file restored to HEAD; tree clean afterwards. The fixture
+  drift itself is pre-existing and not hidden by this restore — it
+  regenerates on every full run.
+- **Security findings:** none in Step 3 scope (security scans are Step 7).
+- **Outstanding blockers:** none in the backend suite. Next per directive:
+  Step 4 (market-data integrity field audit; not started in this pass).

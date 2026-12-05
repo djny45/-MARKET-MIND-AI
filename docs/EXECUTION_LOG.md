@@ -1203,3 +1203,27 @@ Evidence and the secure operator secret checklist are recorded in
 `docs/FINAL_READINESS_PHASE.md`. Production readiness is **not** claimed; real
 D1 auth/ingestion, PR lifecycle and independent security review remain
 owner-only. No merge, push, deployment or secret change occurred.
+
+---
+
+## 2026-12-05 11:30 — Post-validation recovery verification
+
+Actual state verified: integration HEAD `6c20a728`, D1 branch `1d95f604`, clean
+working tree, one worktree, all prior code/doc commits intact. No completed
+tests were repeated; their evidence remains valid on unchanged code.
+
+Read-only PR review: #178 is contained in #180; #180 is contained in local D1
+fix branch; #182 is not contained in integration HEAD. GitHub reports #178/#180
+as DRAFT/CLEAN/MERGEABLE with Vercel/Devin only, and #182 as DRAFT/UNSTABLE
+with all GitHub Actions jobs PASS in run `47380037574` but Vercel rate-limited.
+Modified-file overlap with integration HEAD: 0 (#178), 0 (#180), 5 (#182).
+No merge/close/rebase/push was performed.
+
+A read-only provenance probe confirmed `attested_sources_count 0`, provider
+status `no_live_provider_configured`, `live_providers []`, and execution
+`paper_trading false`, `broker_execution false`, `real_money false`. No live
+feed is claimed and no fabricated/fallback price is presented as live.
+
+D1 auth/GET/POST procedures, owner-only secret/TLS/ingress/deployment actions,
+and unresolved blockers are recorded in `docs/POST_VALIDATION_READINESS.md`.
+No destructive git command, merge, push, deployment or secret change occurred.

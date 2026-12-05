@@ -1,5 +1,7 @@
 # Final Integration Readiness Phase — Evidence Report
 
+Post-validation update: [POST_VALIDATION_READINESS.md](./POST_VALIDATION_READINESS.md).
+
 Date: 2026-12-05 11:20 UTC. Scope: local verification only. No merge, push,
 deployment, secret modification or production configuration change occurred.
 

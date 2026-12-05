@@ -1,0 +1,432 @@
+# Execution Log
+
+Autonomous engineering execution record. Times are UTC. Only verified results are
+recorded here; unmerged branch work is labelled as such.
+
+## 2026-12-05 02:19 — Evidence-first validation of `c9a14f12`
+
+**Scope:** verify the exact CI `get_logger()` exception, reproduce it at the
+CI-pinned versions, verify the new constraint, and run the backend, Compose,
+frontend, browser and security checks. No PR was merged, no production
+deployment was made, no test was weakened, and no exception was suppressed.
+Raw logs are outside the tracked tree in `/tmp/opencode/`.
+
+### CI evidence — exact exception and logger attribution
+
+Source: `Quality checks (Version 3.4)` run `47413066989` on
+`fix/3d-terminal-no-fabricated-prices`, Backend job `145321459341` and Docker
+Compose job `145321458404`. Logs: `/tmp/opencode/ci-logs/backend-47413066989.log`
+and `/tmp/opencode/ci-logs/docker-47413066989.log`.
+
+Both jobs installed the same failing resolution:
+
+```
+Successfully installed ... fastapi-0.165.1 ... opentelemetry-api-1.46.0
+... starlette-1.10.0 ... pydantic-2.14.4 ... uvicorn-0.55.0 ...
+```
+
+Backend job (`test_authorization.py`) and Docker Compose job (`/api/ready`
+returning `500 Internal Server Error`, container becoming unhealthy) show the
+same frames:
+
+```
+File ".../fastapi/applications.py", line 1229, in __call__
+  await self._native_telemetry(
+File ".../fastapi/telemetry/_asgi.py", line 332, in __call__
+  logger=_logs.get_logger(
+         ^^^^^^^^^^^^^^^^^
+TypeError: get_logger() takes 1 positional argument but 3 positional arguments
+(and 1 keyword-only argument) were given
+```
+
+**This is OpenTelemetry's logger, not Starlette's.** `fastapi/telemetry/_asgi.py`
+imports `from opentelemetry import _logs` and calls
+`_logs.get_logger("fastapi", __version__, config["logger_provider"], schema_url=_SCHEMA_URL)`.
+With `opentelemetry-api==1.46.0`, `inspect.signature(_logs.get_logger)` is
+`(name, *, version=None, schema_url=None, attributes=None, logger_provider=None)`,
+so the second and third positional arguments are invalid. Starlette 1.10.0 has
+no `get_logger` function; the stdlib `logging.getLogger` used by Starlette is
+`(name=None)` and raises `getLogger() takes from 0 to 1 positional arguments but
+3 were given`. The CI message explicitly mentions a keyword-only argument, and
+the traceback names `fastapi/telemetry/_asgi.py`, which identifies the
+OpenTelemetry call.
+
+### Reproduction with exact CI versions
+
+Clean venv `/tmp/opencode/otel-repro-146`, installed from a pinned copy of the
+CI resolution (`/tmp/opencode/ci-exact-requirements.txt`), Python 3.12.3:
+
+```
+python: 3.12.3
+fastapi: 0.165.1
+starlette: 1.10.0
+opentelemetry-api: 1.46.0
+logging.getLogger signature: (name=None)
+opentelemetry._logs.get_logger signature: (name: 'str', *, version: 'str | None' = None, schema_url: 'str | None' = None, attributes: 'Attributes' = None, logger_provider: 'LoggerProvider | None' = None) -> 'Logger'
+opentelemetry._logs.get_logger module: opentelemetry.logs
+```
+
+`TestClient(app).get("/api/ready")` reproduced the same `TypeError` at
+`fastapi/telemetry/_asgi.py:332` (script exit 42).
+
+### Fix verification
+
+Fresh venv `/tmp/opencode/otel-fixed`, installed with the exact CI command
+`python -m pip install -r backend/requirements.txt`. The new constraint resolved
+`opentelemetry-api==1.45.3` (the `<1.46` bound is effective; 1.45.3 is the
+current compatible release, not the 1.45.2 recorded in the older snapshot):
+
+```
+opentelemetry._logs.get_logger signature: (instrumenting_module_name: 'str', instrumenting_library_version: 'str' = '', logger_provider: 'LoggerProvider | None' = None, schema_url: 'str | None' = None, attributes: 'Attributes' = None) -> 'Logger'
+```
+
+- `TestClient(app).get("/api/ready")` → **HTTP 200**, payload
+  `{"status":"ready", ... "paper_trading":false, "broker_execution":false}`.
+- Isolated FastAPI `/ping` → 200; isolated Starlette `/` → 200. Neither
+  framework was disabled or bypassed.
+- Running backend container reports `fastapi 0.165.1`, `starlette 1.10.0`,
+  `opentelemetry-api 1.45.3`, `pydantic 2.14.4`, `uvicorn 0.55.0`.
+
+**Exact dependency versions (both environments; only the OpenTelemetry line
+differs).** Failing CI/repro: `opentelemetry-api-1.46.0`. Fixed local/container:
+`opentelemetry-api-1.45.3`. All other resolved versions were identical:
+
+```
+annotated-doc-0.0.7 annotated-types-0.8.0 anyio-4.16.0 attrs-26.1.0
+certifi-2026.11.20 cffi-2.1.1 click-8.5.1 cryptography-50.0.2
+fastapi-0.165.1 h11-0.16.0 httpcore-1.0.9 httpcore2-2.18.0 httptools-0.9.0
+httpx-0.29.0 httpx2-2.18.0 idna-3.21 jsonschema-4.26.0
+jsonschema-specifications-2025.9.1 mcp-2.3.0 mcp-types-2.3.0
+pycparser-3.12 pydantic-2.14.4 pydantic-core-2.50.5 pyjwt-2.15.1
+python-dotenv-1.2.4 python-multipart-0.0.34 pyyaml-6.0.4 referencing-0.37.0
+rpds-py-2026.9.1 sse-starlette-3.7.1 starlette-1.10.0 truststore-0.10.5
+typing-extensions-4.16.0 typing-inspection-0.4.5 uvicorn-0.55.0 uvloop-0.23.0
+watchfiles-1.3.0 websockets-17.4
+```
+
+CI runner used Python 3.12.16; local reproduction used Python 3.12.3, Node
+v26.14.0, npm 12.2.3, Docker 29.10.1, Compose v5.8.1.
+
+### Backend test suite
+
+```
+PYTHONPATH=backend MARKET_MIND_DB=/tmp/opencode/backend-tests.sqlite \
+  /tmp/opencode/otel-fixed/bin/python -c \
+  'import unittest; s=unittest.defaultTestLoader.discover("backend/tests"); ...'
+```
+
+`DISCOVERED_COUNT=1563`, `TOTAL_RUN=1563`, `FAILURES=0`, `ERRORS=0`,
+`SKIPPED=1`, `EXPECTED_FAILURES=0`, `UNEXPECTED_SUCCESSES=0`, `OK (skipped=1)`.
+There were no backend test failures. The earlier `1560 tests / 3
+ModuleNotFoundError` result in the table below came from the wrong invocation
+(`PYTHONPATH=.` from `backend/`); CI-style discovery finds 1563 tests.
+
+**Test side effect observed:** the full suite rewrites the tracked fixture
+`docs/external-evidence/four-market-resilience.json` (`generated_at` and a
+commodities market-group expansion). The worktree was clean before the run; the
+file was restored to `HEAD` afterwards. No test was changed to hide this.
+
+### Docker Compose
+
+`docker compose config --quiet` passed; `docker compose up --build -d` built
+backend, frontend and agent-supervisor images and reached `backend (healthy)`.
+Through the loopback proxy, `GET http://127.0.0.1:8080/api/ready` returned
+**HTTP 200** with `status: ready`. Frontend `/` returned 200 and contained
+`MARKET-MIND-AI Terminal`. Backend `PortBindings` was `{}` (no host ports).
+`python scripts/load_check.py --url .../api/ready --requests 120 --concurrency 8
+--timeout 5 --max-error-rate 0` returned `result: pass`, `status_counts:
+{"200": 120}`, `error_rate: 0.0`, p50 27.98 ms, p95 194.66 ms, max 235.34 ms.
+`docker compose down -v` removed the stack cleanly.
+
+### Frontend, browser and security checks
+
+- `npm ci`: 219 packages, 0 vulnerabilities.
+- `npm run build`: pass (`frontend/dist` produced).
+- `npm run test:e2e`: **9 passed** Playwright checks across desktop/tablet/mobile.
+- `npm test`: **10/10** pass; `npm run test:ui`: **164/164** pass;
+  `npm run typecheck:test`: pass.
+- Trivy 0.77.0 (`--severity MEDIUM,HIGH,CRITICAL --ignore-unfixed=false
+  --exit-code 1`): filesystem `vuln,misconfig,secret` → 0 findings;
+  `config` → 0 misconfigurations; backend image → 0 vulnerabilities;
+  frontend image → 0 vulnerabilities.
+- `pip-audit -r backend/requirements.txt`: no known vulnerabilities.
+- `npm audit --audit-level=high`: 0 vulnerabilities.
+
+**Conclusion:** the telemetry constraint resolves the exact CI exception
+without breaking FastAPI, Starlette, the backend suite, Compose readiness, or
+frontend/browser/security gates. No failure required a code change beyond
+commit `c9a14f12`; no test was relaxed.
+
+---
+
+## 2026-12-05 02:22 — Binance provenance fix re-verified (#167)
+
+**Task:** next item in the remaining queue — locally re-verify the stacked
+Binance source-label fix under the corrected dependency set, without merging,
+pushing, or weakening tests.
+
+**Scope:** isolated worktree `/tmp/opencode/binance-verify` at `b3a9d8f1`. The
+commit is a one-line change:
+`SOURCE = "binance_spot_public_ws"` → `"binance_spot_public_aggTrade"`. No test
+file was changed.
+
+**Tests executed with `opentelemetry-api 1.45.3`:**
+
+- `unittest discover -s backend/tests -p 'test_binance_public*.py' -v` →
+  **18/18 OK**.
+- Full CI-style backend suite in that worktree → `DISCOVERED_COUNT=1599`,
+  `TOTAL_RUN=1599`, `FAILURES=0`, `ERRORS=0`, `SKIPPED=1`, `OK (skipped=1)`.
+
+**Result:** the provenance fix passes on the corrected dependency set with no
+backend regression. `git branch -r --contains b3a9d8f1` is empty, so the branch
+is local-only; re-running the GitHub Backend job would require an authorized
+push. No push or merge was performed.
+
+---
+
+## 2026-12-04 21:32 — Backend telemetry dependency incompatibility (P0)
+
+**Task:** Reproduce and fix the `get_logger()` signature failure that made
+`/api/ready` return 500 in the Backend and Docker Compose CI jobs.
+
+**Files changed**
+
+- `backend/requirements.txt`
+
+**Root cause**
+
+`fastapi==0.165.1` calls `opentelemetry._logs.get_logger()` positionally in
+`fastapi/telemetry/_asgi.py`:
+
+```python
+logger=_logs.get_logger("fastapi", __version__, config["logger_provider"], schema_url=_SCHEMA_URL)
+```
+
+`opentelemetry-api==1.46.0` changed `get_logger()` so every parameter after
+`name` is keyword-only. A fresh `pip install -r backend/requirements.txt`
+therefore resolved FastAPI 0.165.1 + OpenTelemetry 1.46.0 and every ASGI request
+raised:
+
+```
+TypeError: get_logger() takes 1 positional argument but 3 positional arguments
+(and 1 keyword-only argument) were given
+```
+
+The repository's verified snapshot (`backend/requirements-stable.txt`) recorded
+`opentelemetry-api: 1.45.2`, which is compatible.
+
+**Implementation**
+
+Added a bounded constraint to `backend/requirements.txt`:
+
+```
+opentelemetry-api>=1.20,<1.46
+```
+
+No middleware was disabled, no exception was suppressed and no test was weakened.
+
+**Tests executed**
+
+- Reproduction with the unconstrained resolution: `TestClient(app).get("/api/ready")`
+  → `TypeError` in `fastapi/telemetry/_asgi.py:332` (confirmed).
+- Same request with `opentelemetry-api==1.45.2`: HTTP 200, readiness payload valid.
+  (A fresh install on 2026-12-05 resolves the constrained range to `1.45.3`,
+  which is also verified above.)
+- `test_authorization.py` (the module that errored in CI): 16 tests, OK.
+- Full backend suite, CI-style invocation
+  (`PYTHONPATH=backend python -m unittest discover -s backend/tests`): see
+  "Verification runs" below.
+
+**Commit:** `c9c14f12` on `fix/backend-otel-telemetry-compat` (not merged).
+
+**Outstanding blockers:** branch must be merged before `main`-based PR checks
+stop inheriting the broken resolution.
+
+**Next task:** unblock the terminal data-integrity PRs and validate the terminal
+fail-closed contract.
+
+---
+
+## 2026-12-04 21:32 — Terminal fail-closed consolidation review (#160 / #181 / #182)
+
+**Task:** Compare the three competing terminal data-integrity PRs and preserve
+unique work without merging competing implementations.
+
+**Findings**
+
+- `#160` (`fix/3d-terminal-no-fabricated-prices` → `main`, 13 files) is a
+  frontend-only removal of fabricated prices from the local simulation UI. Its
+  Backend/Docker failures were caused by the dependency issue above; its
+  Frontend, browser, dependency-audit (Next build + `verify-terminal.mjs`) and
+  security checks passed.
+- `#181` (`fix/remove-generated-market-data` → `#160`, 24 files) adds useful
+  health honesty and terminology work, but its `src/lib/market.ts` still
+  contains hard-coded `basePrice`, `volatility` and `volumeBase` anchors. It has
+  no `src/lib/five-market/route.ts` server-side provenance validation.
+- `#182` (`fix/terminal-no-generated-data` → `main`, 24 files) contains all of
+  `#160`'s commits plus stronger work: server-side five-market provenance
+  validation, removal of the hard-coded anchors, explicit unavailable API
+  contracts and `verify-unreachable-db.mjs`. Its full CI run passed Backend,
+  Docker Compose, Frontend, browser, dependency audit and security checks.
+
+**Decision taken:** treat `#182` as the canonical base; do not advance `#181`
+as-is and do not merge both. Port only `#181`'s unique, compatible improvements
+(health connectivity vs. verified-data separation).
+
+**Changes on `fix/terminal-fail-closed-cleanup` (based on `#182` head `45aa8ce7`)**
+
+- `src/app/api/health/route.ts`: report database connectivity separately from
+  verified market-data availability; return `provider-unavailable`, never
+  `database-simulated` / `demo-synthetic`.
+- `src/lib/agents.ts`: deleted. It was unreferenced but still contained a 550-row
+  synthetic generator with random accuracy, P&L and signal counts.
+- `src/app/layout.tsx`: removed the "simulated market data / generated agent
+  profiles" description from page metadata.
+- `src/lib/types.ts`: corrected the stale "synthetic demo" provenance comment.
+
+**Tests executed**
+
+- `npm run typecheck` — pass.
+- `npm run lint` — pass.
+- `npm run build` (Next.js production build) — pass.
+- `node scripts/verify-terminal.mjs` against `next start` — 21/21 checks pass.
+- `node scripts/verify-unreachable-db.mjs` (RFC 5737 unreachable PostgreSQL,
+  3 s DB timeout) — 21/21 checks pass; all routes bounded and no unverified data
+  published.
+
+**Commits:** `aadb3d6e`, `3bb65d7a`, `a08afe71` (not merged).
+
+**Outstanding blockers:** `#182` and `#181` must be resolved explicitly; this
+branch is stacked on `#182` and inherits its lack of provider ingestion.
+
+**Next task:** Binance feed provenance mismatch (#167).
+
+---
+
+## 2026-12-04 21:32 — Binance trade source label mismatch (#167)
+
+**Task:** Fix the only Backend test failure on `#167`.
+
+**Files changed**
+
+- `backend/app/binance_public_market_data.py`
+
+**Root cause**
+
+The normalizer returned `source = "binance_spot_public_ws"` while the feed,
+API status payload, documentation and test expected
+`"binance_spot_public_aggTrade"`. Rows carried an inconsistent provenance
+label depending on which layer produced them.
+
+**Implementation**
+
+Aligned the normalizer constant with the feed/API contract:
+`SOURCE = "binance_spot_public_aggTrade"`.
+
+**Tests executed**
+
+```
+PYTHONPATH=backend python -m unittest discover -s backend/tests -p 'test_binance_public*.py' -v
+Ran 18 tests ... OK
+```
+
+**Commit:** `b3a9d8f1` on `fix/binance-feed-source-label` (stacked on `#167`
+head `f741f0e0`, not merged).
+
+**Outstanding blockers:** #167 cannot be merged until its own branch is updated;
+this fix is proposed as a stacked PR.
+
+**Next task:** review genuine Backend failures on `#163` (422 vs 400) and
+`#176` (`BaseModel` NameError).
+
+---
+
+## 2026-12-04 21:45 — Market-structure test asserted unreachable branch (#163)
+
+**Task:** Fix the only Backend failure on `#163`
+(`AssertionError: 422 != 400` in `test_endpoint_rejects_mismatched_arrays`).
+
+**Files changed**
+
+- `backend/tests/test_market_structure_api.py`
+
+**Root cause**
+
+The test payload was `high=[10, 11, 12]`, `low=[9, 10]`,
+`close=[9.5, 10.5, 11.5]`. `MarketStructureRequest` declares
+`Field(min_length=3)` on every array, so FastAPI/Pydantic rejected `low`
+(2 items) with HTTP 422 before the endpoint ran. The endpoint's intended
+semantic check in `analyze_market_structure` (all arrays equal length →
+`HTTPException(400)`) was never reached, so the assertion could not pass.
+
+**Implementation**
+
+Reworked the fixture so every array satisfies `min_length=3` while the lengths
+still differ (`high` 4, `low` 3, `close` 3). The request now reaches the
+endpoint, `_validate_ohlc` raises `ValueError("high, low, and close must have
+equal lengths")`, and the endpoint returns 400 as designed. The assertion set
+(400 + "equal lengths") is unchanged — this corrects an unreachable test path,
+it does not relax the contract.
+
+**Tests executed**
+
+```
+PYTHONPATH=backend python -m unittest discover -s backend/tests -p 'test_market_structure*.py' -v
+Ran 10 tests ... OK
+```
+
+**Commit:** `8093aa13` on `fix/market-structure-mismatch-test` (based on `#163`
+head `ea14b759`, not merged).
+
+**Related finding — PR #176 is not mergeable as authored.** Its diff removes
+3752 of the 3740 lines from `backend/app/main.py`; the branch's `main.py`
+contains only a 12-line `MarketStructureRequest` class with no imports.
+`BaseModel`, `Field` and `model_validator` are all undefined, which is the
+`NameError` seen in CI. It duplicates `#163`'s market-structure work and changes
+the mismatch contract to 422. It should be treated as superseded by `#163` +
+`8093aa13`; closing it needs explicit authorization.
+
+**Outstanding blockers:** `#163` still needs a fresh CI run on top of this
+commit, and no PR was opened because write access is pending.
+
+**Next task:** validate the Docker image locally with the telemetry constraint.
+
+---
+
+## Verification runs
+
+| Run | Command | Result |
+| --- | --- | --- |
+| Backend suite (pre-fix env error) | `PYTHONPATH=. python -m unittest discover -s tests` from `backend/` | 1560 tests, 3 `ModuleNotFoundError` caused by the invocation's `sys.path` (tests import `backend.*`); the same 3 modules pass when run CI-style |
+| Corrected modules | `PYTHONPATH=backend ... discover -s backend/tests -p <module>` | `test_backup_wal_hygiene` 4 OK, `test_sqlite_tuning` 7 OK, `test_user_session_middleware` 10 OK |
+| Full CI-style suite | `PYTHONPATH=backend MARKET_MIND_DB=... python -m unittest discover -s backend/tests` | 1563 discovered/run, 0 failures, 0 errors, 1 skipped (2026-12-05, `opentelemetry-api 1.45.3`) |
+| Compose readiness | `docker compose up --build -d` + `curl .../api/ready` | HTTP 200, `status: ready`; backend no host ports; down -v clean |
+| Compose load probe | `scripts/load_check.py --requests 120 --concurrency 8 --max-error-rate 0` | pass, 120/120 HTTP 200, error rate 0.0 |
+| Frontend build/tests | `npm ci`, `npm run build`, `npm test`, `npm run test:ui`, `npm run typecheck:test` | pass; 10/10 unit, 164/164 UI, typecheck pass |
+| Browser checks | `npm run test:e2e` (Playwright desktop/tablet/mobile) | 9/9 pass |
+| Trivy 0.77.0 | fs/config/backend image/frontend image, MEDIUM+ | 0 findings across all four scans |
+| Dependency audits | `pip-audit -r backend/requirements.txt`, `npm audit --audit-level=high` | no known vulnerabilities, 0 npm vulnerabilities |
+| Terminal typecheck | `npm run typecheck` | pass |
+| Terminal lint | `npm run lint` | pass |
+| Terminal build | `npm run build` | pass |
+| Terminal provenance | `node scripts/verify-terminal.mjs` | 21/21 pass |
+| Unreachable DB | `node scripts/verify-unreachable-db.mjs` | 21/21 pass |
+| Binance modules | `-p 'test_binance_public*.py'` | 18 tests OK |
+| Market-structure modules | `-p 'test_market_structure*.py'` | 10 tests OK |
+
+## Remaining priority queue
+
+1. Land the backend dependency fix on `main` (authorization required to merge).
+2. Resolve `#160`/`#181`/`#182` with the `#182`-based consolidation branch
+   (authorization required to merge/close).
+3. Apply the Binance source fix to `#167` and re-run its Backend job.
+   **Locally re-verified 2026-12-05** at `b3a9d8f1` (18/18 targeted, 1599/1599
+   full suite, 0 failures). Still needs an authorized push to re-run the
+   GitHub job; no PR was merged.
+4. Investigate `#163` (`422 != 400`) and `#176` (`BaseModel` undefined).
+5. Review the Cloudflare D1 pair `#178`/`#180` and the market-structure chain
+   `#163`/`#174`/`#177` for stacking and duplicate commits.
+6. Run the Docker Compose integration and security scans after the dependency
+   fix lands. **Locally verified 2026-12-05** against `c9a14f12` (Compose
+   `/api/ready` 200, Trivy/pip-audit/npm audit clean). Still blocked on
+   landing the branch on `main`; no merge was performed.

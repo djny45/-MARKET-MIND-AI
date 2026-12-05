@@ -437,3 +437,33 @@ The audit closed three confirmed gaps:
 - Raw logs: `/tmp/opencode/step4-targeted.log`, `/tmp/opencode/step4-full.log`.
 - No live provider, broker connection, fabricated price or test weakening was
   introduced. PR merges and deployment remain out of scope.
+
+---
+
+## Agent execution and persistent memory boundaries (2026-12-05 10:26 UTC)
+
+The current integration tree was inspected read-only; HEAD remained `4099f72a`.
+
+- **Execution:** `analytical_agent_tasks.py` persists queued/running/completed
+  research tasks in SQLite with `execution_attempts` and `execution_token`.
+  Duplicate dispatch loses the CAS claim, and stale executors cannot finalize
+  a newer attempt or write quality/learning side effects. One supervisor lease
+  row enforces single-host leadership; `test_supervisor_two_process_race`
+  verifies two-process contention.
+- **Memory:** `worker_memory.py` is an append-only table of evidence notes for
+  registered worker templates. Types, JSON finiteness, content size, source
+  refs and quality labels are bounded. `recall_memory` is lexical keyword
+  overlap over at most 500 scoped notes, not semantic search or instruction
+  execution. Learning candidates and improvement proposals require explicit
+  review records and never mutate the original note.
+- **Ownership:** `resource_ownership` is durable; unclaimed and cross-user
+  memory references are denied by default (`test_worker_memory_ownership`).
+- **Boundary:** one shared intelligence core (`intelligence_core.py`), not 550
+  autonomous models. Task results use `shared_core_synthesis` or
+  `provider_unavailable_or_not_configured`; the terminal labels generated
+  profiles/signals as generated/demo. Runtime reports `broker_execution:
+  false`; no wallet key, signing path, order router or live-fetch claim exists.
+- **Validation:** 106 targeted tests OK; full suite, frontend, browser,
+  terminal, security and Compose gates were re-run after the Step 4 commit and
+  are recorded in `docs/EXECUTION_LOG.md`. No code change resulted from this
+  boundary audit.

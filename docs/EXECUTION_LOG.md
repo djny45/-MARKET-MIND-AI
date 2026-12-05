@@ -1006,3 +1006,60 @@ for the current directive, not a new reproduction claim.
   `HTTP 200 {"ok":true}`.
 - The repository constraint in `backend/requirements.txt` remains
   `opentelemetry-api>=1.20,<1.46`; no test or middleware was weakened.
+
+---
+
+## 2026-12-05 10:26 — Local validation pass and agent-memory boundary audit
+
+No source code was changed in this pass; HEAD remained `4099f72a` and the
+tracked tree stayed clean. A read-only audit of real agent execution and
+persistent memory was completed directly after a background audit worker
+failed with provider capacity exhaustion.
+
+### Agent execution / memory boundaries (verified)
+
+- `backend/app/analytical_agent_tasks.py`: queued tasks are persisted in
+  `analytical_agent_tasks` with execution attempts and an `execution_token`.
+  Completion is fenced by that token; stale executors cannot overwrite a newer
+  attempt or append quality/learning side effects. A single supervisor lease
+  is stored in `analytical_agent_supervisor_heartbeat`.
+- `backend/app/worker_memory.py`: `worker_memory` is append-only evidence
+  notes with fixed memory types, finite JSON content, 12,000-character limit,
+  bounded source refs, lexical keyword recall (not vector/semantic), and
+  approval-reviewed learning candidates. Stored content is data, never
+  executed as instructions.
+- Ownership is durable in `resource_ownership`; unclaimed or cross-user memory
+  references are denied. The 550 profiles are generated research contexts over
+  one shared intelligence core, not 550 autonomous models.
+- The runtime reports `broker_execution: false`; task payloads use
+  `supplied_data_only_no_live_market_fetch` and the terminal labels generated
+  demo data explicitly. No wallet, signing, order routing or live-fetch claim
+  was found.
+- Regression evidence: **106 tests OK** across `test_worker_memory`,
+  `test_worker_memory_ownership`, `test_worker_memory_api`,
+  `test_analytical_agent_runtime`, `test_analytical_agent_tasks`,
+  `test_worker_runtime`, `test_worker_runtime_api`, `test_agent_supervisor`,
+  `test_agent_supervisor_api`, `test_supervisor_two_process_race`
+  (`/tmp/opencode/agent-memory-tests.log`).
+
+### Validation executed after the Step 4 commit
+
+| Gate | Command / evidence | Result |
+| --- | --- | --- |
+| Backend full suite | exact-version venv, CI-style discovery | **1,575 run, 0 failures, 0 errors, 1 skipped** (`step4-full.log`) |
+| Frontend unit/UI/build/typecheck | `npm test`, `npm run test:ui`, `npm run build`, `npm run typecheck:test` | **10/10**, **164/164**, build and typecheck pass |
+| Browser responsive | `npm run test:e2e` | **9 passed** (`frontend-e2e.log`) |
+| 3D terminal | `npm run lint`, `typecheck`, `build`, `verify-terminal.mjs`, `verify-unreachable-db.mjs` | lint/typecheck/build pass; all terminal and unreachable-DB checks pass |
+| Dependency audits | `pip-audit -r backend/requirements.txt`; `npm audit --audit-level=high` | 0 known vulnerabilities / 0 vulnerabilities |
+| Trivy | `trivy config`; `trivy fs --scanners vuln,misconfig,secret --severity MEDIUM,HIGH,CRITICAL` | 0 misconfigurations / 0 findings |
+| Docker Compose | `config --quiet`, `up --build -d`, `/api/ready`, 120-request load probe, `down -v` | ready HTTP 200, 120/120 HTTP 200, error rate 0, clean teardown |
+
+**Failure encountered and resolved:** the first Trivy filesystem scan aborted
+while downloading its DB into the nearly-full home cache (`no space left on
+device`). This was environmental, not a finding. The regenerable cache was
+removed and `TRIVY_CACHE_DIR=/tmp/opencode/trivy-cache` was used; the
+re-run exited 0 with clean results. The terminal server was terminated after
+verification (`SIGTERM`); this is not a test failure.
+
+No PR was merged, pushed, closed or deployed. No fake data, weakened test,
+wallet signing or broker execution was introduced.

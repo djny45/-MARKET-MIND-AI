@@ -1,5 +1,7 @@
 # Final Integration Readiness Report
 
+Final-phase evidence: [FINAL_READINESS_PHASE.md](./FINAL_READINESS_PHASE.md).
+
 Date: 2026-12-05 10:50 UTC. Scope: read-only PR review, locally executable
 validation, and one minimal local branch fix. No merge, push, deployment,
 secret change or production configuration change was performed.

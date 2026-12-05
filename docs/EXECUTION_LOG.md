@@ -1168,3 +1168,38 @@ Local-only D1 branch `fix/d1-test-import-node26` advanced:
 The final report `docs/FINAL_INTEGRATION_READINESS.md` was amended with these
 facts and with the smallest operator-only GET check. No merge, push or secret
 change occurred.
+
+---
+
+## 2026-12-05 11:19 — Final integration readiness phase
+
+Starting state: integration HEAD `fdb21b99`, D1 branch `fix/d1-test-import-node26`
+at `1d95f604`. Git verification confirmed the integration branch is local-only,
+PR #178/#180 heads match their remote branches, and the D1 fix branch is not
+pushed. #178 is an ancestor of #180; the D1 fix branch contains #180 plus four
+local files. No git state was changed.
+
+Read-only PR and D1 audits found no duplicate merge requirement: #180 supersedes
+#178; both are drafts based on #177's branch with no Actions checks; no tracked
+Worker/Wrangler/D1 binding, DDL or migration exists; all relevant secret
+variables are unset locally and no value was printed.
+
+Validation executed at `fdb21b99`:
+- Full backend: **1,575 run, 0 failures, 0 errors, 1 skipped**.
+- Timestamp/staleness/attribution/failure suite: **129 tests OK**.
+- Yahoo feed modules: **8 OK**.
+- Binance feed modules on stacked branch `b3a9d8f1`: **18 OK** (worktree removed).
+- Frontend: **10/10** unit, **164/164** UI, build/typecheck PASS; browser **9/9**.
+- Terminal `verify-terminal.mjs` and `verify-unreachable-db.mjs`: all checks PASS.
+- Security: `pip-audit` 0, `npm audit` 0, Trivy config/fs 0 findings.
+- Docker Compose: ready HTTP 200, 120/120 load requests, clean teardown.
+
+Terminal provenance audit found no fabricated or fallback price presented as
+live: demo fallbacks are labelled `demo-synthetic`, research bars are labelled
+`binance-public-research`, and generated agent metrics are disclosed. No code
+change resulted.
+
+Evidence and the secure operator secret checklist are recorded in
+`docs/FINAL_READINESS_PHASE.md`. Production readiness is **not** claimed; real
+D1 auth/ingestion, PR lifecycle and independent security review remain
+owner-only. No merge, push, deployment or secret change occurred.

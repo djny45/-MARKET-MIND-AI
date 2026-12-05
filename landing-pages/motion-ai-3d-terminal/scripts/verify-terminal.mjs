@@ -9,6 +9,8 @@
  *   node scripts/verify-terminal.mjs
  */
 
+import { readFile } from "node:fs/promises";
+
 const base = process.env.BASE_URL ?? "http://127.0.0.1:3123";
 const failures = [];
 
@@ -33,6 +35,26 @@ async function json(path, init) {
 }
 
 async function main() {
+  // 0. Schema parity: the imported snapshot's copy of the terminal DB schema
+  // must not diverge silently from the active app's copy.
+  try {
+    const [activeSchema, importedSchema] = await Promise.all([
+      readFile(new URL("../src/db/schema.ts", import.meta.url), "utf8"),
+      readFile(new URL("../../motion-ai-3d-terminal-import/src/db/schema.ts", import.meta.url), "utf8"),
+    ]);
+    check(
+      "terminal DB schema matches imported snapshot",
+      activeSchema === importedSchema,
+      "src/db/schema.ts differs from the motion-ai-3d-terminal-import copy; sync the copies consciously",
+    );
+  } catch (error) {
+    check(
+      "terminal DB schema matches imported snapshot",
+      false,
+      `unable to read a schema copy: ${error?.code ?? error}`,
+    );
+  }
+
   // 1. Homepage must render with real content, not the blank boot fallback.
   const home = await fetch(`${base}/`);
   const html = await home.text();

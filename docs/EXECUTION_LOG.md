@@ -1063,3 +1063,67 @@ verification (`SIGTERM`); this is not a test failure.
 
 No PR was merged, pushed, closed or deployed. No fake data, weakened test,
 wallet signing or broker execution was introduced.
+
+---
+
+## 2026-12-05 10:28 — PR #160/#181/#182 and Cloudflare D1 audits (final)
+
+Both audits were completed directly from local git objects and read-only GitHub
+metadata after the background audit workers produced no report. No branch was
+changed, no PR was merged/closed/pushed and no deployment was made.
+
+### Terminal PR overlap and safe integration plan
+
+| PR | Head | State / base | GitHub checks | Files |
+| --- | --- | --- | --- | --- |
+| #160 | `4a3eae058f937b0da13d9822bbe2bfcc2069d694` | OPEN, mergeable, base `main` | run `47413066989`: Backend and Docker Compose FAIL (the exact `get_logger()` failure re-confirmed above); Frontend, dependency audit, Trivy fs, container scan, browser and notification PASS | 13 |
+| #181 | `18a8137cfc6f48aaf2ad94eaf6d321ca8a3bc4cf` | OPEN, DRAFT, base `fix/3d-terminal-no-fabricated-prices` (#160 branch) | no GitHub Actions checks on head; Vercel rate-limited | 24 |
+| #182 | `45aa8ce7dd12e750728fbeb3df26a04bb1bebef7` | OPEN, DRAFT, base `main` | run `47380037574`: Backend, Frontend, Docker Compose, dependency audit, Trivy fs, container scan, browser and notification PASS; Vercel rate-limited | 24 |
+
+Overlaps: #160∩#181 = 13 files (all #160 files); #160∩#182 = 13 files;
+#181∩#182 = 21 files. #181-only: `src/app/api/health/route.ts`,
+`src/components/panels/CoreTelemetry.tsx`, `src/lib/agents.ts`. #182-only:
+`scripts/verify-unreachable-db.mjs`, `src/app/api/five-market/route.ts`,
+`src/lib/market.ts`. Ancestry checks: #182's head is not an ancestor of #160
+or #181; #160's head is not an ancestor of #181's head despite the declared
+base. The current integration branch does not contain `45aa8ce7`.
+
+**Safe plan (no action taken):** treat #182 as the canonical terminal
+fail-closed implementation because its exact head has a green full CI run.
+Do not merge #160 and #182 together or land #181 atop a stale #160 tip.
+If owner authorization is granted later: rebase #181 onto #182, keep only its
+health-connectivity separation and CoreTelemetry honesty changes, drop the
+duplicated generated-data removal, then re-run the full workflow on the exact
+stacked head. In this integration tree the equivalent fail-closed and
+generated-telemetry disclosures are already present and verified by
+`verify-terminal.mjs` and `verify-unreachable-db.mjs`; no port was needed.
+Close/merge decisions remain with the owner.
+
+### Cloudflare D1 zero-row state, auth and ingestion
+
+- PR #178 head `334382ed94960b9bbc6a9264b2190978b856acd1` changes only
+  `src/lib/researchBars.ts`; PR body states the D1 table
+  `research_ohlcv_bars` exists but currently has **zero rows**, and that
+  public HTTP testing is blocked by the connector URL restriction.
+- PR #180 head `ca026d2d5a308afe14f306483791fb4d9af06152` changes 6 files
+  including `.env.example`, `src/app/api/research-bars/route.ts` and a
+  dependency-free `researchBars.test.ts`. Its body states Worker API_TOKEN is
+  absent, D1 row count is zero, no D1 ingestion or production deployment was
+  performed, and it is stacked on #178.
+- Verified contract in that branch: reads use approved Worker host
+  `market-mind-research-api.market-mind-research.workers.dev` with
+  `Authorization: Bearer MARKET_MIND_API_TOKEN`; other `workers.dev` hosts are
+  blocked; ingestion is explicit POST with a separate operator token; an
+  empty read is honest (`available:false`, no bars); provenance, timestamps
+  and OHLC identity are validated before display.
+- Current checkout has no tracked `wrangler` config or Worker source; only
+  `researchBars.ts`, `ResearchBarStrip.tsx` and docs reference D1. No
+  credentials were present or read. Therefore no real D1 read, auth check or
+  ingestion can be executed locally. The smallest next step is operator-only:
+  set the Worker `API_TOKEN` and Vercel secret, GET the approved Worker route
+  to confirm auth, POST one authorized historical ingestion, then verify a
+  non-zero row count. No fake rows or production changes are authorized.
+
+**Result:** all locally executable validation is complete. Remaining work is
+owner/operator-only: PR lifecycle decisions, real Cloudflare secrets/ingestion
+and external deployment gates. No unverified task is claimed complete.

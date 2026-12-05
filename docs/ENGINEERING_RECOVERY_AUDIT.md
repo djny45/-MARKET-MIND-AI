@@ -467,3 +467,25 @@ The current integration tree was inspected read-only; HEAD remained `4099f72a`.
   terminal, security and Compose gates were re-run after the Step 4 commit and
   are recorded in `docs/EXECUTION_LOG.md`. No code change resulted from this
   boundary audit.
+
+---
+
+## Terminal PR and Cloudflare D1 disposition (2026-12-05 10:28 UTC)
+
+- PR #182 head `45aa8ce7dd12e750728fbeb3df26a04bb1bebef7` is the only one of
+  #160/#181/#182 with a complete green GitHub Actions run (`47380037574`).
+  It is the canonical fail-closed terminal implementation for any future owner
+  decision. PR #160's exact head has the reproduced `get_logger()` failure;
+  PR #181 is a draft stacked on #160 with no CI on its head.
+- Overlap counts: #160∩#181 13 files, #160∩#182 13 files, #181∩#182 21 files.
+  #181-only files are `src/app/api/health/route.ts`,
+  `src/components/panels/CoreTelemetry.tsx`, `src/lib/agents.ts`; #182-only
+  files are `scripts/verify-unreachable-db.mjs`,
+  `src/app/api/five-market/route.ts`, `src/lib/market.ts`. No merge/rebase was
+  performed; the safe plan is recorded in `docs/EXECUTION_LOG.md`.
+- Cloudflare D1 is external-only in this checkout: no Worker or `wrangler`
+  source is tracked. PRs #178/#180 document zero rows in
+  `research_ohlcv_bars`, an absent Worker `API_TOKEN`, approved-host gating,
+  GET reads, explicit POST ingestion and fail-closed empty reads. Real auth,
+  ingestion and non-zero row verification require authorized operator action;
+  no local evidence supports a production D1 claim.

@@ -976,3 +976,33 @@ fixed above. No live-data claim, fabricated price or weakened test was added.
 **Outstanding:** PR families and D1/agent checks from the main directive are
 separate read-only investigations; no result from them is claimed in this
 Step 4 entry. No merge, push or production deployment occurred.
+
+---
+
+## 2026-12-05 10:09 — Task 2 re-confirmation: exact original traceback
+
+No repository code was changed; this is a fresh read-only evidence retrieval
+for the current directive, not a new reproduction claim.
+
+- `gh run view 47413066989 --log-failed` (run inside the repository) → exit 0;
+  raw log saved to `/tmp/opencode/ci-getlogger-refetch.log` (88,196 bytes).
+  It contains the same install line as the earlier audit:
+  `fastapi-0.165.1`, `starlette-1.10.0`, `pydantic-2.14.4`,
+  `opentelemetry-api-1.46.0`.
+- Original traceback lines 626–629:
+  `fastapi/applications.py:1229` → `await self._native_telemetry(` →
+  `fastapi/telemetry/_asgi.py:332` → `logger=_logs.get_logger(` →
+  `TypeError: get_logger() takes 1 positional argument but 3 positional
+  arguments (and 1 keyword-only argument) were given`.
+- Fresh isolated venv `/tmp/opencode/otel-146-refetch` with exactly
+  fastapi 0.165.1 / starlette 1.10.0 / pydantic 2.14.4 /
+  opentelemetry-api 1.46.0:
+  `inspect.signature(opentelemetry._logs.get_logger)` →
+  `(name: str, *, version=None, schema_url=None, attributes=None,
+  logger_provider=None)`, confirming the keyword-only break.
+- A minimal `FastAPI()` + `TestClient().get('/ping')` in that venv raised the
+  identical `TypeError`; in `/tmp/opencode/market-venv` (constrained
+  `opentelemetry-api <1.46`, installed 1.45.x), the same request returned
+  `HTTP 200 {"ok":true}`.
+- The repository constraint in `backend/requirements.txt` remains
+  `opentelemetry-api>=1.20,<1.46`; no test or middleware was weakened.

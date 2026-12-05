@@ -178,3 +178,55 @@ regression gate, (2) resolve duplicate PR families without discarding commits,
 (3) enforce one market-data provenance layer, and (4) reconcile documentation
 with verified evidence. Phase 2 begins with the authoritative-branch and
 dependency-map work; no merge or destructive git operation is authorized.
+
+---
+
+# Phase 2 — Authoritative branch and dependency map
+
+Date: 2026-12-05 02:58 UTC
+
+## Authoritative integration branch
+
+`integration/recovery-2026-12-05` was created from `64e8a141` (the Phase 1 audit
+commit on `fix/terminal-generated-telemetry-labels`). It is the single branch
+where recovery corrections are accumulated. It contains:
+
+- `c9c14f12` — OpenTelemetry dependency constraint.
+- `d6baed8c` — validated execution evidence.
+- `a0ff0b68` — terminal generated-telemetry honesty fix and `cross-spawn` patch.
+- `77b0b228`, `2552b465`, `64e8a141` — documentation and audit records.
+
+No PR was merged. No commit was discarded, reset, force-pushed or deleted. All
+other fix branches remain intact in the repository.
+
+## Duplicate and stacked PR decisions (no git action taken)
+
+| Family | Decision basis | Required action (needs authorization) |
+| --- | --- | --- |
+| #160 / #181 / #182 | #181 is stacked on #160; #182 is a fuller independent implementation. | Choose #182 as base, cherry-pick #181's unique health-connectivity separation; close superseded PRs only with owner approval. |
+| #163 / #176 / #177 / #174 | #177 contains #163 but not `8093aa13`; #176 is broken; #174 is independent. | Land `8093aa13` on #163, mark #176 superseded, decide #163 vs #177 canonical. |
+| #178 / #180 | #180 contains #178; both based on a stale #177 tip. | Treat as one stacked pair; rebase/retest together, never merge twice. |
+| #165 / #167 | #167 builds on the normaliser; local `b3a9d8f1` fixes provenance label. | Push/cherry-pick `b3a9d8f1` to #167 and re-run Backend. |
+| #172 / #173 | Related Yahoo interval honesty corrections. | Review whether #173 supersedes #172. |
+
+## Remaining-task dependency map
+
+| ID | Task | Depends on | Blocks |
+| --- | --- | --- | --- |
+| R1 | Add OTel `get_logger()` regression test | none | Backend CI confidence, R2 |
+| R2 | Re-run full backend suite on authoritative branch | R1 | Acceptance criterion 3 |
+| R3 | Enforce market-data provenance fields at one validation boundary | R1 | Acceptance criteria 6–7 |
+| R4 | Audit agent telemetry and task lifecycle against real execution | none | Acceptance criterion 11 |
+| R5 | Database ownership map for observations/results/tasks/memory/audit | R3, R4 | Acceptance criterion 12 |
+| R6 | Compose + `/api/ready` re-verification | R2, R3 | Acceptance criteria 4–5 |
+| R7 | Frontend/terminal build, browser and responsive gates | R3 | Acceptance criteria 8–9 |
+| R8 | Dependency, Trivy, secret and container security scans | R7 | Acceptance criterion 10 |
+| R9 | Reconcile `ARCHITECTURE.md` and readiness docs | R1–R8 | Acceptance criterion 12 |
+
+## Preservation statement
+
+All valuable unmerged work is preserved on its original branches:
+`fix/backend-otel-telemetry-compat`, `fix/terminal-generated-telemetry-labels`,
+`fix/binance-feed-source-label`, `fix/market-structure-mismatch-test`,
+`fix/terminal-fail-closed-cleanup`, `docs/execution-log-readiness`, and the
+remote PR branches. No branch was deleted and no history was rewritten.

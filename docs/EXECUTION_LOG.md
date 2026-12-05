@@ -802,3 +802,27 @@ therefore left untouched (no hand-edited integrity hashes). CI regenerates
 these lockfiles (`quality.yml`: `npm install --package-lock-only` + artifact
 + PR lockfile-sync step), but that has not been run against this branch.
 Revisit when disk headroom or an authorized CI run is available.
+
+---
+
+## 2026-12-05 03:53 — Production-readiness doc reconciled (Step 9)
+
+**Task:** remove stale claims from `docs/PRODUCTION_READINESS.md` (last
+updated 02:48, before the integration branch assembled the verified fixes).
+Documentation only; no status was upgraded beyond executed evidence —
+`BLOCKED` rows for main-branch CI, live quotes, D1 and deployment are
+unchanged.
+
+**Corrections:** backend row cites the 1567-test integration-tree run and
+the 4/4 `get_logger()` regression re-verification; terminal row cites
+`integration/recovery-2026-12-05`, the 51/51 verify on `22a829d4`, and
+notes the later schema-parity guard (`b45854af`) has lint/typecheck only,
+no full HTTP re-run; security row replaces "one low `minimatch` advisory
+remains" with the 11.0.10 fix (audit 0 at all levels) plus the
+imported-snapshot limitation; merge gate now names the local-only
+integration branch.
+
+**Tests executed:** `python3 scripts/check_doc_links.py` → exit 0,
+"all relative links resolve (94 files checked)" (baseline before the edit
+also exit 0); `grep` confirms the stale advisory phrase is gone from this
+file. Historical mentions in dated EXECUTION_LOG sections were left as-is.

@@ -3,6 +3,84 @@
 Autonomous engineering execution record. Times are UTC. Only verified results are
 recorded here; unmerged branch work is labelled as such.
 
+## 2026-12-05 02:48 — Cloudflare D1 pair and market-structure chain review
+
+**Task:** next queue item — map stacking and duplicate commits without
+merging, pushing or closing anything.
+
+| PR | Base | Head | State |
+| --- | --- | --- | --- |
+| #178 | `feature/market-lab-smc-terminal-panel` | `334382e` | OPEN, MERGEABLE |
+| #180 | `feature/market-lab-smc-terminal-panel` | `ca026d2` | OPEN, MERGEABLE |
+| #174 | `main` | `8005e82b` | OPEN, MERGEABLE |
+| #177 | `main` | `b3256b5` | OPEN, MERGEABLE |
+
+**D1 pair:** #180's head contains #178's head (`334382e`), so #180 is stacked
+on #178 even though both declare #177's branch as base. Their only overlapping
+file is `src/lib/researchBars.ts`. Neither #178 nor #180 head contains #177's
+current tip `b3256b5`, so their declared base is stale relative to the branch.
+Neither PR has GitHub Actions checks on its head; only Vercel preview and Devin
+review statuses are reported. No verified CI gate exists for either head.
+
+**Market-structure chain:** #177's head `b3256b5` contains #163's head
+`ea14b759` but does **not** contain the fixture fix `8093aa13`. #174's head
+`8005e82b` is independent: it does not contain #163, and #177 does not contain
+it. #177 vs #163 overlap nine backend/docs files:
+`backend/app/main.py`, `market_structure.py`, `worker_contracts.py`,
+`worker_runtime.py`, `workflow.py`, three market-structure test modules and
+`docs/SMART-MONEY-CONCEPTS-RESEARCH-INTEGRATION.md`. #174 vs #177 and #174 vs
+#163 have no file overlap.
+
+**Decision:** no branch was changed. The safest ordering is to land the
+independently verified `8093aa13` fix on top of #163, resolve #176 as superseded,
+then decide whether #177 (which already contains #163) or the #163 branch is
+canonical. The D1 pair must be rebased/retested together, not merged twice. All
+of these require explicit authorization.
+
+---
+
+## 2026-12-05 02:45 — Market-structure fix and #176 duplicate review
+
+**Task:** next queue item after the terminal gate — locally verify `#163`'s
+equal-length fixture fix and confirm the status of the competing `#176` patch.
+No PR was merged, closed, pushed or deployed.
+
+**PR #163:** OPEN, MERGEABLE, base `main`, head SHA
+`ea14b759c9ecfaa0cea3e7548c4cd2d28f452b11`. Its completed runs
+`47191815302` and `47191803129` both executed that exact head and failed only
+the Backend job (`AssertionError: 422 != 400`); run `47276655446` was cancelled.
+Other jobs on the completed runs were successful.
+
+**Local fix:** isolated worktree at `8093aa13` on
+`fix/market-structure-mismatch-test`. The fixture now supplies
+`high=[10,11,12,13]`, `low=[9,10,11]`, `close=[9.5,10.5,11.5]`: every array
+satisfies `Field(min_length=3)`, so the request reaches the endpoint's
+equal-length check instead of being rejected by schema validation. The asserted
+contract (400 + "equal lengths") is unchanged; no test was weakened.
+
+- `unittest discover -s backend/tests -p 'test_market_structure*.py' -v` →
+  **10/10 OK**.
+- Full CI-style backend suite → `DISCOVERED_COUNT=1576`, `TOTAL_RUN=1576`,
+  `FAILURES=0`, `ERRORS=0`, `SKIPPED=1`, `OK (skipped=1)`.
+- The usual tracked fixture side effect
+  (`docs/external-evidence/four-market-resilience.json`) was restored; the
+  worktree was clean before the run.
+
+**PR #176:** OPEN, MERGEABLE, base `main`, head SHA
+`acb08b6d0ae1bae2c803ff56b5ce81cbc131b512`. CI run `47275978239` failed
+Backend and Docker Compose while Frontend, audit and security jobs passed. The
+head's `backend/app/main.py` is only a 12-line `MarketStructureRequest` class:
+`BaseModel`, `Field` and `model_validator` are not imported, which explains the
+`NameError`. It also changes the mismatch contract to 422 and duplicates `#163`.
+It should be treated as superseded by `#163` + `8093aa13`; explicit
+authorization is required to close it.
+
+**Result:** the #163 fixture fix is verified locally on the corrected
+dependency set. GitHub CI has not been re-run because the fix commit is not
+pushed. No merge or close was performed.
+
+---
+
 ## 2026-12-05 02:38 — Terminal telemetry integrity and PR gate review
 
 **Scope:** next verification gate after backend validation. No branch was

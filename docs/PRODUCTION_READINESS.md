@@ -3,7 +3,7 @@
 Evidence-based status for MARKET-MIND-AI. Status vocabulary is restricted to
 `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `VERIFIED`.
 
-Last updated: 2026-12-05 02:38 UTC.
+Last updated: 2026-12-05 02:48 UTC.
 
 > Important: several fixes below live on unmerged branches. They are not
 > production claims. Merging and deployment require explicit authorization.
@@ -18,9 +18,9 @@ Last updated: 2026-12-05 02:38 UTC.
 | 3D terminal (`landing-pages/motion-ai-3d-terminal`) | VERIFIED (local, narrow fix) | On `fix/terminal-generated-telemetry-labels`, generated agent telemetry is no longer labelled as live; typecheck, lint, production build and 49/49 `verify-terminal` checks pass. 3D shaders/design and research engine untouched. Not merged. |
 | Market data — live quotes | BLOCKED | No approved provider ingestion is enabled. The terminal correctly returns `provider-unavailable`; there is no verified live feed. |
 | Market data — historical OHLCV | BLOCKED | Historical reads are fail-closed. Provider contract work remains in `#178`/`#180` and is stacked, not merged. |
-| Market structure (SMC) research | IN PROGRESS | `#163` adds deterministic, confirmed-pivot-only structure features with explicit `research_only`/`broker_execution=false` output. Its 422-vs-400 test fixture was corrected on `8093aa13`; 10 related tests pass. Not merged. `#176` is a broken duplicate (its `main.py` has no imports). |
-| Cloudflare Worker | IN PROGRESS | `#178` and `#180` are open, mergeable and show passing checks, but both target `feature/market-lab-smc-terminal-panel` and overlap. Contract review and consolidation are outstanding. |
-| Cloudflare D1 | IN PROGRESS | Read/ingestion contract work exists in the stacked PR pair; no independent end-to-end verification against a real D1 instance was performed in this cycle. |
+| Market structure (SMC) research | IN PROGRESS | `#163` adds deterministic, confirmed-pivot-only structure features with explicit `research_only`/`broker_execution=false` output. The 422-vs-400 fixture fix `8093aa13` passes 10 targeted and 1576 full-suite tests locally with 0 failures. `#177` already contains #163's head but not `8093aa13`; `#174` is independent. Not merged. `#176` is a broken duplicate (12-line `main.py` with no imports, wrong 422 contract). |
+| Cloudflare Worker | BLOCKED | `#178` (2 unique commits) and `#180` (10 unique commits) both target `feature/market-lab-smc-terminal-panel`; `#180` contains `#178`, and they overlap on `researchBars.ts`. Neither head contains #177's current tip, and neither has GitHub Actions checks — only Vercel/Devin statuses. |
+| Cloudflare D1 | BLOCKED | Read/ingestion contract work exists in the stacked pair `#178`→`#180`; no independent end-to-end verification against a real D1 instance was performed, and no CI gate has run on those heads. |
 | Agent research | IN PROGRESS | Generated agent metrics remain in the local demo engine, but are now explicitly labelled as generated in the active panels. Producer-backed agent records remain absent; no live/verified claim is made. |
 | Security | VERIFIED (local gates) | Trivy fs/config/backend+frontend images clean; `pip-audit` and frontend `npm audit` clean. Terminal `cross-spawn` override raised from vulnerable 7.1.0 to 7.1.1; terminal `npm audit --audit-level=moderate` passes (one low `minimatch` advisory remains below the CI gate). |
 | Deployment | BLOCKED | Vercel preview deploys are rate-limited; provider ingestion is absent; no production deployment was independently verified. |
@@ -60,6 +60,12 @@ Last updated: 2026-12-05 02:38 UTC.
    ports; Trivy (fs/config/backend image/frontend image), `pip-audit` and
    frontend `npm audit` were clean. Terminal dependency audit was patched to
    remove the high-severity `cross-spawn` advisory.
+8. **The #163 Backend failure was an unreachable test path.** Schema validation
+   rejected a 2-item array before the endpoint's equal-length check; with
+   schema-valid arrays the documented 400 contract is exercised. The fix passes
+   10 targeted and 1576 full-suite tests locally. `#176` is a broken duplicate
+   with undefined `BaseModel`/`Field`/`model_validator` and the wrong 422
+   contract.
 
 ## Not yet established
 
@@ -73,7 +79,8 @@ Last updated: 2026-12-05 02:38 UTC.
 
 No branch was merged, force-pushed, deleted or deployed in this cycle. Merging
 `fix/backend-otel-telemetry-compat`, `fix/terminal-generated-telemetry-labels`,
-the terminal consolidation branch, or the Binance fix requires explicit
-authorization. PR #181 explicitly depends on PR #160 (its base is the #160
+`fix/market-structure-mismatch-test`, the terminal consolidation branch, or the
+Binance fix requires explicit authorization. PR #181 explicitly depends on PR
+#160 (its base is the #160
 branch); the 13 overlapping terminal files are listed in
 `docs/EXECUTION_LOG.md`.

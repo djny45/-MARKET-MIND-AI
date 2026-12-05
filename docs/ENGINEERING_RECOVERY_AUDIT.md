@@ -296,3 +296,105 @@ add no evidence (REA CI-audit playbook).
 3. No verified live provider or D1 connection in this checkout.
 4. Low `minimatch` advisory remains below the configured audit gate.
 5. Home disk pressure (729M free) limits further large installs/builds.
+
+---
+
+# Master Directive re-issue — Step 1 fresh inventory (2026-12-05 03:54 UTC)
+
+Read-only inspection from current state. No files were modified during the
+inspection (working tree verified clean before and after); this addendum is
+the Step 1 deliverable. Steps 2–9 were **not** started or re-executed in
+this pass. Prior-cycle evidence remains recorded in `docs/EXECUTION_LOG.md`
+and `/tmp/opencode/*.log`; it is referenced below only where re-verified
+counts changed.
+
+## Git state
+
+| Item | Value |
+| --- | --- |
+| Branch | `integration/recovery-2026-12-05` (no upstream, local-only) |
+| HEAD | `d65fef76f22d6a785f6b4034bbb200cb6fdc6f98` |
+| vs `origin/main` | 0 behind, 16 ahead |
+| Working tree | clean (0 modified/untracked) |
+| Local branches | 8 |
+| Remote-tracking branches | 121 |
+| Tracked files | 1316 |
+| Worktrees | 1 |
+| Requested `c9a14f12` | **Unavailable** — invalid locally (`git cat-file` fails) and on GitHub (`gh api …/commits/c9a14f12` → 422 "No commit found") |
+| Real `c9c14f1236b62dab2874e57a88b661ddb3401810` | Exists locally as HEAD ancestor; also **absent on GitHub** (422) and contained in 0 remote branches (`git branch -r --contains`) |
+
+Preservation decision stands: the requested commit cannot be preserved
+because it does not exist; the actual intended commit `c9c14f12` is preserved
+as an ancestor of the integration branch. No history was rewritten.
+
+## Pull requests
+
+52 open (43 drafts, 47 MERGEABLE, 5 CONFLICTING) via `gh pr list`.
+Families and stacking decisions: see Phase 1 §2 / Phase 2 map above. No PR
+was merged, closed, pushed or commented on in this inspection.
+
+## Architecture inventory
+
+| Area | Observed |
+| --- | --- |
+| Backend | 357 tracked Python files under `backend/`; 140 modules under `backend/app/`; 205 route decorators (`@(app\|router).(get\|post\|put\|patch\|delete)`) |
+| Frontend (`frontend/`) | Vite/React; scripts: `dev`, `build` (tsc + build.mjs), `test` (node --test), `test:ui` (vitest), `typecheck:test`, `test:e2e` (build + playwright) |
+| 3D terminal | Next.js in `landing-pages/motion-ai-3d-terminal/` (66 tracked `src/` files); scripts: `dev/build/start/lint/typecheck` |
+| Imported snapshot | `landing-pages/motion-ai-3d-terminal-import/` (53 tracked `src/` files), archived copy audited separately in CI |
+| Compose | `docker compose config --services` → `backend`, `agent-supervisor`, `frontend` (n8n is profile-optional, not in default listing) |
+| CI | 3 workflows: `quality.yml`, `github-pages.yml`, `n8n-skill-check.yml` |
+| Toolchain (host) | Python 3.12.3, Node v26.14.0, npm 12.2.3, Docker 29.10.1 |
+
+## Duplicates
+
+- Basename scan of 1316 tracked files: 1076 unique basenames, 69 duplicated
+  basenames — dominated by expected repeats (`SKILL.md` ×117 vendored skills,
+  `README.md` ×17, Next.js `route.ts` ×17, fixture `example_signal_engine.py` ×16).
+- `src/db/schema.ts` pair: still byte-identical (SHA-256 `649937d70a18…`);
+  since `b45854af` the terminal verification gate fails if they diverge.
+  The surrounding `src/` trees differ in 38 entries (import is an older
+  archived snapshot); the schema pair is the only identical-and-load-bearing
+  duplicate.
+- Backend dependency duplicate guardrails: `requirements.txt` (with the
+  `opentelemetry-api>=1.20,<1.46` constraint), `requirements-stable.txt`
+  (verified snapshot), `requirements-pynecore.txt`.
+
+## Database ownership (verified refs)
+
+- SQLite default: `MARKET_MIND_DB` referenced in 19 backend modules;
+  ownership split across `market_store.py`/`four_market_bars.py` (observations),
+  `research_*` (results), `worker_registry.py`/`worker_runtime.py` (tasks/leases),
+  `worker_memory.py` (memory), `audit_*` (audit events) — see
+  `docs/ARCHITECTURE.md` §7 table.
+- Terminal PostgreSQL/Drizzle: 1 migration directory
+  (`drizzle/20261127034429_initial_schema`) under the active terminal app.
+- Cloudflare D1: external only; no worker/wrangler source in this checkout.
+
+## External provider integrations (code present in this checkout)
+
+Market/provider modules under `backend/app/`: `market_data.py`,
+`market_quotes.py` (canonical `MarketQuote` boundary), `market_store.py`,
+`market_data_validation.py`, `four_market_bars.py`, `four_market_terminal.py`,
+`provider_adapters.py`, `provider_policy.py`, `provider_health.py`,
+`yahoo_finance_adapter.py`, `stooq_adapter.py`, plus market breadth/events/
+discovery/diagnostics modules. No `binance*.py`/`alltick*.py` module is in
+this tree (that work sits on unmerged PR branches). No provider credentials
+were present or read in this inspection; no live-data claim is supportable.
+
+## Test configuration
+
+- Backend: 212 tracked files in `backend/tests/test_*.py`; CI-style runner is
+  stdlib `unittest discover` with `PYTHONPATH=backend` (see prior logs;
+  full-suite re-execution belongs to Step 3, not this inspection).
+- Frontend: `node --test` unit + Vitest UI + Playwright e2e (see scripts above).
+- Terminal: `verify-terminal.mjs` / `verify-unreachable-db.mjs` HTTP gates
+  plus typecheck/lint/build; no unit-test runner in its `package.json`.
+
+## Step 1 conclusion
+
+Repository identity, duplicates, architecture, DB ownership, providers and
+CI/test configuration are recorded above from fresh counts. The requested
+starting commit `c9a14f12` is unavailable locally and remotely; work
+continues from its real counterpart `c9c14f12` as preserved on
+`integration/recovery-2026-12-05`. Next per directive: Step 2
+(get_logger() CI/dependency reproduction) — not started in this pass.

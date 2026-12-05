@@ -20,27 +20,27 @@ export function CoreTelemetry({
   return (
     <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
       <Tile
-        label="Agents online"
+        label="Generated agent profiles"
         value={stats.total.toLocaleString()}
-        hint={`${stats.active + stats.scanning} active · ${stats.riskHold} risk-hold`}
+        hint={`${stats.active + stats.scanning} active · ${stats.riskHold} risk-hold (generated)`}
         accent="#a78bfa"
       />
       <Tile
-        label="Desk throughput"
+        label="Generated research throughput"
         value={(stats.totalSignals / 1000).toFixed(1) + "k"}
-        hint={`${Math.round(stats.avgLatency)}ms avg inference`}
+        hint={`${Math.round(stats.avgLatency)}ms generated avg latency`}
         accent="#4fe6d8"
       />
       <Tile
-        label="Bull / bear skew"
+        label="Generated signal distribution"
         value={`${ratio}% / ${100 - ratio}%`}
-        hint={`${signals.length} signals in window`}
+        hint={`${signals.length} generated signals in window`}
         accent="#c4b5fd"
         bar={ratio}
       />
       <div className="panel rounded-lg px-2.5 py-2">
         <div className="flex items-center justify-between">
-          <span className="label">Alpha leaders</span>
+          <span className="label">Generated agent leaders</span>
           <span className="font-mono text-[8px] tracking-[0.1em] text-iris/70 uppercase">acc</span>
         </div>
         <div className="mt-1 space-y-1">

@@ -23,7 +23,7 @@ export function ConsensusBoard({
     <div className="panel flex flex-col overflow-hidden rounded-xl">
       <PanelHeader
         title="Swarm Consensus"
-        subtitle={`${totalSignals} live signals`}
+        subtitle={`${totalSignals} generated research signals`}
         accent="#4fe6d8"
         right={
           <span

@@ -32,8 +32,8 @@ export function SignalFeed({
   return (
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
       <PanelHeader
-        title="Live Agent Signals"
-        subtitle={`${signals.length} in feed`}
+        title="Generated Research Signals"
+        subtitle={`${signals.length} generated in feed`}
         accent="#c4b5fd"
         right={
           <div className="flex items-center gap-1">

@@ -233,6 +233,9 @@ class MarketQuote(BaseModel):
         """JSON-safe dict including derived label and freshness fields."""
         payload = self.model_dump(mode="json", exclude={"attested_sources"})
         payload["status_label"] = self.status_label
+        # Explicit provider alias: consumers must not infer the source from a
+        # free-text instrument name or from the market group.
+        payload["provider"] = self.source
         payload["age_seconds"] = self.age_seconds(now)
         payload["stale"] = self.is_stale(now)
         payload["max_age_seconds"] = MAX_AGE_SECONDS[self.status]

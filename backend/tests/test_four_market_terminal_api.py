@@ -68,10 +68,15 @@ class FourMarketTerminalApiTests(unittest.TestCase):
             self.assertIn("market_status", market)
             for quote in market["quotes"]:
                 self.assertTrue(quote["source"])
+                self.assertEqual(quote["provider"], quote["source"])
                 self.assertIn(quote["status"], {
                     "live", "delayed", "historical", "synthetic", "unavailable",
                 })
                 self.assertEqual(quote["status_label"], quote["status"].upper())
+                self.assertIn("quote_type", quote)
+                self.assertIn("exchange", quote)
+                self.assertIn("stale", quote)
+                self.assertIn("age_seconds", quote)
                 self.assertIn("timestamp", quote)
                 self.assertIn("retrieved_at", quote)
 

@@ -69,7 +69,7 @@ async function main() {
     check("no false swarm-deploy control in demo mode", !html.includes("deploy swarm"), "found literal 'deploy swarm'");
     check("scan controls labelled as simulated", html.includes("simulate swarm") && html.includes("simulate scan"), "missing simulate labels");
     check("agent lattice labelled as generated profiles", html.includes("generated profiles"), "missing generated-profile disclosure");
-    const visibleText = html.toLowerCase();
+    const visibleText = html.replace(/&amp;/g, "&").toLowerCase();
     check("no false 'live nodes' claim", !visibleText.includes("live nodes"), "found literal 'live nodes'");
     check("no false 'agents online' claim", !visibleText.includes("agents online"), "found literal 'agents online'");
     check("no false 'live signals' claim", !visibleText.includes("live signals"), "found literal 'live signals'");
@@ -79,6 +79,14 @@ async function main() {
       visibleText.includes("generated agent profiles") && visibleText.includes("generated research signals"),
       "missing generated-telemetry disclosure",
     );
+    check(
+      "generated agent performance is disclosed",
+      visibleText.includes("generated accuracy")
+        && visibleText.includes("generated avg acc")
+        && visibleText.includes("generated p&l"),
+      "missing generated agent metric disclosure",
+    );
+    check("no unqualified net P&L claim", !visibleText.includes("net p&l"), "found unqualified net P&L");
     const confidences = (market.body?.signals ?? []).map((signal) => signal.confidence);
     check(
       "signal confidence uses the percent contract (UI renders N%)",

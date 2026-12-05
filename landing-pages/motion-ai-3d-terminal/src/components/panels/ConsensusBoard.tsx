@@ -93,8 +93,8 @@ export function ConsensusBoard({
         </div>
         <div className="mt-2 grid grid-cols-3 gap-2">
           <MiniStat label="Models" value={(stats.byFocus.length + 11).toString()} />
-          <MiniStat label="Avg acc" value={`${stats.avgAccuracy.toFixed(1)}%`} />
-          <MiniStat label="P&L Σ" value={`${stats.aggregatePnl > 0 ? "+" : ""}${Math.round(stats.aggregatePnl).toLocaleString()}`} />
+          <MiniStat label="Generated avg acc" value={`${stats.avgAccuracy.toFixed(1)}%`} />
+          <MiniStat label="Generated P&L Σ" value={`${stats.aggregatePnl > 0 ? "+" : ""}${Math.round(stats.aggregatePnl).toLocaleString()}`} />
         </div>
         <div className="mt-2 flex flex-wrap gap-1">
           {stats.byFocus

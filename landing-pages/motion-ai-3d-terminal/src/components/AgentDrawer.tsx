@@ -83,10 +83,10 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
               </div>
 
               <div className="mt-3 grid grid-cols-2 gap-2">
-                <Stat label="Accuracy" value={`${agent.accuracy.toFixed(1)}%`} accent={accent} />
-                <Stat label="Net P&L" value={`${formatMoney(agent.pnl, 0)}`} accent={agent.pnl >= 0 ? "#5fe6a6" : "#fd7f95"} />
-                <Stat label="Signals" value={agent.signalsCount.toLocaleString()} accent="#4fe6d8" />
-                <Stat label="Inference" value={`${agent.latencyMs}ms`} accent="#c4b5fd" />
+                <Stat label="Generated acc" value={`${agent.accuracy.toFixed(1)}%`} accent={accent} />
+                <Stat label="Generated P&L" value={`${formatMoney(agent.pnl, 0)}`} accent={agent.pnl >= 0 ? "#5fe6a6" : "#fd7f95"} />
+                <Stat label="Generated signals" value={agent.signalsCount.toLocaleString()} accent="#4fe6d8" />
+                <Stat label="Generated latency" value={`${agent.latencyMs}ms`} accent="#c4b5fd" />
               </div>
 
               <div className="mt-3 rounded-md border border-line/70 bg-black/25 p-2.5">

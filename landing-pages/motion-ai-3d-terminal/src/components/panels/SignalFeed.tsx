@@ -114,7 +114,7 @@ export function SignalFeed({
                 </span>
                 <span className="truncate font-mono text-[8.5px] text-muted/80">{signal.role}</span>
                 <span className="ml-auto shrink-0 font-mono text-[8.5px] text-muted">
-                  acc <span className="text-ink/80">{signal.accuracy.toFixed(1)}%</span>
+                  gen acc <span className="text-ink/80">{signal.accuracy.toFixed(1)}%</span>
                 </span>
               </div>
 

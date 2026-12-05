@@ -80,12 +80,12 @@ export function AgentDirectory({
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
       <PanelHeader
         title="Agent Grid"
-        subtitle={`${total.toLocaleString()} / ${agentTotal.toLocaleString()} agents`}
+        subtitle={`${total.toLocaleString()} / ${agentTotal.toLocaleString()} generated profiles`}
         accent="#5fe6a6"
         right={
           <span className="flex items-center gap-1.5 font-mono text-[8.5px] tracking-[0.12em] uppercase">
             <span className={`h-1.5 w-1.5 rounded-full ${loading ? "bg-iris" : "bg-mint"} ${loading ? "animate-pulse" : ""}`} />
-            <span className={loading ? "text-iris" : "text-mint"}>{loading ? "syncing" : "live"}</span>
+            <span className={loading ? "text-iris" : "text-mint"}>{loading ? "syncing" : "generated"}</span>
           </span>
         }
       />
@@ -99,7 +99,7 @@ export function AgentDirectory({
               setQuery(event.target.value);
               setPage(1);
             }}
-            placeholder="search 550 agents · role · model"
+            placeholder="search 550 generated profiles · role · model"
             className="w-full rounded-sm border border-line/80 bg-black/30 py-1 pr-2 pl-6 font-mono text-[10px] tracking-wide text-ink placeholder:text-muted/60 focus:border-iris/50 focus:outline-none"
           />
         </div>
@@ -111,10 +111,10 @@ export function AgentDirectory({
           }}
           className="rounded-sm border border-line/80 bg-black/30 px-1.5 py-1 font-mono text-[9px] tracking-[0.08em] text-muted uppercase focus:border-iris/50 focus:outline-none"
         >
-          <option value="accuracy">sort · accuracy</option>
-          <option value="pnl">sort · p&amp;l</option>
-          <option value="signals">sort · signals</option>
-          <option value="latency">sort · latency</option>
+          <option value="accuracy">sort · generated accuracy</option>
+          <option value="pnl">sort · generated p&amp;l</option>
+          <option value="signals">sort · generated signals</option>
+          <option value="latency">sort · generated latency</option>
         </select>
         <select
           value={status}
@@ -167,8 +167,8 @@ export function AgentDirectory({
               <th className="px-2 py-1.5 font-medium">Desk</th>
               <th className="hidden px-2 py-1.5 font-medium lg:table-cell">Model</th>
               <th className="px-2 py-1.5 font-medium">Status</th>
-              <th className="px-2 py-1.5 font-medium">Accuracy</th>
-              <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">P&amp;L</th>
+              <th className="px-2 py-1.5 font-medium">Generated accuracy</th>
+              <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">Generated P&amp;L</th>
               <th className="px-3 py-1.5 text-right font-medium">ms</th>
             </tr>
           </thead>

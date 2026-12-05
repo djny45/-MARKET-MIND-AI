@@ -41,7 +41,7 @@ export function CoreTelemetry({
       <div className="panel rounded-lg px-2.5 py-2">
         <div className="flex items-center justify-between">
           <span className="label">Generated agent leaders</span>
-          <span className="font-mono text-[8px] tracking-[0.1em] text-iris/70 uppercase">acc</span>
+          <span className="font-mono text-[8px] tracking-[0.1em] text-iris/70 uppercase">gen acc</span>
         </div>
         <div className="mt-1 space-y-1">
           {leaderboard.slice(0, 3).map((agent, index) => (

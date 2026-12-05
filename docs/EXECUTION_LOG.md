@@ -3,6 +3,113 @@
 Autonomous engineering execution record. Times are UTC. Only verified results are
 recorded here; unmerged branch work is labelled as such.
 
+## 2026-12-05 02:38 — Terminal telemetry integrity and PR gate review
+
+**Scope:** next verification gate after backend validation. No branch was
+merged, force-pushed, deleted or deployed; no fabricated market data was
+introduced; no test was weakened. The 3D visual design, shaders and research
+engine were preserved.
+
+### Repository state and commit confirmation
+
+At gate start the checkout was on `fix/backend-otel-telemetry-compat`, HEAD
+`c9c14f1236b62dab2874e57a88b661ddb3401810`, working tree clean except the
+untracked execution log. The complete diff against HEAD was that one new file;
+the OpenTelemetry constraint was already committed in `c9c14f12`
+(`backend/requirements.txt`: `opentelemetry-api>=1.20,<1.46`). The execution log
+was committed as `d6baed8c`, so both required artifacts are now committed.
+
+At that point `git rev-list --left-right --count origin/main...HEAD` and
+`main...HEAD` both returned `0 1`: the branch was one commit ahead and zero
+behind `origin/main` and `main`, with no configured upstream. Work then
+continued on the new branch `fix/terminal-generated-telemetry-labels`, created
+from `d6baed8c` (two commits ahead, zero behind `main`).
+
+### PR #160 against its exact commit
+
+PR #160 is OPEN, MERGEABLE, base `main`, head
+`fix/3d-terminal-no-fabricated-prices`, head SHA
+`4a3eae058f937b0da13d9822bbe2bfcc2069d694`. The latest completed quality run
+`47413066989` has `headSha` exactly equal to that SHA.
+
+| Check | Result |
+| --- | --- |
+| Backend | FAILURE — `get_logger()` `TypeError`, same root cause validated above |
+| Docker Compose integration | FAILURE — `/api/ready` 500, backend unhealthy, same root cause |
+| Frontend | SUCCESS |
+| Dependency audit | SUCCESS |
+| Trivy filesystem security scan | SUCCESS |
+| Container image security scan | SUCCESS |
+| Real browser responsive tests | SUCCESS |
+| Optional Zulip CI notification | SUCCESS |
+
+The PR body also records a Vercel preview limitation from the free-plan daily
+deployment cap; that was not one of the GitHub status checks above. No merge
+was attempted.
+
+### PR #181 dependency and overlap
+
+PR #181 is OPEN, MERGEABLE but explicitly a draft, base
+`fix/3d-terminal-no-fabricated-prices` — i.e. it **depends on PR #160**. Head
+SHA is `18a8137cfc6f48aaf2ad94eaf6d321ca8a3bc4cf`; no GitHub Actions checks
+were reported for that head. It contains 50 commits, many with repeated
+messages.
+
+Thirteen files overlap with PR #160: `README.md`, `scripts/verify-terminal.mjs`,
+`AgentDrawer.tsx`, `FiveMarketQuotes.tsx`, `ReactiveCore.tsx`, `TerminalShell.tsx`,
+`ConsensusBoard.tsx`, `MarketStrip.tsx`, `SignalFeed.tsx`, `Watchlist.tsx`,
+`src/lib/demoSnapshot.ts`, `src/lib/engine.ts` and `src/lib/types.ts`. PR #181's
+unique work is concentrated in the API routes (`agents`, `agents/[id]`, `health`,
+`market`, `scan`, `signals`), `AgentDirectory.tsx`, `CoreTelemetry.tsx`,
+`src/lib/agents.ts` and `src/lib/snapshot.ts`. Resolving #160/#181 requires an
+explicit stacking decision; neither PR was advanced.
+
+### Terminal review and smallest data-integrity fix
+
+The active 3D terminal still presented generated demo telemetry as live:
+`CoreTelemetry` showed "Agents online", "Desk throughput", "Bull / bear skew"
+and "Alpha leaders"; `ConsensusBoard` showed `${totalSignals} live signals`;
+`SignalFeed` showed "Live Agent Signals". All of these values originate in the
+local generated snapshot, not a provider feed.
+
+Smallest independently testable correction applied on
+`fix/terminal-generated-telemetry-labels`:
+
+- `CoreTelemetry.tsx`: "Generated agent profiles", "Generated research
+  throughput", "Generated signal distribution", "Generated agent leaders" and
+  generated hints. Layout, colours, tiles and shader-driven core unchanged.
+- `ConsensusBoard.tsx`: subtitle is now `${totalSignals} generated research
+  signals`.
+- `SignalFeed.tsx`: title "Generated Research Signals", subtitle
+  `${signals.length} generated in feed`.
+- `scripts/verify-terminal.mjs`: `agents online`, `live signals` and
+  `live agent signals` checks are now case-insensitive, with a new positive
+  assertion that generated telemetry is disclosed.
+- `package.json`/`package-lock.json`: `cross-spawn` override raised from the
+  vulnerable `7.1.0` to `7.1.1` after `npm audit` reported GHSA-w3gc-668g-rf8f.
+
+No `src/lib/engine.ts`, shader, `ReactiveCore` visual logic, research-bar or
+provenance code was changed.
+
+**Verified results**
+
+```
+npm ci --ignore-scripts                         pass
+npm run typecheck                               pass
+npm run lint                                    pass
+npm run build                                   pass
+next start -p 3123 + verify-terminal.mjs        49 PASS, 0 FAIL
+npm audit --audit-level=moderate                pass
+  (1 low minimatch advisory remains, below the CI gate)
+```
+
+**Updated docs:** `docs/EXECUTION_LOG.md` (this section) and
+`docs/PRODUCTION_READINESS.md` (verified status table and observations).
+**Remaining blocker:** all three branches remain unmerged; a GitHub Actions
+green run on `main` still requires authorization to land the fixes.
+
+---
+
 ## 2026-12-05 02:19 — Evidence-first validation of `c9a14f12`
 
 **Scope:** verify the exact CI `get_logger()` exception, reproduce it at the

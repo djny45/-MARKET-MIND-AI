@@ -81,6 +81,117 @@ pushed. No merge or close was performed.
 
 ---
 
+## 2026-12-05 03:10 — Recovery Phases 3–10 executed and verified
+
+**Environment:** branch `integration/recovery-2026-12-05`; verified code tree
+`22a829d4` (plus the documentation commit that records this section). Python
+3.12.3, Node v26.14.0, npm 12.2.3, Docker 29.10.1, Compose v5.8.1, Trivy 0.77.0.
+The authoritative integration branch was created at `10c891fa` from the Phase 1
+audit commit; no branch was merged, deleted, reset or force-pushed.
+
+**Exact runtime versions (fresh constrained install and running container):**
+`fastapi 0.165.1`, `starlette 1.10.0`, `opentelemetry-api 1.45.3`, `pydantic
+2.14.4`, `uvicorn 0.55.0`, `httpx 0.29.0`, `mcp 2.3.0`, `cryptography 50.0.2`.
+The failing CI resolution was identical except `opentelemetry-api 1.46.0`.
+
+### Phase 3 — dependency repair and regression gate
+
+- Retrieved CI run `47413066989`; exact error
+  `TypeError: get_logger() takes 1 positional argument but 3 positional arguments
+  (and 1 keyword-only argument) were given` at
+  `fastapi/telemetry/_asgi.py:332`. `_logs` is `opentelemetry._logs`, not
+  Starlette's logger; `logging.getLogger` is `(name=None)` with a different
+  message and Starlette 1.10.0 has no `get_logger`.
+- Reproduced in an isolated venv with the exact CI versions; same `TypeError`.
+- Added `backend/tests/test_opentelemetry_compatibility.py` (`e323aed0`). On
+  `opentelemetry-api 1.46.0` it fails with 2 failures + 1 error (including the
+  exact `TypeError`); on `1.45.3` it passes 4/4.
+- Complete backend suite on the final tree: **1567 discovered, 1567 run, 0
+  failures, 0 errors, 1 skipped, OK**. The pre-existing test side effect on
+  `docs/external-evidence/four-market-resilience.json` was restored.
+
+### Phase 4 — market-data provenance
+
+`MarketQuote` was confirmed as the single authoritative boundary used by
+provider adapters, the five-market board and exchange intelligence. It already
+enforced attested-source rules, reserved synthetic source, separate event and
+retrieval timestamps, timezone validation and status-aware freshness. Added an
+explicit `provider` alias in `to_payload` and strengthened the terminal API test
+to require `provider`, `quote_type`, `exchange`, `stale` and `age_seconds`
+(`725452fa`). Targeted results: market-quote contract 5/5 OK; four-market API
+14/14 OK.
+
+### Phase 5 — agent correction
+
+The 550 terminal profiles are generated contexts over one configured model, not
+550 independent intelligences. Generated accuracy, P&L, signals and latency
+labels are now explicit in `AgentDrawer`, `AgentDirectory`, `ConsensusBoard`,
+`SignalFeed` and `CoreTelemetry` (`22a829d4`). The 3D shaders, reactive core and
+research engine were preserved. Terminal verification: **51 PASS, 0 FAIL**;
+`npm run typecheck`, `npm run lint` and `npm run build` all pass.
+
+### Phase 6 — database and infrastructure
+
+`docker compose config --quiet` passed; `up --build -d` started backend,
+agent-supervisor and frontend. Backend reached `healthy`; `GET /api/ready`
+returned **HTTP 200** with `status: ready`. All three services had
+`RestartCount=0`. Backend exposed no host ports. The 120-request read-only probe
+returned `result: pass`, `status_counts {"200": 120}`, `error_rate 0.0`. Stack
+removed with `down -v`.
+
+### Phase 7 — frontend and browser
+
+`npm run build` pass; `npm test` 10/10; `npm run test:ui` 164/164 across 27
+files; `npm run typecheck:test` pass; `npm run test:e2e` 9/9 Playwright checks
+across desktop/tablet/mobile.
+
+### Phase 8 — security
+
+- `pip-audit -r backend/requirements.txt`: no known vulnerabilities.
+- Frontend `npm audit --audit-level=high`: 0 vulnerabilities.
+- Terminal `npm audit --audit-level=moderate`: pass; one low `minimatch`
+  advisory remains below the CI gate (documented, not hidden).
+- Trivy 0.77.0: filesystem `vuln,misconfig,secret` clean; config scan clean;
+  backend and frontend container images clean at MEDIUM+.
+- Secret scan found no credentials in tracked examples; `cross-spawn` was
+  previously patched from vulnerable 7.1.0 to 7.1.1.
+
+### Phase 9 — documentation
+
+`docs/ENGINEERING_RECOVERY_AUDIT.md`, `docs/EXECUTION_LOG.md`,
+`docs/PRODUCTION_READINESS.md` and `docs/ARCHITECTURE.md` were updated with the
+verified implementation boundaries and evidence.
+
+### Phase 10 — remaining blockers
+
+1. `integration/recovery-2026-12-05` is local-only and unmerged; GitHub Actions
+   has not run against it. Landing on `main` requires authorization.
+2. PR families #160/#181/#182, #163/#176/#177, #178/#180 and #165/#167 remain
+   unresolved; no PR was merged or closed.
+3. No verified live market-data provider or D1 connection exists; all terminal
+   values are either validated unavailable states or explicitly generated.
+4. The low `minimatch` advisory remains below the configured audit threshold.
+5. The imported terminal schema snapshot is a second copy of `schema.ts`; it is
+   retained but must not diverge silently.
+
+### Re-check addendum (2026-12-05 03:42 UTC)
+
+Fresh targeted verification on this tree (`22a829d4`, Python 3.12.3,
+venv `/tmp/opencode/otel-fixed`: fastapi 0.165.1, starlette 1.10.0,
+opentelemetry-api 1.45.3, pydantic 2.14.4):
+
+- `test_opentelemetry_compatibility` → 4/4 OK.
+- `test_market_quote_contract` + `test_four_market_terminal_api` → 19/19 OK.
+
+Full-suite (1567) and terminal (51 PASS) results above were **not** re-run in
+this session; they are taken from `/tmp/opencode/final-full.log` (03:23) and
+`/tmp/opencode/recovery-terminal-verify.log` on the unchanged code tree.
+Home filesystem filled to 0 bytes during this check; only regenerable caches
+outside the repo were cleared (see `ENGINEERING_RECOVERY_AUDIT.md` refresh).
+No test was marked passed without execution or log evidence.
+
+---
+
 ## 2026-12-05 02:38 — Terminal telemetry integrity and PR gate review
 
 **Scope:** next verification gate after backend validation. No branch was

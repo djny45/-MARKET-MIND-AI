@@ -230,3 +230,69 @@ All valuable unmerged work is preserved on its original branches:
 `fix/binance-feed-source-label`, `fix/market-structure-mismatch-test`,
 `fix/terminal-fail-closed-cleanup`, `docs/execution-log-readiness`, and the
 remote PR branches. No branch was deleted and no history was rewritten.
+
+---
+
+# Step 1 refresh — re-check (2026-12-05 03:42 UTC)
+
+This addendum supersedes the Phase 1 header values above (that section is kept
+as the historical record of the first inventory). No source code was changed
+for this refresh.
+
+| Item | Current verified value |
+| --- | --- |
+| Current branch | `integration/recovery-2026-12-05` (no upstream; local-only) |
+| HEAD | `22a829d4acfb4f8d3ab98783238feff26b5ceadc` (`fix(terminal): disclose generated agent performance metrics`) |
+| Requested start `c9a14f12` | Invalid object name locally (`git cat-file -t` fails) — transposition of the real commit |
+| Real commit `c9c14f1236b62dab2874e57a88b661ddb3401810` | Exists locally; contained in **0** remote branches; ancestor of HEAD |
+| vs `origin/main` | 0 behind, 10 ahead |
+| Working tree at refresh start | 2 modified docs only (`docs/ARCHITECTURE.md`, `docs/EXECUTION_LOG.md`); no untracked files |
+| Local branches | 8 |
+| Remote-tracking branches | 121 |
+| Open PRs (`gh pr list`) | 52 |
+| Worktrees | 1 (`/home/yogeshcoolguy619/MARKET-MIND-AI`) |
+
+Commits since `c9c14f12` on this branch: `d6baed8c`, `a0ff0b68`, `77b0b228`,
+`2552b465`, `64e8a141`, `10c891fa`, `e323aed0` (OTel `get_logger()` regression
+gate), `725452fa` (explicit `provider` provenance field), `22a829d4`
+(generated-metric disclosure in terminal panels).
+
+## Environment blocker found and cleared
+
+The home filesystem (`/dev/disk/by-id/google-home-part1`, 4.8G) reached
+0 bytes free, which made even `git status` fail writing
+`.git/index.lock`. Freed space by deleting only regenerable caches outside
+the repository: `~/.cache/pip` and the duplicate Playwright 1254 browser
+builds under `~/.cache/ms-playwright/` (1255 retained). Result: 729M free,
+85% used. Repo-ignored build output remains the largest home consumer
+(`frontend/node_modules` ~210M, terminal `node_modules` ~620M) and is a
+standing disk-pressure risk on this host; it was not deleted.
+
+## Re-verification executed in this session (not inherited claims)
+
+Environment: `/tmp/opencode/otel-fixed` venv, Python 3.12.3, fastapi 0.165.1,
+starlette 1.10.0, opentelemetry-api 1.45.3, pydantic 2.14.4; DB under `/tmp`.
+
+- `test_opentelemetry_compatibility` → **4/4 OK** (incl. `/api/ready` 200).
+- `test_market_quote_contract` + `test_four_market_terminal_api` →
+  **19/19 OK** (5 contract + 14 API, incl. `provider == source`,
+  `quote_type`/`exchange`/`stale`/`age_seconds` presence, offline board
+  never invents a price).
+
+Not re-run in this session (code tree unchanged since their runs; recorded
+from `/tmp/opencode` logs with timestamps): full backend suite 1567 run /
+0 failures / 0 errors / 1 skipped (`final-full.log`, 2026-12-05 03:23, HEAD
+`22a829d4`), terminal verification 51 PASS (`recovery-terminal-verify.log`).
+Re-running the unchanged full suite for a documentation-only refresh would
+add no evidence (REA CI-audit playbook).
+
+## Outstanding blockers (unchanged)
+
+1. Integration branch is local-only and unmerged; GitHub Actions has not run
+   against `22a829d4`. Landing requires explicit authorization (none given;
+   none requested here).
+2. PR families #160/#181/#182, #163/#176/#177, #178/#180, #165/#167 remain
+   unresolved; no PR was merged, closed or pushed.
+3. No verified live provider or D1 connection in this checkout.
+4. Low `minimatch` advisory remains below the configured audit gate.
+5. Home disk pressure (729M free) limits further large installs/builds.

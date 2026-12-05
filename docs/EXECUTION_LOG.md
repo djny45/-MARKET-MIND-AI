@@ -1127,3 +1127,25 @@ Close/merge decisions remain with the owner.
 **Result:** all locally executable validation is complete. Remaining work is
 owner/operator-only: PR lifecycle decisions, real Cloudflare secrets/ingestion
 and external deployment gates. No unverified task is claimed complete.
+
+---
+
+## 2026-12-05 10:44 — D1 PR #180 isolated test execution
+
+An isolated detached worktree at `ca026d2d5a308afe14f306483791fb4d9af06152`
+was created under `/tmp/opencode/d1-pr180` (removed afterwards; integration
+branch untouched). Ancestry check confirmed #178's head
+`334382ed94960b9bbc6a9264b2190978b856acd1` is contained in #180.
+
+- Running the committed test as-is with Node v26.14.0:
+  `node --test src/lib/researchBars.test.ts` → **FAIL** with
+  `ERR_MODULE_NOT_FOUND` because the test imports `./researchBars` without the
+  `.ts` extension. This is a defect in PR #180's test wiring, not in the
+  integration branch.
+- Running a scratch copy with only the import changed to `./researchBars.ts`
+  and `node --experimental-strip-types --test` → **8/8 PASS**, covering GET
+  bearer reads, empty reads, explicit POST ingestion, identity mismatch,
+  invalid bars, missing token fail-closed and unapproved Worker host blocking.
+  Scratch copy was outside the repository and not committed.
+- No D1 endpoint, token, row count or deployment was contacted or changed. The
+  real-cloud gate remains BLOCKED as recorded above.

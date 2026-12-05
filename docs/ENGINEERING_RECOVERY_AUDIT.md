@@ -489,3 +489,9 @@ The current integration tree was inspected read-only; HEAD remained `4099f72a`.
   GET reads, explicit POST ingestion and fail-closed empty reads. Real auth,
   ingestion and non-zero row verification require authorized operator action;
   no local evidence supports a production D1 claim.
+
+Isolated execution of PR #180's contract tests (10:44 UTC): the committed test
+fails on Node 26 with `ERR_MODULE_NOT_FOUND` because its import omits `.ts`;
+a scratch copy with only that import corrected passes **8/8**. This is a
+PR-branch test-wiring defect, not an integration-branch change, and the
+Cloudflare gate remains BLOCKED.

@@ -1,0 +1,180 @@
+# Engineering Recovery Audit — Phase 1 (Inventory)
+
+Date: 2026-12-05 02:55 UTC
+Mode: research-only engineering recovery
+Scope: read-only inventory of the checked-out repository. No source correction
+was made before this inventory was complete.
+
+## 1. Repository identity and git state
+
+| Item | Value |
+| --- | --- |
+| Current branch | `fix/terminal-generated-telemetry-labels` |
+| HEAD | `2552b4656587364d6b9755b609c8dfaba69a008f` |
+| Supplied starting SHA | `c9a14f12` — **does not exist** locally or remotely |
+| Actual intended SHA | `c9c14f1236b62dab2874e57a88b661ddb3401810` — exists locally, not on any remote branch |
+| Relationship to `origin/main` | 5 ahead, 0 behind |
+| Worktrees | one; `/home/yogeshcoolguy619/MARKET-MIND-AI` |
+| Tracked working-tree status | clean |
+| Untracked/ignored build output | `frontend/node_modules`, `frontend/dist`, `frontend/playwright-report`, `frontend/test-results`, `.next`, `__pycache__` (all ignored) |
+| Local branches | 6, including four unmerged fix branches and `docs/execution-log-readiness` |
+| Remote branches | 97 |
+| Open PRs | 52 |
+
+The supplied SHA contains a transposition (`c9a14f12` vs the actual `c9c14f12`).
+All prior validation referenced the real commit `c9c14f12`; this audit records
+the discrepancy rather than pretending the supplied SHA resolved.
+
+### Commits on the current branch after `c9c14f12`
+
+```
+d6baed8c docs: record telemetry validation and Binance fix re-verification
+a0ff0b68 fix(terminal): label generated telemetry honestly and patch cross-spawn
+77b0b228 docs: record terminal integrity gate and PR review
+2552b465 docs: review D1 pair and market-structure stacking
+```
+
+## 2. Open PR landscape
+
+52 open PRs; 5 are reported `CONFLICTING` (#116, #123, #124, #125, #139), the
+rest `MERGEABLE`. Most are drafts. Significant overlapping families:
+
+| Family | PRs | Relationship |
+| --- | --- | --- |
+| Terminal de-generation | #160, #181, #182 | #181 base is #160's branch; #182 is an alternative full implementation. 13 files overlap between #160 and #181. |
+| Market structure / SMC | #163, #174, #176, #177 | #177 contains #163's head but not the local fixture fix `8093aa13`; #176 is a broken duplicate with undefined `BaseModel`; #174 is independent. |
+| Cloudflare D1 | #178, #180 | Both base on #177's branch; #180 contains #178; overlap on `researchBars.ts`; neither head contains #177's current tip. |
+| Binance public feed | #165, #167 | #167 builds on the normaliser; the local source-label fix `b3a9d8f1` is not pushed. |
+| Yahoo interval honesty | #172, #173 | Related provider-contract corrections. |
+| Dependabot | #108, #109, #110, #111, #112 | Independent dependency bumps. |
+
+No PR was merged, closed, pushed or force-pushed in this audit.
+
+## 3. Repository shape
+
+| Area | Observed inventory |
+| --- | --- |
+| Backend | 364 Python files; 140 importable modules under `backend/app`; 205 route decorators. |
+| Frontend | Vite/React app in `frontend/`; unit, UI and Playwright suites. |
+| 3D terminal | Next.js app in `landing-pages/motion-ai-3d-terminal/`; an additional imported snapshot in `landing-pages/motion-ai-3d-terminal-import/`. |
+| Docs | 88 markdown files at `docs/` root plus subdirectories. |
+| Compose | 4 services: `backend`, `agent-supervisor`, `frontend`, optional `n8n`; two named volumes. |
+| CI | `.github/workflows/quality.yml` (Backend, Frontend, Compose, Dependency audit, Trivy fs/config, container images, browser) plus Pages and n8n workflows. |
+| Cloudflare | No worker source or `wrangler` config in this checkout; only docs/PRs and `researchBars.ts` reference the external Worker/D1 bridge. |
+| Vercel | `landing-pages/motion-ai-3d-terminal/vercel.json` with security headers and no-store API caching. |
+
+## 4. Duplicate modules and implementations
+
+- `landing-pages/motion-ai-3d-terminal/src/db/schema.ts` and
+  `landing-pages/motion-ai-3d-terminal-import/src/db/schema.ts` are two copies of
+  the terminal database schema. The imported copy is a snapshot; divergence is a
+  future contract risk.
+- `backend/app/__init__.py` and `scripts/__pycache__/__init__.cpython-312.pyc`
+  produce an expected `__init__.py` basename duplicate, not a real duplicate.
+- `route.ts` duplicates are expected Next.js route files across directories.
+- Multiple market-data layers coexist: `market_data.py`, `market_quotes.py`,
+  `market_data_validation.py`, `four_market_bars.py`, `provider_adapters.py`,
+  `provider_policy.py`, `provider_health.py`, `yahoo_finance_adapter.py`,
+  `stooq_adapter.py`. On this branch `binance_public_market_data.py` exists only
+  on the PR #167 family, not in `main`/current checkout.
+- Paper-trading routes exist in `backend/app/paper_trading/` but are registered
+  only behind explicit `MM_PAPER_ENABLED` opt-in; default API remains
+  research-only.
+
+## 5. Dependencies
+
+### Backend (`backend/requirements.txt`)
+
+`fastapi`, `opentelemetry-api`, `uvicorn`, `pydantic`, `httpx`, `mcp`,
+`cryptography`. Direct import counts in `backend/app` + `scripts`: fastapi 7,
+pydantic 7, httpx 4, mcp 1, cryptography 1, uvicorn 0, opentelemetry 0.
+`uvicorn` is the ASGI entry point and `opentelemetry-api` is required by
+FastAPI telemetry; both are used transitively and must not be removed. The
+`opentelemetry-api>=1.20,<1.46` constraint from `c9c14f12` is retained.
+
+### Frontend (`frontend/package.json`)
+
+`@xyflow/react` 3 imports, `lightweight-charts` 1, `lucide-react` 5, `react` 17,
+`react-dom` 1. All are used.
+
+### 3D terminal (`landing-pages/motion-ai-3d-terminal/package.json`)
+
+`drizzle-orm` 4, `next` 13, `pg` 14, `react` 14 direct imports; `dotenv` 0 and
+`react-dom` 0 direct imports (React DOM is used through Next/JSX). `dotenv` is a
+candidate for removal but is retained pending confirmation that build tooling
+does not consume it.
+
+## 6. Imports, syntax and circular dependencies
+
+- `python -m compileall -q backend/app scripts` → exit 0.
+- Import scan of all 140 `backend/app` modules with `PYTHONPATH=backend` →
+  0 failures.
+- AST import-graph cycle detection over those 140 modules → 0 cycles.
+- Frontend and terminal TypeScript checks passed in the previous validation
+  cycle; no broken import evidence was found in this read-only inventory.
+
+## 7. Environment configuration
+
+Code reads roughly 60 environment keys. Both `.env.example` files together
+document only a subset; notable keys used in code but absent from the examples
+include:
+
+- `MARKET_MIND_DB`, `MARKET_MIND_ATTESTED_DATA_SOURCES`, `MARKET_MIND_USER_AUTH`
+  related session/cookie flags, `MARKET_MIND_BACKUP_*`, `MARKET_MIND_AUDIT_LOG_*`,
+  `MARKET_MIND_DISK_MIN_FREE_MB`, `MARKET_MIND_DR_*`, `MARKET_MIND_RESTORE_TARGET`.
+- `AGENT_SUPERVISOR_POLL_SECONDS`, `AGENT_SUPERVISOR_BATCH_SIZE`,
+  `AGENT_SUPERVISOR_MAX_CONCURRENCY`.
+- `N8N_BASE_URL`, `N8N_API_KEY`, `N8N_REVIEWER_TOKENS_JSON`.
+- `ZULIP_SITE_URL`, `ZULIP_BOT_EMAIL`, `ZULIP_API_KEY`.
+- `FREELLMAPI_*`, `OLLAMA_*`, `REDIS_URL`, `MM_BACKEND_URL`, `STOOQ_API_KEY`.
+
+Some are intentionally optional or test-only (`FAKE_DB_FIXTURE`,
+`FAKE_DOCKER_LOG`, CI variables). The documentation gap is real; no secret
+values are present in the examples.
+
+## 8. API and database contracts
+
+- 205 route decorators across backend modules; `/api/ready`, `/api/health`,
+  `/api/providers/status`, terminal five/four-market routes and research routes
+  are registered on the main app.
+- Paper-trading routes are conditionally registered only when
+  `MM_PAPER_ENABLED` is truthy; `/api/ready` and `/api/health` report
+  `paper_trading: false` and `broker_execution: false` by default.
+- SQLite is the default store (`MARKET_MIND_DB`); PostgreSQL schema and Drizzle
+  migrations exist in the terminal app; Cloudflare D1 integration is external
+  and represented only by stacked PRs.
+- Ownership is spread across modules: market observations in `market_store`/
+  `four_market_bars`, research results in `research_*`, tasks in worker modules,
+  memory in `worker_memory`, audit events in `audit_*`. A single authoritative
+  ownership map has not yet been documented.
+
+## 9. Market-data and agent integrity (initial observations)
+
+- Synthetic data is explicitly reserved to source `synthetic-fixture` in
+  `market_data.py`/`market_quotes.py`; this is a good boundary, but the terminal
+  demo snapshot still generates 550 profiles and generated signals.
+- The active 3D terminal labels generated telemetry honestly as of commit
+  `a0ff0b68`; `ReactiveCore` still uses generated profiles as visual inputs,
+  which is acceptable for a research visualisation but must never be labelled
+  as live market observation.
+- No verified live provider credentials or D1 connection were found in this
+  checkout; no live-data claim is supportable.
+
+## 10. Documentation consistency
+
+- `docs/EXECUTION_LOG.md` and `docs/PRODUCTION_READINESS.md` now describe the
+  verified local state; older root-level reports still contain historical
+  claims and should be treated as snapshots, not current truth.
+- `docs/ARCHITECTURE.md` has not yet been reconciled with the current API and
+  terminal contract; this is a Phase 9 task.
+
+## 11. Phase 1 conclusion
+
+The repository is not a blank slate: it has one coherent dependency fix, a
+narrow terminal honesty fix, several streams of valuable unmerged work, and a
+large amount of dormant/simulated functionality behind explicit flags. The
+highest-priority corrections are: (1) keep the dependency constraint and add a
+regression gate, (2) resolve duplicate PR families without discarding commits,
+(3) enforce one market-data provenance layer, and (4) reconcile documentation
+with verified evidence. Phase 2 begins with the authoritative-branch and
+dependency-map work; no merge or destructive git operation is authorized.

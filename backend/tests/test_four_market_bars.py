@@ -61,6 +61,10 @@ class IntervalSupportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             interval_support("mars")
 
+    def test_commodities_quote_adapter_does_not_claim_ohlcv_support(self):
+        with self.assertRaisesRegex(ValueError, "quote snapshots only"):
+            interval_support("commodities")
+
 
 class ValidationTests(unittest.TestCase):
     def test_invalid_interval_rejected(self):
@@ -122,11 +126,30 @@ class IngestionTests(unittest.TestCase):
              patch("app.four_market_bars.market_store.store_batch", return_value={"inserted": 1}):
             result = ingest_bars("AAPL", "us", "1d", store=True)
         self.assertEqual(result["source"], "yahoo-us-equities")
+        self.assertEqual(result["provider"], "yahoo-us-equities")
         self.assertEqual(result["status_label"], "HISTORICAL")
         self.assertEqual(result["exchange_timezone"], "America/New_York")
         self.assertEqual(result["observation_count"], 1)
         self.assertEqual(result["storage"], {"inserted": 1})
         self.assertFalse(result["execution"]["real_money"])
+
+    def test_status_label_tracks_the_actual_batch_status(self):
+        batch = MarketDataBatch(
+            symbol="AAPL", interval="1d", status=DataStatus.DELAYED,
+            source="legacy", retrieved_at=NOW,
+            bars=[OHLCVBar(timestamp=NOW - timedelta(days=1),
+                           open=100, high=102, low=99, close=101, volume=1000)],
+        )
+        with patch("app.yahoo_finance_adapter.YahooFinanceAdapter.get_bars_sync",
+                   return_value=batch), \
+             patch("app.four_market_bars.market_store.store_batch", return_value={}):
+            result = ingest_bars("AAPL", "us", "1d", store=False)
+        self.assertEqual(result["status"], "delayed")
+        self.assertEqual(result["status_label"], "DELAYED")
+
+    def test_commodities_ohlcv_ingestion_is_rejected_before_any_fetch(self):
+        with self.assertRaisesRegex(ValueError, "quote snapshots only"):
+            ingest_bars("XAUUSD", "commodities", "1d", store=False)
 
     def test_india_bse_symbol_is_mapped_in_warnings(self):
         batch = MarketDataBatch(

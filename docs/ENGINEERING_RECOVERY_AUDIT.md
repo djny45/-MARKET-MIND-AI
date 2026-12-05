@@ -398,3 +398,42 @@ starting commit `c9a14f12` is unavailable locally and remotely; work
 continues from its real counterpart `c9c14f12` as preserved on
 `integration/recovery-2026-12-05`. Next per directive: Step 2
 (get_logger() CI/dependency reproduction) — not started in this pass.
+
+---
+
+## Step 4 — market-data integrity field audit (2026-12-05 10:06 UTC)
+
+Baseline: `integration/recovery-2026-12-05`, code commit `bad2619b`.
+The terminal PR #182 head `45aa8ce7` is not contained in this branch; it was
+used only as a comparison reference and no git history was rewritten.
+
+### Current provenance boundaries
+
+`MarketQuote` is the canonical quote boundary. Every payload carries `source`
+and `provider` aliases, event `timestamp`, `retrieved_at`, `status`,
+`status_label`, `quote_type`, `stale`, `age_seconds`, `max_age_seconds` and
+derived `timestamp_exchange_local`. Operator attestation is required for
+`LIVE`/`DELAYED`; `SYNTHETIC` requires a source; `UNAVAILABLE` requires a
+reason and carries no bid/ask. Those rules remain unchanged.
+
+The audit closed three confirmed gaps:
+
+1. The reserved `synthetic-fixture` source could be promoted to LIVE/DELAYED
+   by an attested list containing that reserved name, and could be represented
+   as HISTORICAL in `MarketQuote`. It is now checked before attestation, at
+   the quote model and at the batch model.
+2. Quote timestamps are now normalized to UTC as documented; exchange-local
+   wall time remains a separate derived field.
+3. OHLCV responses now derive `status_label` from the validated batch and
+   expose a `provider` alias. `interval_support()` and `ingest_bars()` reject
+   commodities explicitly, because that adapter supplies only quote snapshots.
+
+### Evidence
+
+- Targeted regressions across 18 modules: **190 tests OK**.
+- Full CI-style backend suite with exact-version dependencies: **1,575 run,
+  0 failures, 0 errors, 1 skipped, OK**.
+- `compileall` on `backend/app`, `backend/tests` and `scripts`: exit 0.
+- Raw logs: `/tmp/opencode/step4-targeted.log`, `/tmp/opencode/step4-full.log`.
+- No live provider, broker connection, fabricated price or test weakening was
+  introduced. PR merges and deployment remain out of scope.

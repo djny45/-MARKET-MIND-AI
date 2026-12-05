@@ -908,3 +908,71 @@ No exception was suppressed and no assertion weakened.
 - **Security findings:** none in Step 3 scope (security scans are Step 7).
 - **Outstanding blockers:** none in the backend suite. Next per directive:
   Step 4 (market-data integrity field audit; not started in this pass).
+
+---
+
+## 2026-12-05 10:06 — Step 4: market-data integrity field audit (current tree)
+
+**Scope:** Step 4 only on `integration/recovery-2026-12-05`, code baseline
+`bad2619b3fd5bc509793b645afa423b4acfd3a3c`. No PR was merged, pushed, closed
+or deployed; the 3D terminal and research engines were untouched. The
+authoritative PR #182 baseline `45aa8ce7` is **not** an ancestor of this
+integration branch, so no reset/rebase was performed; it remains a comparison
+baseline only.
+
+**Defects reproduced before the fix (executed, not inferred):**
+
+- `status_allowed_for_source(LIVE, "synthetic-fixture",
+  attested_sources={"synthetic-fixture"})` returned `True`, as did the DELAYED
+  case. The reserved synthetic source could be promoted to a live claim by an
+  attestation typo.
+- `MarketQuote(..., status=HISTORICAL, source="synthetic-fixture")` and the
+  corresponding LIVE quote both validated successfully.
+- `MarketQuote.timestamp` kept a caller's `+05:30` offset even though the model
+  documents the canonical instant as UTC.
+- `ingest_bars()` hard-coded `status_label="HISTORICAL"` regardless of the
+  validated batch status, and `interval_support("commodities")` advertised
+  OHLCV intervals although commodities have only quote snapshots.
+
+**Smallest corrections (8 files, 171 insertions, 20 deletions):**
+
+- `backend/app/market_data.py`: `RESERVED_SYNTHETIC_SOURCE` is now the shared
+  constant; `status_allowed_for_source` checks this reservation before
+  attestation; `MarketDataBatch` rejects the reserved source for
+  non-synthetic/non-unavailable batches.
+- `backend/app/market_quotes.py`: imports the shared constant; normalizes
+  event and retrieval timestamps to UTC; rejects the reserved source for
+  non-synthetic quotes. All exported fields (`provider`, `source`, `status`,
+  `status_label`, `quote_type`, `timestamp`, `retrieved_at`, `stale`,
+  `age_seconds`, `max_age_seconds`, `timestamp_exchange_local`) remain intact.
+- `backend/app/four_market_bars.py`: status labels derive from the validated
+  batch via `STATUS_LABELS`; bar payloads expose an explicit `provider` alias;
+  OHLCV market groups are restricted to `us`, `india`, `forex`, `crypto`.
+- Regression coverage added in four test modules (8 new test cases), including
+  the reserved-source boundary, UTC normalization, status-label parity and
+  commodity OHLCV rejection. No assertion was weakened.
+
+**Tests executed in this pass:**
+
+- Area regressions: `PYTHONPATH=backend MARKET_MIND_DB=/tmp/opencode/step4-tests.sqlite
+  python3 -m unittest <18 targeted modules>` → **190 run, OK** (`/tmp/opencode/step4-targeted.log`).
+- Full backend suite: fresh venv `/tmp/opencode/market-venv` installed from
+  `backend/requirements.txt` (fastapi 0.165.1, pydantic 2.14.4,
+  opentelemetry-api <1.46); CI-style discovery with
+  `MARKET_MIND_DB=/tmp/opencode/step4-full.sqlite` → **1,575 discovered,
+  1,575 run, 0 failures, 0 errors, 1 skipped, OK** in 352.374 s
+  (`/tmp/opencode/step4-full.log`).
+- `python3 -m compileall -q backend/app backend/tests scripts` → exit 0.
+- One new assertion initially expected `+00:00` while Pydantic serializes UTC
+  as `Z`; the test expectation was corrected to the canonical serialization,
+  not the implementation. Re-run passed.
+- The full suite rewrote the known tracked fixture
+  `docs/external-evidence/four-market-resilience.json`; it was restored from
+  `HEAD`. The pre-existing fixture drift is not hidden.
+
+**Security findings:** none in Step 4 scope beyond the provenance boundaries
+fixed above. No live-data claim, fabricated price or weakened test was added.
+
+**Outstanding:** PR families and D1/agent checks from the main directive are
+separate read-only investigations; no result from them is claimed in this
+Step 4 entry. No merge, push or production deployment occurred.

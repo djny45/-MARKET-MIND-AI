@@ -33,12 +33,17 @@ from typing import Any
 
 from . import market_store
 from .market_data import DataStatus, MarketDataBatch, OHLCVBar
+from .market_quotes import STATUS_LABELS
 from .provider_adapters import ADAPTERS, ProviderError
 
 # The limiter is imported at call sites, not here, so tests can replace it and
 # so a cache reset always affects the live policy instance.
 
 SUPPORTED_INTERVALS: tuple[str, ...] = ("15m", "1h", "4h", "1d")
+
+#: Market groups with an OHLCV bar adapter. The commodities adapter is a
+#: quote-snapshot adapter only; it must not be advertised as a candle source.
+BAR_MARKET_GROUPS: tuple[str, ...] = ("us", "india", "forex", "crypto")
 
 # CoinGecko OHLC accepts day counts, not arbitrary interval strings. We map
 # only the intervals we can honour without fabricating candles.
@@ -266,8 +271,11 @@ def ingest_bars(
 ) -> dict[str, Any]:
     """Fetch, normalize and (optionally) store OHLCV bars for one instrument."""
     group = market_group.strip().lower()
-    if group not in ADAPTERS:
-        raise ValueError("market_group must be one of india, us, crypto, forex")
+    if group not in BAR_MARKET_GROUPS:
+        raise ValueError(
+            "OHLCV bars are available only for india, us, crypto and forex; "
+            "commodities has quote snapshots only"
+        )
     value = _validate_interval(interval)
     if not 1 <= limit <= 5000:
         raise ValueError("limit must be between 1 and 5000")
@@ -292,8 +300,9 @@ def ingest_bars(
         "venue": venue or None,
         "interval": batch.interval,
         "source": batch.source,
+        "provider": batch.source,
         "status": batch.status.value,
-        "status_label": "HISTORICAL",
+        "status_label": STATUS_LABELS[batch.status],
         "retrieved_at": batch.retrieved_at.isoformat(),
         "observation_count": len(batch.bars),
         "first_timestamp": batch.bars[0].timestamp.isoformat() if batch.bars else None,
@@ -310,8 +319,11 @@ def ingest_bars(
 
 def interval_support(market_group: str) -> dict[str, Any]:
     group = market_group.strip().lower()
-    if group not in ADAPTERS:
-        raise ValueError("market_group must be one of india, us, crypto, forex")
+    if group not in BAR_MARKET_GROUPS:
+        raise ValueError(
+            "OHLCV bars are available only for india, us, crypto and forex; "
+            "commodities has quote snapshots only"
+        )
     if group == "forex":
         supported, note = ("1d",), "ECB publishes one fixing per business day."
     else:

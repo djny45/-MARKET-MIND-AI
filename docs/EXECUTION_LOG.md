@@ -826,3 +826,50 @@ integration branch.
 "all relative links resolve (94 files checked)" (baseline before the edit
 also exit 0); `grep` confirms the stale advisory phrase is gone from this
 file. Historical mentions in dated EXECUTION_LOG sections were left as-is.
+
+---
+
+## 2026-12-05 03:58 — Step 2: get_logger() CI reproduction (directive re-issue)
+
+**Scope:** Step 2 only. No dependency or code change was made — the
+correction already exists at HEAD ancestor `c9c14f12`; this pass
+re-retrieved the CI evidence and re-ran both isolated environments.
+
+- **Commit SHA (code tree):** `92ab47b8` (this entry is docs-only).
+- **Date/environment:** 2026-12-05, `/home` host; CI runner CPython 3.12.16
+  (run `47413066989`), local Python 3.12.3. Node not in scope for Step 2.
+- **CI log retrieval (fresh):** `gh run view 47413066989 --log-failed`
+  (exit 0, saved `/tmp/opencode/step2-ci-failed.log`) shows
+  `TypeError: get_logger() takes 1 positional argument but 3 positional
+  arguments (and 1 keyword-only argument) were given` and install lines
+  `fastapi-0.165.1 … opentelemetry-api-1.46.0 … starlette-1.10.0`.
+  Call site (locally archived job log): `fastapi/telemetry/_asgi.py:332`,
+  `logger=_logs.get_logger(`.
+- **Attribution (executed signatures, both venvs):**
+  `logging.getLogger (name=None)`; Starlette 1.10.0 has **no** `get_logger`
+  (`hasattr` False); with `opentelemetry-api 1.46.0`,
+  `opentelemetry._logs.get_logger` is
+  `(name, *, version=None, schema_url=None, attributes=None, logger_provider=None)`
+  in module `opentelemetry.logs` — i.e. **OpenTelemetry logging, not
+  Starlette**. With `1.45.3` the signature again accepts three positionals
+  `(instrumenting_module_name, instrumenting_library_version='', logger_provider=None, …)`.
+- **Isolated reproduction** (`/tmp/opencode/step2_repro.py`, real `app.main`):
+  - Broken venv (`otel-repro-146`: fastapi 0.165.1, starlette 1.10.0,
+    opentelemetry-api **1.46.0**, pydantic 2.14.4): `GET /api/ready` → **500**;
+    isolated FastAPI `/ping` → **500**; isolated Starlette `/` → **200**.
+  - Fixed venv (`otel-fixed`: identical except opentelemetry-api **1.45.3**):
+    `/api/ready` → **200** (`status: ready`); FastAPI `/ping` → 200;
+    Starlette `/` → 200. FastAPI + Starlette + OpenTelemetry tested together;
+    nothing disabled or bypassed.
+- **Regression gate:** `test_opentelemetry_compatibility` → broken venv
+  **FAILED (failures=2, errors=1)** of 4 run; fixed venv **4/4 OK**.
+  Skipped: 0 in both. No test was weakened.
+- **Smallest compatible correction (already in tree):** one line in
+  `backend/requirements.txt` — `opentelemetry-api>=1.20,<1.46`
+  (`c9c14f12`, 4 insertions incl. comment; verified via `git show`).
+  Fresh installs resolve 1.45.3. No other pin changed.
+- **Security findings:** none in Step 2 scope.
+- **Outstanding blockers:** the fix is not on `main` and this branch is
+  local-only, so GitHub Actions has not re-run against it; landing/pushing
+  requires explicit authorization. Next per directive: Step 3 (not started
+  in this pass).

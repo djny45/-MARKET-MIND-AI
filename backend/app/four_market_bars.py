@@ -268,8 +268,14 @@ def ingest_bars(
     venue: str = "",
     *,
     store: bool = True,
+    allow_fallback: bool = False,
 ) -> dict[str, Any]:
-    """Fetch, normalize and (optionally) store OHLCV bars for one instrument."""
+    """Fetch, normalize and (optionally) store OHLCV bars for one instrument.
+
+    ``allow_fallback`` opts into the verified public backup adapters
+    (:mod:`public_data_backups`) when the primary provider fails. It is off by
+    default so unit tests and callers keep the strict single-provider contract.
+    """
     group = market_group.strip().lower()
     if group not in BAR_MARKET_GROUPS:
         raise ValueError(
@@ -286,9 +292,41 @@ def ingest_bars(
         if group in ("us", "india"):
             batch = _yahoo_bars(symbol, value, group, venue, limit)
         elif group == "forex":
-            batch = _ecb_bars(symbol, value, limit)
+            if value != "1d":
+                raise IngestionError("ECB reference rates support only the 1d interval")
+            try:
+                batch = _ecb_bars(symbol, value, limit)
+            except (IngestionError, ProviderError) as primary:
+                if not allow_fallback:
+                    raise
+                from .public_data_backups import frankfurter_bars
+
+                try:
+                    batch = frankfurter_bars(symbol, "1d", limit)
+                except Exception as backup:  # noqa: BLE001 - surface both failures
+                    raise IngestionError(
+                        f"ECB failed ({primary}); Frankfurter backup also failed ({backup})"
+                    ) from backup
+                batch = batch.model_copy(update={"warnings": batch.warnings + [
+                    f"Primary ECB source failed; used Frankfurter backup: {primary}"
+                ]})
         else:
-            batch = _coingecko_bars(symbol, value, limit)
+            try:
+                batch = _coingecko_bars(symbol, value, limit)
+            except (IngestionError, ProviderError) as primary:
+                if not allow_fallback:
+                    raise
+                from .public_data_backups import binance_klines_bars
+
+                try:
+                    batch = binance_klines_bars(symbol, value, limit)
+                except Exception as backup:  # noqa: BLE001 - surface both failures
+                    raise IngestionError(
+                        f"CoinGecko failed ({primary}); Binance backup also failed ({backup})"
+                    ) from backup
+                batch = batch.model_copy(update={"warnings": batch.warnings + [
+                    f"Primary CoinGecko source failed; used Binance backup: {primary}"
+                ]})
     except IngestionError as exc:
         raise IngestionError(str(exc)) from exc
 

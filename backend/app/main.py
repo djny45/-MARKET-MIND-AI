@@ -1266,16 +1266,20 @@ def terminal_bar_intervals(market_group: str | None = None):
 @app.post("/api/terminal/bars/ingest")
 def terminal_ingest_bars(symbol: str, market_group: str,
                           interval: str = "1d", limit: int = 100,
-                          venue: str = ""):
+                          venue: str = "", fallback: bool = True):
  """Fetch and persist normalized OHLCV bars for one four-market instrument.
 
  The response carries full provenance: source, status label, event and
  retrieval timestamps, exchange timezone and any provider warnings. No bar is
  fabricated; an unusable provider response raises an explicit 502.
+
+ ``fallback=true`` (default) allows the verified public backup adapters in
+ ``public_data_backups`` to be used when the primary provider fails. The
+ response always names the source that actually produced the bars.
  """
  try:
   result = ingest_four_market_bars(
-   symbol, market_group, interval, limit, venue,
+   symbol, market_group, interval, limit, venue, allow_fallback=fallback,
   )
  except (ValueError, FourMarketIngestionError) as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1286,6 +1290,7 @@ def terminal_ingest_bars(symbol: str, market_group: str,
  result["requested"] = {
   "symbol": symbol, "market_group": market_group,
   "interval": interval, "limit": limit, "venue": venue or None,
+  "fallback": fallback,
  }
  return result
 
@@ -1381,6 +1386,14 @@ def okx_derivatives_intelligence(symbol: str = "BTC-USDT-SWAP"):
 
  return funding_open_interest(symbol)
 
+
+@app.get("/api/intelligence/hyperliquid/derivatives")
+def hyperliquid_derivatives_intelligence(symbol: str = "BTC"):
+ """Public Hyperliquid funding and open interest for one perpetual asset."""
+ from .exchange_intelligence import hyperliquid_funding_open_interest
+
+ return hyperliquid_funding_open_interest(symbol)
+
 @app.get("/api/intelligence/okx/depth")
 def okx_depth_intelligence(symbol: str = "BTC-USDT", depth: int = 20):
  """Public OKX depth summary. Resting orders, not executed trades."""
@@ -1410,6 +1423,81 @@ def gold_intelligence():
   "gold futures. No synthetic gold price is generated when data is unavailable."
  )
  return payload
+
+
+@app.get("/api/intelligence/gold/venues")
+def gold_venue_intelligence():
+ """Distinct gold perpetual and tokenized-gold venue snapshots.
+
+ Perpetual, XAUT and PAXG are separate instrument classes and are never merged
+ into a synthetic spot-gold price.
+ """
+ from .exchange_intelligence import gold_venue_quotes
+
+ return gold_venue_quotes()
+
+
+@app.get("/api/intelligence/backup-sources")
+def backup_sources_manifest():
+ """Static catalogue of verified public, keyless backup data sources.
+
+ Performs no network I/O. Use ``/api/intelligence/backup-sources/probe`` for a
+ bounded reachability check.
+ """
+ from .public_data_backups import backup_manifest
+
+ return backup_manifest()
+
+
+@app.get("/api/intelligence/backup-sources/probe")
+def backup_sources_probe(timeout: float = 8.0, workers: int = 8):
+ """Bounded, concurrent reachability probe of the backup sources.
+
+ Reachability is not an entitlement, a price feed or a live claim.
+ """
+ from .public_data_backups import probe_backup_sources
+
+ try:
+  return probe_backup_sources(timeout=timeout, max_workers=workers)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/intelligence/backup/commodities")
+def commodities_backup_quote(symbol: str = "GC=F"):
+ """Public listed-futures quote backup, explicitly not a spot substitute.
+
+ Unmapped symbols (including spot references such as XAUUSD) return an
+ explicit UNAVAILABLE quote. No bid/ask is invented when the provider omits it.
+ """
+ from .public_data_backups import yahoo_futures_quote
+
+ return yahoo_futures_quote(symbol).to_payload()
+
+
+@app.get("/api/intelligence/macro/backup")
+def macro_backup_series(source: str = "worldbank", country: str = "US",
+                        indicator: str = "NY.GDP.MKTP.CD", limit: int = 20):
+ """Keyless official macro series backup: worldbank, imf or treasury.
+
+ Each observation keeps its published period label; no intraday event time is
+ invented for a periodic series.
+ """
+ from .macro_backups import imf_series, treasury_series, world_bank_series
+ from .provider_adapters import ProviderError
+
+ try:
+  if source == "worldbank":
+   return world_bank_series(country, indicator, limit)
+  if source == "imf":
+   return imf_series(country, indicator, limit)
+  if source == "treasury":
+   return treasury_series(limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ except ProviderError as exc:
+  raise HTTPException(status_code=502, detail=str(exc)) from exc
+ raise HTTPException(status_code=400, detail="source must be one of worldbank, imf, treasury")
 
 @app.get("/api/intelligence/order-flow")
 def order_flow_intelligence(interval: str = "1d", limit: int = 200):
@@ -1574,16 +1662,21 @@ def okx_market_structure():
 
 @app.get("/api/intelligence/deribit/options")
 def deribit_options_research():
- """Deribit public options metadata, DVOL index and perpetual summary."""
+ """Deribit public options chain, DVOL index and perpetual summary."""
  from .exchange_intelligence import (
-  deribit_options_summary, deribit_perpetual_summary, deribit_volatility_index,
+  deribit_options_chain, deribit_options_summary, deribit_perpetual_summary,
+  deribit_volatility_index,
  )
 
  return {
   "options": deribit_options_summary(),
+  "chain": deribit_options_chain(),
   "dvol": deribit_volatility_index(),
   "perpetual": deribit_perpetual_summary(),
-  "note": "Instrument metadata and published indices only; no IV surface is invented.",
+  "note": (
+   "Public book-summary snapshots and published indices only; mark IV is "
+   "provider-published and no IV surface or Greeks are invented."
+  ),
   "execution": {"broker_execution": False, "real_money": False},
  }
 
@@ -1594,6 +1687,16 @@ def fx_reference_rate():
  from .exchange_intelligence import coinbase_usd_inr_reference
 
  return coinbase_usd_inr_reference()
+
+
+@app.get("/api/intelligence/coinbase/trades")
+def coinbase_trades_snapshot(limit: int = 20):
+ """Bounded public Coinbase BTC-USD trade snapshot, not a live stream."""
+ from .exchange_intelligence import coinbase_recent_trades
+
+ if not 1 <= limit <= 100:
+  raise HTTPException(status_code=400, detail="limit must be between 1 and 100")
+ return coinbase_recent_trades(limit)
 
 
 @app.get("/api/intelligence/order-book/replay")

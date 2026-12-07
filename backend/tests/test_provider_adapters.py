@@ -54,12 +54,17 @@ EXR,D,USD,EUR,SP00,A,2026-11-25,1.10
 
 
 class AdapterManifestTests(unittest.TestCase):
-    def test_exactly_one_adapter_per_market_group(self):
+    def test_one_primary_adapter_per_market_group(self):
         manifest = adapter_manifest()
         self.assertEqual(manifest["market_groups"], ["us", "india", "forex", "crypto", "commodities"])
         groups = [item["market_group"] for item in manifest["adapters"]]
-        self.assertEqual(sorted(groups), ["commodities", "crypto", "forex", "india", "us"])
-        self.assertEqual(len(groups), len(set(groups)))
+        # Every canonical group is represented, and each entry is unique. Crypto
+        # additionally exposes the explicit aggregated CoinGecko provider.
+        for group in manifest["market_groups"]:
+            self.assertIn(group, groups)
+        pairs = [(item["market_group"], item["name"]) for item in manifest["adapters"]]
+        self.assertEqual(len(pairs), len(set(pairs)))
+        self.assertEqual(sorted(set(groups) - set(manifest["market_groups"])), [])
 
     def test_manifest_declares_server_side_credentials_and_attestation(self):
         manifest = adapter_manifest()
@@ -217,19 +222,25 @@ class StatusResolutionTests(unittest.TestCase):
         )
 
     def test_attested_source_may_claim_preferred_status(self):
-        adapter = UsEquitiesAdapter()
+        # CoinGecko remains the delayed/attested adapter; Yahoo chart closes are
+        # deliberately historical-only and are covered separately below.
+        adapter = CoinGeckoCryptoAdapter()
         self.assertEqual(
-            adapter.resolve_status(["yahoo-us-equities"]), DataStatus.DELAYED
+            adapter.resolve_status(["coingecko-public"]), DataStatus.DELAYED
         )
 
     def test_attestation_is_case_insensitive_and_exact(self):
-        adapter = UsEquitiesAdapter()
+        adapter = CoinGeckoCryptoAdapter()
         self.assertEqual(
-            adapter.resolve_status(["  Yahoo-US-Equities "]), DataStatus.DELAYED
+            adapter.resolve_status(["  CoinGecko-Public "]), DataStatus.DELAYED
         )
         # A near-miss must not grant the label.
         self.assertEqual(
-            adapter.resolve_status(["yahoo-us"]), DataStatus.HISTORICAL
+            adapter.resolve_status(["coingecko"]), DataStatus.HISTORICAL
+        )
+        # Yahoo chart closes never rise above HISTORICAL even when attested.
+        self.assertEqual(
+            UsEquitiesAdapter().resolve_status(["yahoo-us-equities"]), DataStatus.HISTORICAL
         )
 
     def test_adapter_without_attestation_requirement_keeps_its_label(self):
@@ -572,9 +583,14 @@ class BinanceAdapterRegistryTests(unittest.TestCase):
     def test_crypto_registry_uses_binance_public_provider(self):
         self.assertIsInstance(ADAPTERS["crypto"], BinanceCryptoAdapter)
         manifest = adapter_manifest()
-        crypto = next(item for item in manifest["adapters"] if item["market_group"] == "crypto")
-        self.assertEqual(crypto["name"], "binance-public-crypto")
-        self.assertTrue(crypto["requires_attestation"])
+        crypto = next(item for item in manifest["adapters"] if item["name"] == "binance-public-crypto")
+        self.assertEqual(crypto["market_group"], "crypto")
+        self.assertEqual(crypto["preferred_status"], "historical")
+        self.assertFalse(crypto["requires_attestation"])
+        # The delayed, attested aggregated provider remains available explicitly.
+        aggregated = next(item for item in manifest["adapters"] if item["name"] == "coingecko-public")
+        self.assertEqual(aggregated["preferred_status"], "delayed")
+        self.assertTrue(aggregated["requires_attestation"])
 
 
 
@@ -647,6 +663,137 @@ class QuoteRoutingTests(unittest.TestCase):
         self.assertNotIn("attested_sources", payload)
         encoded = json.dumps(payload)
         self.assertIn("yahoo-us-equities", encoded)
+
+
+
+class AllTickEvaluationGateTests(unittest.TestCase):
+    """The feed stays non-operational until entitlement and display rights exist."""
+
+    def test_alltick_is_not_registered_as_an_active_adapter(self):
+        from app.provider_adapters import ADAPTERS
+        self.assertNotIn("alltick", ADAPTERS)
+        self.assertNotIn("alltick-websocket", {
+            adapter.capability.name for adapter in ADAPTERS.values()
+        })
+
+    def test_attestation_alone_cannot_authorize_alltick(self):
+        from app.data_licensing_gate import DataLicensingGate
+        gate = DataLicensingGate(license_review_completed=True)
+        result = gate.validate("alltick-websocket")
+        self.assertFalse(result["authorized"])
+        self.assertEqual(result["status"], "pending_license_review")
+
+
+
+class AllTickConnectionManagerBoundaryTests(unittest.TestCase):
+    def test_status_is_disabled_even_when_token_is_present(self):
+        from app.provider_adapters import AllTickConnectionManager
+        with patch.dict("os.environ", {"ALLTICK_API_TOKEN": "test-only-secret"}):
+            status = AllTickConnectionManager(enabled=True).status()
+        self.assertFalse(status["enabled"])
+        self.assertEqual(status["status"], "disabled")
+        self.assertFalse(status["authorized"])
+        self.assertTrue(status["credential_configured"])
+
+    def test_no_token_is_reported_without_exposing_value(self):
+        from app.provider_adapters import AllTickConnectionManager
+        with patch.dict("os.environ", {}, clear=True):
+            status = AllTickConnectionManager().status()
+        self.assertFalse(status["credential_configured"])
+        self.assertNotIn("token", str(status).lower())
+        self.assertEqual(status["connection_state"], "not_started")
+
+
+
+class AllTickTickProtocolValidationTests(unittest.TestCase):
+    def _tick(self, *, code="GOLD", price=2034.5, stamp=None, cmd_id=22998):
+        from datetime import datetime, timezone
+        event_ms = stamp if stamp is not None else int(
+            datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc).timestamp() * 1000
+        )
+        return {"cmd_id": cmd_id, "data": {
+            "code": code, "price": price, "tick_time": event_ms,
+        }}
+
+    def test_valid_tick_normalizes_event_and_retrieval_time_as_historical(self):
+        from app.provider_adapters import parse_alltick_tick
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 3, 10, 0, 10, tzinfo=timezone.utc)
+        parsed = parse_alltick_tick(
+            self._tick(), expected_symbols={"GOLD"}, retrieved_at=now,
+        )
+        self.assertEqual(parsed["symbol"], "GOLD")
+        self.assertEqual(parsed["last"], 2034.5)
+        self.assertEqual(parsed["status"], DataStatus.HISTORICAL)
+        self.assertEqual(parsed["source"], "alltick-websocket")
+        self.assertLess(parsed["timestamp"], parsed["retrieved_at"])
+
+    def test_supported_code_case_is_exact(self):
+        from app.provider_adapters import parse_alltick_tick
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 3, 10, 0, 10, tzinfo=timezone.utc)
+        parsed = parse_alltick_tick(
+            self._tick(code="Silver"),
+            expected_symbols={"Silver"},
+            retrieved_at=now,
+        )
+        self.assertEqual(parsed["symbol"], "Silver")
+        with self.assertRaises(ProviderError):
+            parse_alltick_tick(
+                self._tick(code="SILVER"),
+                expected_symbols={"Silver"},
+                retrieved_at=now,
+            )
+
+    def test_rejects_wrong_command_malformed_prices_unknown_code_and_stale_ticks(self):
+        from app.provider_adapters import parse_alltick_tick
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 3, 10, 0, 10, tzinfo=timezone.utc)
+        cases = [
+            (self._tick(cmd_id=22002), "wrong command"),
+            (self._tick(price=float("nan")), "nonfinite price"),
+            (self._tick(price=0), "zero price"),
+            (self._tick(code="UNKNOWN"), "unknown code"),
+            (self._tick(stamp=1), "stale event"),
+            ({"cmd_id": 22998, "data": []}, "bad payload"),
+            ({"cmd_id": 22998, "data": {"code": "GOLD", "price": True,
+                                        "tick_time": 1796292010000}}, "bool price"),
+        ]
+        for message, _reason in cases:
+            with self.subTest(reason=_reason):
+                with self.assertRaises(ProviderError):
+                    parse_alltick_tick(
+                        message, expected_symbols={"GOLD"},
+                        retrieved_at=now,
+                    )
+
+    def test_rejects_millisecond_timestamp_with_future_skew_and_naive_clock(self):
+        from app.provider_adapters import parse_alltick_tick
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 3, 10, 0, 10, tzinfo=timezone.utc)
+        future_ms = int(datetime(2026, 12, 3, 10, 1, tzinfo=timezone.utc).timestamp() * 1000)
+        with self.assertRaises(ProviderError):
+            parse_alltick_tick(
+                self._tick(stamp=future_ms), expected_symbols={"GOLD"},
+                retrieved_at=now,
+            )
+        with self.assertRaises(ProviderError):
+            parse_alltick_tick(
+                self._tick(), expected_symbols={"GOLD"},
+                retrieved_at=datetime(2026, 12, 3, 10, 0, 10),
+            )
+
+    def test_price_boolean_and_non_integer_event_timestamp_are_rejected(self):
+        from app.provider_adapters import parse_alltick_tick
+        from datetime import datetime, timezone
+        now = datetime(2026, 12, 3, 10, 0, 10, tzinfo=timezone.utc)
+        for price, stamp in ((True, 1796292010000), (2034.5, 1796292010.5)):
+            message = self._tick(price=price, stamp=stamp)
+            with self.assertRaises(ProviderError):
+                parse_alltick_tick(
+                    message, expected_symbols={"GOLD"}, retrieved_at=now,
+                )
+
 
 
 if __name__ == "__main__":

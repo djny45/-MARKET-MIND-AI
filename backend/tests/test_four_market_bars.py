@@ -44,12 +44,19 @@ class IntervalSupportTests(unittest.TestCase):
     def test_forex_only_supports_daily(self):
         self.assertEqual(interval_support("forex")["supported_intervals"], ["1d"])
 
-    def test_equities_and_crypto_support_four_intervals(self):
-        for group in ("us", "india", "crypto"):
+    def test_equities_do_not_claim_relabeled_four_hour_candles(self):
+        for group in ("us", "india"):
             self.assertEqual(
                 interval_support(group)["supported_intervals"],
-                ["15m", "1h", "4h", "1d"],
+                ["15m", "1h", "1d"],
             )
+            self.assertIn("not relabelled", interval_support(group)["note"])
+
+    def test_crypto_interval_mapping_is_unchanged(self):
+        self.assertEqual(
+            interval_support("crypto")["supported_intervals"],
+            ["15m", "1h", "4h", "1d"],
+        )
 
     def test_exchange_timezones_declared_only_where_real(self):
         self.assertEqual(interval_support("us")["exchange_timezone"], "America/New_York")
@@ -70,6 +77,18 @@ class ValidationTests(unittest.TestCase):
     def test_invalid_interval_rejected(self):
         with self.assertRaises(ValueError):
             ingest_bars("AAPL", "us", "2m")
+
+    def test_us_four_hour_is_rejected_before_any_fetch(self):
+        with patch("app.yahoo_finance_adapter.YahooFinanceAdapter.get_bars_sync") as fetch:
+            with self.assertRaisesRegex(ValueError, "not supported"):
+                ingest_bars("AAPL", "us", "4h", store=False)
+        fetch.assert_not_called()
+
+    def test_yahoo_adapter_rejects_non_native_four_hour(self):
+        from app.yahoo_finance_adapter import YahooFinanceAdapter
+
+        with self.assertRaisesRegex(ValueError, "4h is not supported"):
+            YahooFinanceAdapter().get_bars_sync("AAPL", "4h", 10)
 
     def test_invalid_limit_rejected(self):
         with self.assertRaises(ValueError):

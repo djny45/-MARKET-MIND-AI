@@ -40,6 +40,15 @@ from .provider_adapters import ADAPTERS, ProviderError
 # so a cache reset always affects the live policy instance.
 
 SUPPORTED_INTERVALS: tuple[str, ...] = ("15m", "1h", "4h", "1d")
+# Intervals each provider can honour without relabelling a different candle.
+# Yahoo exposes native 15m/1h/1d; it has no 4h interval, and we never label
+# its 1h candles as 4h. CoinGecko remains explicitly mapped by _COINGECKO_DAYS.
+_MARKET_INTERVALS: dict[str, tuple[str, ...]] = {
+    "us": ("15m", "1h", "1d"),
+    "india": ("15m", "1h", "1d"),
+    "forex": ("1d",),
+    "crypto": SUPPORTED_INTERVALS,
+}
 
 #: Market groups with an OHLCV bar adapter. The commodities adapter is a
 #: quote-snapshot adapter only; it must not be advertised as a candle source.
@@ -80,10 +89,20 @@ def _provider_symbol(symbol: str, market_group: str, venue: str = "") -> str:
     return normalized
 
 
-def _validate_interval(interval: str) -> str:
+_INTERVAL_NOTE_SUFFIX = "; 4h is not supported because it is not provider-native"
+
+
+def _validate_interval(interval: str, market_group: str | None = None) -> str:
     value = interval.strip().lower()
     if value not in SUPPORTED_INTERVALS:
         raise ValueError("interval must be one of 15m,1h,4h,1d")
+    if market_group is not None:
+        allowed = _MARKET_INTERVALS[market_group]
+        if value not in allowed:
+            raise ValueError(
+                f"{market_group} supports intervals: {', '.join(allowed)}"
+                + (_INTERVAL_NOTE_SUFFIX if value == "4h" else "")
+            )
     return value
 
 
@@ -282,7 +301,12 @@ def ingest_bars(
             "OHLCV bars are available only for india, us, crypto and forex; "
             "commodities has quote snapshots only"
         )
-    value = _validate_interval(interval)
+    try:
+        value = _validate_interval(interval, group)
+    except ValueError as exc:
+        if group == "forex":
+            raise IngestionError(str(exc)) from exc
+        raise
     if not 1 <= limit <= 5000:
         raise ValueError("limit must be between 1 and 5000")
     if not symbol.strip() or len(symbol) > 32:
@@ -362,13 +386,14 @@ def interval_support(market_group: str) -> dict[str, Any]:
             "OHLCV bars are available only for india, us, crypto and forex; "
             "commodities has quote snapshots only"
         )
-    if group == "forex":
-        supported, note = ("1d",), "ECB publishes one fixing per business day."
-    else:
-        supported, note = SUPPORTED_INTERVALS, (
-            "CoinGecko OHLC uses day-based windows mapped to these intervals."
-            if group == "crypto" else "Yahoo chart endpoint supports these intervals."
-        )
+    supported = _MARKET_INTERVALS[group]
+    notes = {
+        "us": "Yahoo native intervals only; 4h is unavailable because 1h bars are not relabelled as 4h.",
+        "india": "Yahoo native intervals only; 4h is unavailable because 1h bars are not relabelled as 4h.",
+        "forex": "ECB publishes one fixing per business day.",
+        "crypto": "CoinGecko OHLC uses day-based windows mapped to these intervals.",
+    }
+    note = notes[group]
     return {
         "market_group": group,
         "source": ADAPTERS[group].capability.name,

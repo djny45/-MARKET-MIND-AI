@@ -2,6 +2,9 @@
  * Server-side bridge to the Cloudflare D1 historical OHLCV API.
  * Reads are always GET; ingestion is an explicit POST operation.
  * This feed is historical research data, never LIVE or execution-grade.
+ *
+ * The FastAPI backend token is deliberately not used here: the Cloudflare
+ * Worker has its own bearer credential. Both remain server-only.
  */
 
 export type ResearchBar = {
@@ -27,6 +30,8 @@ export type ResearchBarsResult = {
   freshnessMinutes: number | null;
   stale: boolean;
   detail: string;
+  /** True only when a Worker request failed; an empty successful read is false. */
+  upstreamFailure: boolean;
 };
 
 type WorkerBar = {
@@ -39,6 +44,18 @@ type WorkerBar = {
   source?: unknown;
   status?: unknown;
   retrieved_at?: unknown;
+};
+
+type ValidWorkerBar = {
+  timestamp: string;
+  retrieved_at: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  source: string;
+  status: "historical";
 };
 
 type WorkerHistory = {
@@ -55,13 +72,16 @@ type WorkerHistory = {
   data_note?: unknown;
 };
 
-const DEFAULT_INTERVAL = "4h";
-const ALLOWED_INTERVALS = new Set(["15m", "1h", "4h", "1d"]);
-const MAX_ROWS_PER_SYMBOL = 500;
+export const DEFAULT_INTERVAL = "4h";
+export const ALLOWED_INTERVALS = new Set(["15m", "1h", "4h", "1d"]);
+export const SYMBOL_PATTERN = /^[A-Z0-9]{2,10}(?:\/[A-Z0-9]{2,10})?$/;
+export const MAX_ROWS_PER_SYMBOL = 500;
+const MAX_SYMBOLS = 12;
 const APPROVED_WORKER_HOST = "market-mind-research-api.market-mind-research.workers.dev";
 const DEFAULT_SYMBOLS = ["BTCUSD", "ETHUSD", "SOLUSD", "BNBUSD"];
+const REQUEST_TIMEOUT_MS = 25_000;
 
-function unavailable(detail: string): ResearchBarsResult {
+function unavailable(detail: string, upstreamFailure = false): ResearchBarsResult {
   return {
     enabled: false,
     available: false,
@@ -71,35 +91,36 @@ function unavailable(detail: string): ResearchBarsResult {
     freshnessMinutes: null,
     stale: false,
     detail,
+    upstreamFailure,
   };
 }
 
-export function parseSymbols(value: string | null): string[] {
-  const requested = (value ?? DEFAULT_SYMBOLS.join(","))
-    .split(",")
+/** One symbol policy for both URL parsing and Worker request normalization. */
+export function normalizeSymbols(requestedSymbols: string[]): string[] {
+  const normalized = requestedSymbols
     .map((symbol) => symbol.trim().toUpperCase())
-    .filter((symbol) => /^[A-Z0-9/]{3,20}$/.test(symbol));
-  return [...new Set(requested)].slice(0, 12);
+    .filter((symbol) => SYMBOL_PATTERN.test(symbol));
+  return [...new Set(normalized)].slice(0, MAX_SYMBOLS);
 }
 
-function validBar(bar: WorkerBar): bar is WorkerBar & {
-  timestamp: string;
-  retrieved_at: string;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
-  source: string;
-  status: "historical";
-} {
-  if (typeof bar.timestamp !== "string" || !Number.isFinite(Date.parse(bar.timestamp))) return false;
-  if (typeof bar.retrieved_at !== "string" || !Number.isFinite(Date.parse(bar.retrieved_at))) return false;
+export function parseSymbols(value: string | null): string[] {
+  return normalizeSymbols((value ?? DEFAULT_SYMBOLS.join(",")).split(","));
+}
+
+function validBar(value: unknown): value is ValidWorkerBar {
+  if (typeof value !== "object" || value === null) return false;
+  const bar = value as WorkerBar;
+  if (typeof bar.timestamp !== "string" || typeof bar.retrieved_at !== "string") return false;
+  const eventMs = Date.parse(bar.timestamp);
+  const retrievalMs = Date.parse(bar.retrieved_at);
+  if (!Number.isFinite(eventMs) || !Number.isFinite(retrievalMs) || retrievalMs < eventMs) return false;
+
   const values = [bar.open, bar.high, bar.low, bar.close, bar.volume];
-  if (!values.every((value) => typeof value === "number" && Number.isFinite(value))) return false;
-  if ((bar.low as number) <= 0 || (bar.volume as number) < 0) return false;
-  if ((bar.high as number) < Math.max(bar.open as number, bar.low as number, bar.close as number)) return false;
-  if ((bar.low as number) > Math.min(bar.open as number, bar.high as number, bar.close as number)) return false;
+  if (!values.every((item): item is number => typeof item === "number" && Number.isFinite(item))) return false;
+  const [open, high, low, close, volume] = values;
+  if (low <= 0 || volume < 0) return false;
+  if (high < Math.max(open, low, close)) return false;
+  if (low > Math.min(open, high, close)) return false;
   if (typeof bar.source !== "string" || !bar.source.trim()) return false;
   return bar.status === "historical";
 }
@@ -121,8 +142,8 @@ function workerConfig(): { base: string; headers: Record<string, string> } | { e
     return { error: "Historical API URL must not contain credentials, query parameters, or a fragment." };
   }
 
-  const token = process.env.MARKET_MIND_API_TOKEN?.trim();
-  if (!token) return { error: "MARKET_MIND_API_TOKEN is not configured." };
+  const token = process.env.MARKET_MIND_HISTORY_API_TOKEN?.trim();
+  if (!token) return { error: "MARKET_MIND_HISTORY_API_TOKEN is not configured." };
   return {
     base: parsed.origin,
     headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
@@ -148,16 +169,20 @@ async function requestWorker(
     cache: "no-store",
     signal,
   });
-  const payload = await response.json().catch(() => null) as WorkerHistory | null;
+  const json: unknown = await response.json().catch(() => null);
+  if (typeof json !== "object" || json === null || Array.isArray(json)) {
+    throw new Error(`${symbol}: Historical Worker returned an invalid payload.`);
+  }
+  const payload = json as WorkerHistory;
 
   if (!response.ok) {
-    const detail = typeof payload?.detail === "string"
+    const detail = typeof payload.detail === "string"
       ? payload.detail
       : `Historical Worker returned HTTP ${response.status}`;
     throw new Error(`${symbol}: ${detail}`);
   }
-  if (!payload || !Array.isArray(payload.bars)) {
-    const detail = typeof payload?.detail === "string" ? payload.detail : "Historical Worker returned an invalid payload.";
+  if (!Array.isArray(payload.bars)) {
+    const detail = typeof payload.detail === "string" ? payload.detail : "Historical Worker returned an invalid payload.";
     throw new Error(`${symbol}: ${detail}`);
   }
   if (payload.symbol !== symbol || payload.interval !== interval) {
@@ -175,34 +200,38 @@ async function loadBars(
   if ("error" in config) return unavailable(config.error);
   if (!ALLOWED_INTERVALS.has(interval)) return unavailable("Unsupported historical interval.");
 
-  const symbols = [...new Set(requestedSymbols)]
-    .map((symbol) => symbol.trim().toUpperCase())
-    .filter((symbol) => /^[A-Z0-9]{3,20}$/.test(symbol))
-    .slice(0, 12);
+  const symbols = normalizeSymbols(requestedSymbols);
   if (!symbols.length) return unavailable("No valid symbols were requested.");
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25000);
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
     // Bound concurrent upstream load and preserve per-symbol errors without
     // turning a successful empty D1 result into a provider failure.
     const results = await Promise.all(symbols.map(async (symbol) => {
       try {
-        return { symbol, payload: await requestWorker(config.base, symbol, interval, config.headers, controller.signal, method), error: null };
+        const payload = await requestWorker(config.base, symbol, interval, config.headers, controller.signal, method);
+        return { symbol, payload, error: null };
       } catch (error) {
-        return { symbol, payload: null, error: error instanceof Error ? error.message : "Historical Worker request failed." };
+        const detail = error instanceof Error && error.name === "AbortError"
+          ? `${symbol}: Historical Worker request timed out.`
+          : error instanceof Error ? error.message : `${symbol}: Historical Worker request failed.`;
+        return { symbol, payload: null, error: detail };
       }
     }));
 
     const bars: ResearchBar[] = [];
     const errors: string[] = [];
+    const warnings: string[] = [];
     for (const result of results) {
       if (result.error) {
         errors.push(result.error);
         continue;
       }
       const payload = result.payload!;
-      for (const candidate of payload.bars as WorkerBar[]) {
+      // Enforce the per-symbol row bound before validation or accumulation.
+      const bounded = (payload.bars as unknown[]).slice(0, MAX_ROWS_PER_SYMBOL);
+      for (const candidate of bounded) {
         if (!validBar(candidate)) continue;
         bars.push({
           symbol: result.symbol,
@@ -218,15 +247,16 @@ async function loadBars(
           status: "historical",
         });
       }
-      if (payload.warning && typeof payload.warning === "string") errors.push(`${result.symbol}: ${payload.warning}`);
+      if (typeof payload.warning === "string" && payload.warning.trim()) {
+        warnings.push(`${result.symbol}: ${payload.warning}`);
+      }
     }
 
     if (!bars.length) {
-      const allSucceeded = errors.length === 0;
+      const detail = errors[0] ?? warnings[0]
+        ?? "No historical OHLCV rows are stored in Cloudflare D1 for the requested symbols and interval.";
       return {
-        ...unavailable(allSucceeded
-          ? "No historical OHLCV rows are stored in Cloudflare D1 for the requested symbols and interval."
-          : errors.join("; ")),
+        ...unavailable(detail, errors.length > 0),
         enabled: true,
       };
     }
@@ -236,6 +266,7 @@ async function loadBars(
       Date.parse(bar.retrievedAt) > Date.parse(current.retrievedAt) ? bar : current
     );
     const freshnessMinutes = Math.max(0, Math.round((Date.now() - Date.parse(newest.retrievedAt)) / 60000));
+    const notices = [...errors, ...warnings];
     return {
       enabled: true,
       available: true,
@@ -244,14 +275,13 @@ async function loadBars(
       asOf: newest.retrievedAt,
       freshnessMinutes,
       stale: freshnessMinutes > 60,
-      detail: errors.length
-        ? `Historical D1 observations loaded with warnings: ${errors.join("; ")}`
+      detail: notices.length
+        ? `Historical D1 observations loaded with warnings: ${notices.join("; ")}`
         : "Stored historical provider observations only; not live or execution-grade. Per-bar source and retrieval time are retained.",
+      upstreamFailure: errors.length > 0,
     };
   } catch (error) {
-    const detail = error instanceof Error && error.name === "AbortError"
-      ? "Historical Worker request timed out."
-      : error instanceof Error ? error.message : "Historical Worker is unavailable.";
+    const detail = error instanceof Error ? error.message : "Historical Worker is unavailable.";
     return unavailable(detail);
   } finally {
     clearTimeout(timer);

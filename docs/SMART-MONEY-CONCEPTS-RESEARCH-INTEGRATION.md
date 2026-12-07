@@ -28,34 +28,38 @@ A swing pivot is not emitted until `swing_length` bars to its right have closed.
 ## Terminal historical OHLCV bridge
 
 The 3D terminal reads Market Structure inputs from the server-side
-`/api/research-bars` proxy. Read-only requests call the FastAPI endpoint
-`GET /api/terminal/bars/history`; an explicit refresh calls
-`POST /api/terminal/research-bars`. Both use the existing
-`four_market_bars.ingest_bars` provider adapters and `market_store`
-persistence. The proxy never reads a Vercel-local SQLite file.
+`/api/research-bars` proxy. The proxy reads stored OHLCV observations from the
+approved Cloudflare Worker at `MARKET_MIND_HISTORY_API_URL`; `GET` is a
+read-only D1 read and `POST` is an explicit operator-authorized ingestion call.
+The terminal does **not** call a FastAPI history route and does **not** read a
+Vercel-local SQLite file. `MARKET_MIND_API_TOKEN` remains the FastAPI backend
+credential for `/api/backend`, `/api/five-market`, `/api/skills` and
+`/api/research/market-structure`; D1 reads use the separate
+`MARKET_MIND_HISTORY_API_TOKEN`.
 
-The backend deployment must provide:
-- A persistent writable SQLite volume configured with `MARKET_MIND_DB`.
-- The backend API base URL as `MARKET_MIND_HISTORY_API_URL` (or
-  `MARKET_MIND_API_URL` only when that URL points to FastAPI).
-- `API_AUTH_REQUIRED=true` and a server-only `API_AUTH_TOKEN` of at least
-  32 characters; the terminal server uses the matching
-  `MARKET_MIND_API_TOKEN`. Never expose this token to the browser.
-- An explicit deployment-level provider policy and rate limiting.
+The deployment must provide:
+- `MARKET_MIND_HISTORY_API_URL`: the approved HTTPS Worker origin only.
+- `MARKET_MIND_HISTORY_API_TOKEN`: server-side bearer token matching the Worker
+  `API_TOKEN` secret. Never expose it to browser code.
+- `MARKET_MIND_INGEST_TOKEN`: a separate server-only operator token required by
+  the terminal's `POST /api/research-bars`. Keep unset until ingestion is
+  intentionally enabled. The destination Worker also enforces its own token.
+- `DATABASE_URL`: terminal PostgreSQL/Drizzle state, distinct from D1.
+- A deployment-level provider policy, rate limit and reviewed ingestion gate.
 
-The provider adapters currently return historical research observations:
-Yahoo Finance chart bars for US/India, CoinGecko public OHLC for mapped crypto
-assets, and ECB daily reference fixings for FX. These are not guaranteed
-real-time quotes. CoinGecko's public OHLC response omits volume; normalized
-`volume=0` means volume was not supplied and must not be interpreted as a
-zero-volume market.
+The upstream provider adapters that populate D1 return historical research
+observations: Yahoo Finance chart bars for US/India, CoinGecko public OHLC for
+mapped crypto assets, and ECB daily reference fixings for FX. These are not
+guaranteed real-time quotes. CoinGecko OHLC omits volume; normalized `volume=0`
+means the field was not supplied, not a zero-volume market. No production D1
+row count or ingestion result is asserted by this repository.
 
-The endpoint returns stored bars with per-bar `source`, `status`,
-`timestamp`, and `retrieved_at`. It fetches and stores a bounded batch only
-when no history exists or when the operator requests `refresh=true`. Every
-record remains `historical`; no LIVE claim is derived from historical
-retrieval. A missing database, failed provider, unsupported symbol, or empty
-provider response remains explicitly unavailable.
+Each bar must carry provider `source`, event timestamp, `retrieved_at`, finite
+OHLCV, valid OHLC bounds, and `status: "historical"`. The client enforces a
+500-row-per-symbol bound, preserves provenance, rejects malformed elements,
+and reports unavailable data instead of substituting values. A successful
+empty D1 read returns `available:false` with `upstreamFailure:false`; only
+Worker request failures return HTTP 502 from the ingestion route.
 
 ## Provider coverage and limits
 
@@ -72,10 +76,12 @@ provider response remains explicitly unavailable.
 
 ## Deployment status
 
-The Vercel terminal preview currently has a configured Worker URL for the
-allowlisted skill catalogue. That Worker is not the FastAPI historical-bars
-service and has no bar-history endpoint. The previous FastAPI preview hostname
-was verified unavailable (deployment not found). Therefore the terminal
-historical proxy remains unavailable until the dedicated FastAPI backend and
-persistent database are deployed and the branch-scoped backend URL/token are
-configured.
+No D1 binding, Worker source, Wrangler config, database ID/name or
+`research_ohlcv_bars` DDL is tracked in this repository. The terminal is
+fail-closed until an approved Worker is configured. The prior FastAPI/SQLite
+history contract is superseded by this D1 bridge; do not configure
+`MARKET_MIND_RESEARCH_DB` for the terminal. A successful authenticated GET with
+matching symbol/interval and valid bars proves a readable observation for that
+scope; `available:false` proves an empty read for that scope; it does not prove
+the whole table is empty. Ingestion is verified only after an authorized POST
+followed by a GET that reads back the persisted records.

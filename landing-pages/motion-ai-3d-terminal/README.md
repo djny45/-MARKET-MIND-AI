@@ -18,7 +18,12 @@ The terminal retains its 3D visual design and provides multi-market research pan
 
 - `DATABASE_URL`: optional PostgreSQL connection string. Database connectivity alone does not establish market-data provenance.
 - `MARKET_MIND_API_URL`: optional read-only research backend base URL.
-- `MARKET_MIND_API_TOKEN`: optional bearer token for the backend.
+- `MARKET_MIND_API_TOKEN`: optional bearer token for the FastAPI backend only.
+  It is not used by the historical D1 Worker.
+- `MARKET_MIND_HISTORY_API_TOKEN`: dedicated server-side bearer token matching
+  the Worker `API_TOKEN` secret. Required for historical bar reads.
+- `MARKET_MIND_INGEST_TOKEN`: separate server-only operator token for explicit
+  ingestion POSTs; keep unset until ingestion is intentionally enabled.
 - `MARKET_MIND_VERCEL_BYPASS`: optional server-side preview protection bypass for the backend probe.
 - `DATABASE_TIMEOUT_MS`: maximum database request duration.
 
@@ -40,8 +45,9 @@ is a read-only proxy and is safe for normal polling. Empty storage is reported
 as unavailable; no generated or demo candles are substituted.
 
 - `MARKET_MIND_HISTORY_API_URL`: approved Worker origin, HTTPS only.
-- `MARKET_MIND_API_TOKEN`: bearer token matching the Worker `API_TOKEN` secret.
-  Required for history reads; never expose it to the browser.
+- `MARKET_MIND_HISTORY_API_TOKEN`: dedicated bearer token matching the Worker
+  `API_TOKEN` secret. Required for history reads; never expose it to the browser.
+- `MARKET_MIND_API_TOKEN`: FastAPI backend token only; never reuse it for D1.
 - `MARKET_MIND_INGEST_TOKEN`: separate server-only gate for the terminal's
   `POST /api/research-bars`. Keep unset until ingestion is explicitly enabled.
 

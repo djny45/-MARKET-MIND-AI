@@ -40,8 +40,10 @@ deployment, secret modification or production configuration change occurred.
 ### Authentication and configuration
 - `MARKET_MIND_HISTORY_API_URL` must be HTTPS and the exact approved host
   `market-mind-research-api.market-mind-research.workers.dev`.
-- `MARKET_MIND_API_TOKEN` is a server-side bearer token matching the Worker's
-  `API_TOKEN`; never a `NEXT_PUBLIC_*` variable.
+- `MARKET_MIND_API_TOKEN` is the separate server-side bearer token for the
+  FastAPI backend only; it is not accepted by the history Worker.
+- `MARKET_MIND_HISTORY_API_TOKEN` is the dedicated server-side bearer token
+  matching the Worker's `API_TOKEN`; never a `NEXT_PUBLIC_*` variable.
 - `MARKET_MIND_INGEST_TOKEN` is a separate server-only token required by the
   Next.js POST ingestion route via `x-market-mind-ingest-token`.
 - `DATABASE_URL` is terminal PostgreSQL/Drizzle, distinct from D1.
@@ -66,8 +68,9 @@ deployment, secret modification or production configuration change occurred.
 1. Create/rotate `API_TOKEN` in the Cloudflare Worker dashboard; store it only
    in the Worker secret store. Do not echo or commit it.
 2. Add the matching bearer credential as a Vercel encrypted environment
-   variable named `MARKET_MIND_API_TOKEN`. Never expose it through client-side
-   variables or logs.
+   variable named `MARKET_MIND_HISTORY_API_TOKEN`. Keep `MARKET_MIND_API_TOKEN`
+   for FastAPI routes only. Never expose either through client-side variables
+   or logs.
 3. Set `MARKET_MIND_HISTORY_API_URL` to the approved HTTPS Worker base only.
 4. Keep `MARKET_MIND_INGEST_TOKEN` unset until ingestion is intentionally
    enabled; then store a distinct high-entropy value as a server-only Vercel
@@ -85,14 +88,14 @@ deployment, secret modification or production configuration change occurred.
 
 ## Terminal data provenance
 
-- Current integration `researchBars.ts` reads local SQLite from
-  `MARKET_MIND_RESEARCH_DB`, filters `source='binance-public'` and
-  `status='live'`, labels data `binance-public-research`, enforces a 60-minute
-  stale threshold and never writes.
-- Demo fallback routes set `demo:true` and `dataOrigin:"demo-synthetic"`; no
-  fallback or fabricated price is presented as live. `verify-terminal.mjs`
-  confirms origins, generated-profile labels and demo consistency. Generated
-  agent metrics are labelled generated throughout.
+- The current `researchBars.ts` is the Cloudflare D1 bridge: it reads stored
+  historical observations through the approved Worker and requires
+  `MARKET_MIND_HISTORY_API_TOKEN`. It does not use `MARKET_MIND_RESEARCH_DB`,
+  local SQLite or generated prices. GET is read-only; POST is explicit
+  operator-authorized ingestion.
+- Fail-closed routes return explicit unavailable data; `verify-terminal.mjs`
+  confirms no fabricated prices or unverified records. Generated agent metrics
+  are labelled generated throughout.
 - Verification on `fdb21b99`: `verify-terminal.mjs` all checks PASS;
   `verify-unreachable-db.mjs` all checks PASS; browser 9/9 PASS.
 - No code change was needed; no 3D shader, research engine or live-price claim

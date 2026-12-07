@@ -1,0 +1,12 @@
+# Cloudflare Worker deployment template for historical research OHLCV bars.
+# Replace OWNER_SUPPLIED_D1_DATABASE_ID with the real D1 database ID before deploy.
+# Do not commit tokens or secret values.
+
+name = "market-mind-research-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-07"
+
+[[d1_databases]]
+binding = "RESEARCH_DB"
+database_name = "market-mind-research-db"
+database_id = "OWNER_SUPPLIED_D1_DATABASE_ID"

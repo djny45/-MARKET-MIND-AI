@@ -1,0 +1,210 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
+import worker, {
+  ALLOWED_INTERVALS,
+  MAX_ROWS_PER_SYMBOL,
+  SYMBOL_PATTERN,
+} from "../src/index.ts";
+
+const migrationSql = await readFile(
+  new URL("../migrations/0001_research_ohlcv_bars.sql", import.meta.url),
+  "utf8",
+);
+
+const fixture = {
+  timestamp: "2026-12-04T08:00:00.000Z",
+  retrieved_at: "2026-12-04T08:05:00.000Z",
+  open: 100,
+  high: 110,
+  low: 95,
+  close: 105,
+  volume: 1234,
+  source: "test-only-fixture",
+  status: "historical",
+};
+
+function makeEnv(token = "worker-secret") {
+  const db = new DatabaseSync(":memory:");
+  db.exec(migrationSql);
+  let calls = 0;
+
+  const d1 = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          calls += 1;
+          return {
+            async all() {
+              return { results: db.prepare(sql).all(...values), success: true };
+            },
+            async run() {
+              const info = db.prepare(sql).run(...values);
+              return { success: true, changes: Number(info.changes) };
+            },
+          };
+        },
+        async all() {
+          calls += 1;
+          return { results: db.prepare(sql).all(), success: true };
+        },
+        async run() {
+          calls += 1;
+          const info = db.prepare(sql).run();
+          return { success: true, changes: Number(info.changes) };
+        },
+      };
+    },
+  };
+
+  return {
+    env: { API_TOKEN: token, RESEARCH_DB: d1 },
+    db,
+    stats: { get calls() { return calls; } },
+  };
+}
+
+function makeRequest(path = "/api/terminal/research-bars", init = {}, token = "worker-secret") {
+  const headers = new Headers(init.headers);
+  if (token) headers.set("authorization", `Bearer ${token}`);
+  return new Request(`https://example.workers.dev${path}`, { ...init, headers });
+}
+
+async function call(path, init, token, env) {
+  return worker.fetch(makeRequest(path, init, token), env);
+}
+
+describe("Cloudflare historical research Worker", () => {
+  it("creates the D1 table and publishes the approved client contract", () => {
+    const { db } = makeEnv();
+    const columns = db.prepare("PRAGMA table_info(research_ohlcv_bars)").all().map((row) => row.name);
+    for (const column of [
+      "symbol", "interval", "timestamp", "retrieved_at", "open", "high",
+      "low", "close", "volume", "source", "status",
+    ]) {
+      assert.ok(columns.includes(column), `missing column ${column}`);
+    }
+    assert.deepEqual([...ALLOWED_INTERVALS], ["15m", "1h", "4h", "1d"]);
+    assert.equal(MAX_ROWS_PER_SYMBOL, 500);
+    assert.ok(SYMBOL_PATTERN.test("EUR/USD"));
+    assert.ok(SYMBOL_PATTERN.test("BTCUSD"));
+  });
+
+  it("rejects unauthorized reads and writes before touching D1", async () => {
+    for (const token of [null, "wrong-secret"]) {
+      const { env, stats } = makeEnv();
+      const read = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {}, token, env);
+      assert.equal(read.status, 401);
+      const write = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {
+        method: "POST",
+        body: JSON.stringify({ bars: [fixture] }),
+      }, token, env);
+      assert.equal(write.status, 401);
+      assert.equal(stats.calls, 0);
+    }
+  });
+
+  it("validates symbol, interval and limit", async () => {
+    const { env } = makeEnv();
+    for (const query of [
+      "symbol=BAD!!&interval=4h&limit=500",
+      "symbol=BTCUSD&interval=5m&limit=500",
+      "symbol=BTCUSD&interval=4h&limit=501",
+    ]) {
+      const response = await call(`/api/terminal/research-bars?${query}`, {}, "worker-secret", env);
+      assert.equal(response.status, 400, query);
+      const payload = await response.json();
+      assert.deepEqual(payload.bars, []);
+    }
+  });
+
+  it("returns an explicit empty read", async () => {
+    const { env } = makeEnv();
+    const response = await call(
+      "/api/terminal/research-bars?symbol=BTCUSD&interval=4h&limit=500",
+      {},
+      "worker-secret",
+      env,
+    );
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.symbol, "BTCUSD");
+    assert.equal(payload.interval, "4h");
+    assert.equal(payload.available, false);
+    assert.equal(payload.count, 0);
+    assert.deepEqual(payload.bars, []);
+    assert.equal(payload.status, "unavailable");
+  });
+
+  it("persists valid bars on POST and reads them back on GET", async () => {
+    const { env, db } = makeEnv();
+    const url = "/api/terminal/research-bars?symbol=BTCUSD&interval=4h&limit=500";
+    const write = await call(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bars: [fixture] }),
+    }, "worker-secret", env);
+    assert.equal(write.status, 200);
+    const written = await write.json();
+    assert.equal(written.available, true);
+    assert.equal(written.count, 1);
+    assert.equal(written.bars[0].source, "test-only-fixture");
+    assert.equal(written.bars[0].status, "historical");
+
+    const stored = db.prepare(
+      "SELECT COUNT(*) AS count FROM research_ohlcv_bars WHERE symbol = ? AND interval = ?",
+    ).get("BTCUSD", "4h");
+    assert.equal(stored.count, 1);
+
+    const read = await call(url, {}, "worker-secret", env);
+    assert.equal(read.status, 200);
+    const payload = await read.json();
+    assert.equal(payload.available, true);
+    assert.equal(payload.count, 1);
+    assert.equal(payload.bars[0].timestamp, fixture.timestamp);
+    assert.equal(payload.bars[0].retrieved_at, fixture.retrieved_at);
+    assert.equal(payload.bars[0].close, fixture.close);
+  });
+
+  it("rejects malformed bars without writing rows", async () => {
+    const { env, db } = makeEnv();
+    const response = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bars: [{ ...fixture, high: 90 }, { ...fixture, status: "live" }] }),
+    }, "worker-secret", env);
+    assert.equal(response.status, 400);
+    const stored = db.prepare("SELECT COUNT(*) AS count FROM research_ohlcv_bars").get();
+    assert.equal(stored.count, 0);
+  });
+
+  it("rejects missing payload and oversized batches", async () => {
+    const { env } = makeEnv();
+    const missing = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    }, "worker-secret", env);
+    assert.equal(missing.status, 400);
+
+    const bars = Array.from({ length: MAX_ROWS_PER_SYMBOL + 1 }, (_, index) => ({
+      ...fixture,
+      timestamp: new Date(Date.parse(fixture.timestamp) + index * 60_000).toISOString(),
+    }));
+    const oversized = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bars }),
+    }, "worker-secret", env);
+    assert.equal(oversized.status, 400);
+  });
+
+  it("rejects wrong paths and methods", async () => {
+    const { env } = makeEnv();
+    assert.equal((await call("/health", {}, "worker-secret", env)).status, 404);
+    assert.equal((await call("/api/terminal/research-bars?symbol=BTCUSD", {
+      method: "DELETE",
+    }, "worker-secret", env)).status, 405);
+  });
+});

@@ -416,6 +416,14 @@ jobs:
           trap - EXIT
           node scripts/verify-unreachable-db.mjs
 
+      - name: Validate Cloudflare history Worker contract
+        working-directory: worker/research-history
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts
+          npm test
+          npm run typecheck
+
       - name: Upload converted Drizzle v1 migration history
         if: always()
         uses: actions/upload-artifact@v4

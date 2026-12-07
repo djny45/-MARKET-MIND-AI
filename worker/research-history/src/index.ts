@@ -1,0 +1,320 @@
+/**
+ * Cloudflare Worker for historical research OHLCV bars.
+ *
+ * Research-only boundary:
+ * - GET reads stored historical bars from D1.
+ * - POST explicitly ingests caller-supplied historical bars into D1.
+ * - No live quotes, signals, forecasts, broker execution or order routing.
+ * - Every bar keeps provider source, event time, retrieval time and status.
+ */
+
+export type ResearchBar = {
+  timestamp: string;
+  retrieved_at: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  source: string;
+  status: "historical";
+};
+
+type D1Row = {
+  symbol: string;
+  interval: string;
+  timestamp: string;
+  retrieved_at: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  source: string;
+  status: string;
+};
+
+type D1Result<T> = {
+  results: T[];
+  success: boolean;
+};
+
+type D1RunResult = {
+  success: boolean;
+  changes: number;
+};
+
+type D1PreparedStatement = {
+  bind(...values: unknown[]): D1PreparedStatement;
+  all<T = D1Row>(): Promise<D1Result<T>>;
+  run(): Promise<D1RunResult>;
+};
+
+type D1Database = {
+  prepare(query: string): D1PreparedStatement;
+};
+
+export type Env = {
+  API_TOKEN: string;
+  RESEARCH_DB: D1Database;
+};
+
+export const ALLOWED_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
+export const SYMBOL_PATTERN = /^[A-Z0-9]{2,10}(?:\/[A-Z0-9]{2,10})?$/;
+export const MAX_ROWS_PER_SYMBOL = 500;
+
+const JSON_HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store",
+} as const;
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+}
+
+function unauthorized(): Response {
+  return json({ detail: "Unauthorized", bars: [] }, 401);
+}
+
+function badRequest(detail: string): Response {
+  return json({ detail, bars: [] }, 400);
+}
+
+function upstreamFailure(detail: string): Response {
+  return json({ detail, bars: [] }, 502);
+}
+
+async function digest(value: string): Promise<Uint8Array> {
+  const bytes = new TextEncoder().encode(value);
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+}
+
+/** Constant-time comparison over equal-length SHA-256 digests. */
+function constantTimeEqual(left: Uint8Array, right: Uint8Array): boolean {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    difference |= left[index] ^ right[index];
+  }
+  return difference === 0;
+}
+
+async function isAuthorized(request: Request, env: Env): Promise<boolean> {
+  const header = request.headers.get("authorization") ?? "";
+  if (!header.startsWith("Bearer ")) return false;
+  const supplied = header.slice("Bearer ".length).trim();
+  const expected = env.API_TOKEN?.trim();
+  if (!expected || !supplied) return false;
+  return constantTimeEqual(await digest(expected), await digest(supplied));
+}
+
+type RequestParams = {
+  symbol: string;
+  interval: string;
+  limit: number;
+};
+
+function parseParams(url: URL): RequestParams | string {
+  const symbol = (url.searchParams.get("symbol") ?? "").trim().toUpperCase();
+  const interval = url.searchParams.get("interval") ?? "4h";
+  const rawLimit = url.searchParams.get("limit") ?? String(MAX_ROWS_PER_SYMBOL);
+  const limit = Number(rawLimit);
+
+  if (!SYMBOL_PATTERN.test(symbol)) return "symbol is invalid";
+  if (!(ALLOWED_INTERVALS as readonly string[]).includes(interval)) {
+    return "interval must be one of 15m,1h,4h,1d";
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ROWS_PER_SYMBOL) {
+    return `limit must be between 1 and ${MAX_ROWS_PER_SYMBOL}`;
+  }
+  return { symbol, interval, limit };
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** Validate unknown JSON values before any field access or persistence. */
+function isValidBar(value: unknown): value is ResearchBar {
+  if (typeof value !== "object" || value === null) return false;
+  const bar = value as Record<string, unknown>;
+  if (typeof bar.timestamp !== "string" || typeof bar.retrieved_at !== "string") return false;
+
+  const eventMs = Date.parse(bar.timestamp);
+  const retrievalMs = Date.parse(bar.retrieved_at);
+  if (!Number.isFinite(eventMs) || !Number.isFinite(retrievalMs) || retrievalMs < eventMs) {
+    return false;
+  }
+
+  const values = [bar.open, bar.high, bar.low, bar.close, bar.volume];
+  if (!values.every(isFiniteNumber)) return false;
+  const [open, high, low, close, volume] = values;
+  if (low <= 0 || volume < 0) return false;
+  if (high < Math.max(open, low, close)) return false;
+  if (low > Math.min(open, high, close)) return false;
+  if (typeof bar.source !== "string" || !bar.source.trim()) return false;
+  return bar.status === "historical";
+}
+
+function toBar(row: D1Row): ResearchBar | null {
+  const candidate: Record<string, unknown> = {
+    timestamp: row.timestamp,
+    retrieved_at: row.retrieved_at,
+    open: row.open,
+    high: row.high,
+    low: row.low,
+    close: row.close,
+    volume: row.volume,
+    source: row.source,
+    status: row.status,
+  };
+  return isValidBar(candidate) ? candidate : null;
+}
+
+async function readBars(
+  env: Env,
+  params: RequestParams,
+): Promise<{ bars: ResearchBar[]; warning?: string }> {
+  const result = await env.RESEARCH_DB.prepare(`
+    SELECT symbol, interval, timestamp, retrieved_at, open, high, low, close, volume, source, status
+    FROM research_ohlcv_bars
+    WHERE symbol = ? AND interval = ? AND status = 'historical'
+    ORDER BY timestamp DESC
+    LIMIT ?
+  `)
+    .bind(params.symbol, params.interval, params.limit)
+    .all<D1Row>();
+
+  const rows = Array.isArray(result.results) ? result.results : [];
+  const bars: ResearchBar[] = [];
+  let rejected = 0;
+  for (const row of rows) {
+    const bar = toBar(row);
+    if (bar) bars.push(bar);
+    else rejected += 1;
+  }
+  bars.sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
+  return {
+    bars,
+    warning: rejected ? `${rejected} stored row(s) failed provenance validation and were withheld` : undefined,
+  };
+}
+
+function buildPayload(
+  params: RequestParams,
+  bars: ResearchBar[],
+  warning?: string,
+): Record<string, unknown> {
+  const sources = [...new Set(bars.map((bar) => bar.source))];
+  const retrieved = bars
+    .map((bar) => Date.parse(bar.retrieved_at))
+    .filter(Number.isFinite);
+  return {
+    symbol: params.symbol,
+    interval: params.interval,
+    available: bars.length > 0,
+    count: bars.length,
+    bars,
+    source: sources.length === 1 ? sources[0] : sources.length ? "mixed" : null,
+    status: bars.length ? "historical" : "unavailable",
+    retrieved_at: retrieved.length ? new Date(Math.max(...retrieved)).toISOString() : null,
+    ...(warning ? { warning } : {}),
+  };
+}
+
+async function handleGet(request: Request, env: Env): Promise<Response> {
+  if (!(await isAuthorized(request, env))) return unauthorized();
+  const parsed = parseParams(new URL(request.url));
+  if (typeof parsed === "string") return badRequest(parsed);
+
+  try {
+    const { bars, warning } = await readBars(env, parsed);
+    return json(buildPayload(parsed, bars, warning));
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "D1 read failed";
+    return upstreamFailure(`Historical Worker storage unavailable: ${detail}`);
+  }
+}
+
+async function handlePost(request: Request, env: Env): Promise<Response> {
+  if (!(await isAuthorized(request, env))) return unauthorized();
+  const parsed = parseParams(new URL(request.url));
+  if (typeof parsed === "string") return badRequest(parsed);
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return badRequest("Ingestion payload must be valid JSON");
+  }
+
+  const rawBars = Array.isArray(body)
+    ? body
+    : body && typeof body === "object" && Array.isArray((body as { bars?: unknown }).bars)
+      ? (body as { bars: unknown[] }).bars
+      : null;
+  if (!rawBars) return badRequest("Ingestion payload must contain a bars array");
+  if (rawBars.length > MAX_ROWS_PER_SYMBOL) {
+    return badRequest(`bars must contain at most ${MAX_ROWS_PER_SYMBOL} observations`);
+  }
+  if (!rawBars.every(isValidBar)) {
+    return badRequest("All bars must carry valid UTC timestamps, OHLCV, source and historical status");
+  }
+
+  let warning: string | undefined;
+  try {
+    for (const bar of rawBars) {
+      await env.RESEARCH_DB.prepare(`
+        INSERT INTO research_ohlcv_bars (
+          symbol, interval, timestamp, retrieved_at,
+          open, high, low, close, volume, source, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'historical')
+        ON CONFLICT(symbol, interval, timestamp, source) DO UPDATE SET
+          retrieved_at = excluded.retrieved_at,
+          open = excluded.open,
+          high = excluded.high,
+          low = excluded.low,
+          close = excluded.close,
+          volume = excluded.volume,
+          status = 'historical'
+      `)
+        .bind(
+          parsed.symbol,
+          parsed.interval,
+          bar.timestamp,
+          bar.retrieved_at,
+          bar.open,
+          bar.high,
+          bar.low,
+          bar.close,
+          bar.volume,
+          bar.source,
+        )
+        .run();
+    }
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "D1 write failed";
+    return upstreamFailure(`Historical Worker ingestion failed: ${detail}`);
+  }
+
+  try {
+    const stored = await readBars(env, parsed);
+    warning = warning ?? stored.warning;
+    return json(buildPayload(parsed, stored.bars, warning));
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "D1 read-back failed";
+    return upstreamFailure(`Historical Worker read-back failed: ${detail}`);
+  }
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname !== "/api/terminal/research-bars") {
+      return json({ detail: "Not found", bars: [] }, 404);
+    }
+    if (request.method === "GET") return handleGet(request, env);
+    if (request.method === "POST") return handlePost(request, env);
+    return json({ detail: "Method not allowed", bars: [] }, 405);
+  },
+};

@@ -14,6 +14,7 @@ from app.auth_crypto import hash_password
 from app.authorization import VIEWER_WRITE_ALLOWLIST, required_role_for_path
 from app.main import app
 from app.user_auth import CSRF_HEADER
+from route_utils import iter_routes
 
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
@@ -36,7 +37,7 @@ class RouteRoleCoverageTests(unittest.TestCase):
 
     def test_every_mutating_route_requires_at_least_analyst(self):
         gaps = []
-        for route in app.routes:
+        for route in iter_routes(app.routes):
             methods = getattr(route, "methods", set()) or set()
             path = getattr(route, "path", "")
             if not path.startswith("/api/"):

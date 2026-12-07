@@ -106,6 +106,15 @@ class IngressRateLimitTests(unittest.TestCase):
         import yaml
         compose = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
         services = compose["services"]
+        self.assertIn(
+            {"path": "./backend/.env", "required": False},
+            services["backend"].get("env_file", []),
+        )
+        # Explicit environment still overrides optional .env values.
+        self.assertEqual(
+            services["backend"]["environment"]["MARKET_MIND_DB"],
+            "/data/market_mind.db",
+        )
         self.assertNotIn("ports", services["backend"])
         self.assertNotIn("ports", services["agent-supervisor"])
         for name, service in services.items():

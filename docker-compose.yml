@@ -2,6 +2,12 @@ services:
   backend:
     build:
       context: ./backend
+    # Compose 2.24+ optional env file: provider credentials and attestation
+    # settings from backend/.env reach the API without baking secrets into the
+    # image. The explicit `environment` entries below take precedence.
+    env_file:
+      - path: ./backend/.env
+        required: false
     environment:
       MARKET_MIND_DB: /data/market_mind.db
       # Private-mode defaults keep the documented stack usable without an

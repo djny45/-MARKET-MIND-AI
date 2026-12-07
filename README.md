@@ -19,7 +19,7 @@ Compose data sources, validation steps and specialist analytical workers into wo
 [![esbuild](https://img.shields.io/badge/esbuild-0.28-FF9935?logo=esbuild)](frontend/scripts/build.mjs)
 [![F283 CLI](https://img.shields.io/badge/OpenCode-2.4-38bdf8?logo=opencode)](docs/AI-HARNESS-COMPATIBILITY.md)
 [![Storage](https://img.shields.io/badge/Storage-SQLite-2938e8?logo=sqlite)](backend/app/market_store.py)
-[![Tests](https://img.shields.io/badge/Tests-1100%2B-38bdf8?style=flat-square)](FINAL_TEST_RESULTS.md)
+[![Tests](https://img.shields.io/badge/Tests-1600%2B-38bdf8?style=flat-square)](FINAL_TEST_RESULTS.md)
 [![Research only](https://img.shields.io/badge/broker__execution-false-orange.svg)](docs/PUBLIC-EXPOSURE-HARDENING.md)
 [![Stars](https://img.shields.io/github/stars/djny45/-MARKET-MIND-AI?style=flat&logo=github&label=stars)](https://github.com/djny45/-MARKET-MIND-AI/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/djny45/-MARKET-MIND-AI?label=last%20commit)](https://github.com/djny45/-MARKET-MIND-AI/commits/main)
@@ -34,7 +34,7 @@ Compose data sources, validation steps and specialist analytical workers into wo
 ### Trending (2025–2026)
 
 - **Agent Directory** — 550 worker profiles spanning **20 departments and 28 specialties** (a partial grid, not a full 560-cell cross-product), backed by **one shared central intelligence core**; we do not claim 550 independent AI models.
-- **Research Playbooks** — 325 allowlisted research playbooks (300 advisory sections in one catalog file plus 25 standalone `SKILL.md` files) under `.agents/skills/`, loadable by ID with no execution side effects. A further 89 Vibe Trading skills are vendored as **unregistered reference material**. OpenBB and TA-Lib are not included; PyneCore is an optional local runtime, not a skill catalog entry.
+- **Research Playbooks** — 326 allowlisted research playbooks (300 advisory sections in one catalog file plus 26 standalone `SKILL.md` files) under `.agents/skills/`, loadable by ID with no execution side effects. A further 89 Vibe Trading skills are vendored as **unregistered reference material**. OpenBB and TA-Lib are not included; PyneCore is an optional local runtime, not a skill catalog entry.
 - **Security pipeline by default** — resource-level authorization, ownership fencing on task side effects, session/CSRF rotation, trusted-proxy rate limiting, fail-closed strict environments, audit events with token redaction, Trivy (vuln+misconfig+secret at MEDIUM+). All green and regression-tested.
 - **Operability** — backup/restore with SHA-256 sidecars, retention, crash-recovery drills, incident alerting, WAL hygiene, and a 6-job CI pipeline (backend, frontend, Playwright, Trivy, Compose, dependabots).
 - **Deployable in 2026 shapes** — production Docker Compose with read-only backend, GitHub Pages + read-only API, or any private self-hosted host with TLS/segmentation.
@@ -304,6 +304,10 @@ Only supplied data is used. No live market feed or trade execution is involved.
 - `GET /api/agent-network/brief` — build a deterministic cross-market roundtable with per-market coverage, quality labels and comparable structured findings.
 
 Specialist modules exchange deterministic records; per-agent brain-context and learning-governance scaffolding is implemented, but independent autonomous cloud agents and self-training are not yet active. No live feeds or trading execution. See [four-market architecture](docs/FOUR-MARKET-PLATFORM.md).
+
+## Verified status (2026-12-07)
+
+See **[docs/CURRENT-IMPLEMENTATION-STATUS.md](docs/CURRENT-IMPLEMENTATION-STATUS.md)** for the current branch, exact test counts, implemented/unimplemented boundary and deployment state. The 3D terminal is fail-closed: generated prices, signals and agent telemetry are not presented as live data. Yahoo 4h candles are rejected rather than relabelled from 1h candles.
 
 ## Current implementation
 

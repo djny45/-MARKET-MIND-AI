@@ -25,7 +25,7 @@ file, treat this file plus the code and current CI as authoritative.
 
 | Component | Current state |
 |---|---|
-| FastAPI backend | 135 modules, 197 `/api/*` routes, SQLite WAL persistence. |
+| FastAPI backend | 135 modules, 198 `/api/*` routes, SQLite WAL persistence. |
 | Agent task lifecycle | Durable SQLite queue plus `agent-supervisor` Compose service, bounded claims, retries and recovery. |
 | Skill catalog | 326 allowlisted entries, including a complete 300-section research pack. Skills are advisory text attached to workflows, not executable plugins. |
 | Learning/benchmarks | Implemented as modules and tests; most promotion/shadow/benchmark-store modules are not mounted on API routes. |
@@ -44,7 +44,7 @@ On the integration branch after the Phase 4 fixes:
 
 ```text
 PYTHONPATH=backend python -m unittest discover -s backend/tests
-1633 tests, OK (skipped=1)
+1634 tests, OK (skipped=1)
 frontend:  10 unit, 165 UI, typecheck, production build
 terminal:  typecheck, lint, 4 adapter tests, production build,
            verify-terminal 26/26, verify-unreachable-db 21/21
@@ -61,6 +61,26 @@ terminal:  typecheck, lint, build, verify-terminal 25/25, verify-unreachable-db 
 Dependency and container checks run in this session: `pip-audit`,
 `npm audit` for both frontend projects, Trivy filesystem/config, Drizzle
 `check`, and Docker Compose up/readiness/down.
+
+## Provider connectivity checks (2026-12-07 UTC)
+
+These were one-off read-only requests from Cloud Shell. They confirm network
+reachability and response shape only; they do not establish licensing,
+attestation, a production feed, or a continuously verified connection.
+
+| Provider | Result |
+|---|---|
+| Binance public klines | HTTP 200. Two native 1h BTCUSDT candles, open times 02:00Z and 03:00Z, validated OHLCV fields. |
+| CoinGecko simple price | HTTP 200. BTC/USD 47055 with `last_updated_at` 03:22:24Z (about 2 minutes before the check). |
+| ECB euro reference rates | HTTP 200. CSV fixings for 2026-12-03 and 2026-12-04, USD per EUR. |
+| Frankfurter backup | HTTP 301 to `api.frankfurter.dev/v1/...`; following the redirect returns HTTP 200 and 2026-12-04 USD/EUR. |
+| Yahoo chart | HTTP 429 from the shared Cloud Shell egress address. No data accepted; adapter must surface this as a provider failure. |
+| Stooq | HTTP 200 with a JavaScript anti-bot challenge, not CSV. The Stooq adapter is not mounted on the API and must not be treated as a working production source. |
+| SiftingIO commodities | Not checked: requires a backend credential that is not configured. |
+
+The application continues to return explicit unavailable states rather than
+substituting synthetic prices when a provider is not attested, fails, or is
+rate-limited.
 
 ## Related audit
 

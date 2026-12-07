@@ -87,7 +87,7 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
     } finally {
       setBusy(false);
     }
-  }, [bars, data.enabled, symbol]);
+  }, [bars, data.enabled, data.available, data.detail, symbol]);
 
   useEffect(() => {
     const controller = new AbortController();

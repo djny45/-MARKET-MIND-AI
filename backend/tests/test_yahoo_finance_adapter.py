@@ -68,7 +68,7 @@ class YahooFinanceAdapterTests(unittest.IsolatedAsyncioTestCase):
     async def test_rejects_unsupported_four_hour_interval_without_fetching(self):
         adapter = YahooFinanceAdapter()
         with patch.object(adapter, "_fetch_chart") as fetch:
-            with self.assertRaisesRegex(ValueError, "4h bars are not supported"):
+            with self.assertRaisesRegex(ValueError, "4h is not supported"):
                 await adapter.get_bars("AAPL", "4h", 100)
         fetch.assert_not_called()
 

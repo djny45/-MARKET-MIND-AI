@@ -1,14 +1,8 @@
 #!/usr/bin/env node
 /**
- * Regression: an unreachable DATABASE_URL must never leave any browser-facing
- * endpoint waiting forever. Starts a local production server against a
- * black-holed address and asserts every route settles within a bound and
- * fails closed with an explicit unavailable state and never manufactures data.
- *
- *   node scripts/verify-unreachable-db.mjs
- *
- * No credentials are read, printed or written to any database. The address
- * below is RFC 5737 TEST-NET space, guaranteed non-routable.
+ * Regression: an unreachable DATABASE_URL must not hang browser-facing routes.
+ * Every unavailable dataset must fail closed with empty results; there is no generated fallback.
+ * Uses RFC 5737 TEST-NET space and a bounded database timeout.
  */
 import { spawn } from "node:child_process";
 
@@ -16,44 +10,26 @@ const PORT = 3125;
 const BASE = `http://127.0.0.1:${PORT}`;
 const DEADLINE_MS = 12_000;
 const DATABASE_URL = "postgresql://probe:probe@203.0.113.1:5432/unreachable";
-
 const failures = [];
 function check(name, ok, detail = "") {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? ` — ${detail}` : ""}`);
   if (!ok) failures.push(name);
 }
-
 async function waitForServer() {
   for (let i = 0; i < 40; i += 1) {
-    try {
-      const r = await fetch(`${BASE}/icon.svg`, { signal: AbortSignal.timeout(1000) });
-      if (r.ok) return;
-    } catch {
-      // not ready yet
-    }
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    try { const r = await fetch(`${BASE}/icon.svg`, { signal: AbortSignal.timeout(1000) }); if (r.ok) return; }
+    catch {}
+    await new Promise(resolve => setTimeout(resolve, 200));
   }
   throw new Error("server did not start");
 }
-
 async function timed(path, init) {
   const started = Date.now();
-  const response = await fetch(`${BASE}${path}`, {
-    ...init,
-    signal: AbortSignal.timeout(DEADLINE_MS),
-    cache: "no-store",
-  });
+  const response = await fetch(`${BASE}${path}`, { ...init, signal: AbortSignal.timeout(DEADLINE_MS), cache: "no-store" });
   const text = await response.text();
   return { status: response.status, ms: Date.now() - started, text };
 }
-
-function parseJson(text) {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return null;
-  }
-}
+function parseJson(text) { try { return JSON.parse(text); } catch { return null; } }
 
 const child = spawn("npm", ["run", "start", "--", "-p", String(PORT)], {
   env: { ...process.env, DATABASE_URL, DATABASE_TIMEOUT_MS: "3000" },
@@ -61,71 +37,62 @@ const child = spawn("npm", ["run", "start", "--", "-p", String(PORT)], {
   detached: true,
 });
 let serverLog = "";
-child.stdout.on("data", (chunk) => { serverLog += chunk.toString(); });
-child.stderr.on("data", (chunk) => { serverLog += chunk.toString(); });
+child.stdout.on("data", chunk => { serverLog += chunk.toString(); });
+child.stderr.on("data", chunk => { serverLog += chunk.toString(); });
 
-// Every browser-facing data route must be bounded and labelled.
 const routes = [
   { path: "/", kind: "html" },
-  { path: "/api/market", kind: "json" },
+  { path: "/api/market", kind: "market" },
   { path: "/api/health", kind: "health" },
-  { path: "/api/agents", kind: "json" },
-  { path: "/api/agents/1", kind: "json" },
-  { path: "/api/signals", kind: "json" },
-  {
-    path: "/api/scan",
-    kind: "json",
-    init: {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ count: 3 }),
-    },
-  },
+  { path: "/api/agents", kind: "agents" },
+  { path: "/api/agents/1", kind: "detail" },
+  { path: "/api/signals", kind: "signals" },
+  { path: "/api/scan", kind: "scan", init: { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ count: 3 }) } },
 ];
 
 try {
   await waitForServer();
-
   for (const route of routes) {
     try {
       const result = await timed(route.path, route.init);
       check(`${route.path} responds within ${DEADLINE_MS}ms`, result.ms < DEADLINE_MS, `${result.ms}ms status=${result.status}`);
-
       if (route.kind === "html") {
-        check(`${route.path} discloses unavailable verified data`, /verified data|provider observations|unavailable/i.test(result.text));
-        check(`${route.path} has no boot screen`, !result.text.includes("awaiting database handshake"));
-        check(`${route.path} makes no demo-data claim`, !/demo-synthetic|simulated online states|generated profiles/i.test(result.text));
-      } else if (route.kind === "health") {
-        const body = parseJson(result.text);
-        check("health reports an unconfigured or unavailable database", ["unavailable", "unconfigured"].includes(body?.database), `database=${body?.database}`);
-        check("health never claims ok", body?.ok === false);
+        check("homepage shows an explicit unavailable state", /market data unavailable|NO VERIFIED QUOTE/i.test(result.text));
+        check("homepage has no boot screen", !result.text.includes("awaiting database handshake"));
       } else {
         const body = parseJson(result.text);
-        const expectedStatus = route.path === "/api/scan" ? 409 : 503;
-        check(`${route.path} fails closed without provider data`, result.status === expectedStatus, `status=${result.status}`);
-        check(`${route.path} labels data origin unavailable`, body?.dataOrigin === "unavailable", `origin=${body?.dataOrigin}`);
-        check(`${route.path} exposes no generated records`, !Array.isArray(body?.agents) || body.agents.length === 0);
-        check(`${route.path} exposes no synthetic signals`, !Array.isArray(body?.signals) || body.signals.length === 0);
+        if (route.kind === "health") {
+          check("health reports unavailable, not connected", body?.database === "unavailable", `database=${body?.database}`);
+          check("health never claims ok", body?.ok === false);
+        } else if (route.kind === "market") {
+          check("market API returns unavailable", result.status === 503 && body?.unavailable === true, `status=${result.status}`);
+          check("market API origin is provider-unavailable", body?.dataOrigin === "provider-unavailable", `origin=${body?.dataOrigin}`);
+          check("market API publishes no instruments/signals/agents", Array.isArray(body?.instruments) && body.instruments.length === 0 && Array.isArray(body?.signals) && body.signals.length === 0 && body?.agents?.total === 0);
+        } else if (route.kind === "agents") {
+          check("agent list returns unavailable", result.status === 503 && body?.unavailable === true, `status=${result.status}`);
+          check("agent list is empty", Array.isArray(body?.items) && body.items.length === 0);
+        } else if (route.kind === "detail") {
+          check("agent detail returns unavailable", result.status === 503 && body?.error === "agent_data_unavailable", `status=${result.status}`);
+        } else if (route.kind === "signals") {
+          check("signal API returns unavailable", result.status === 503 && body?.unavailable === true, `status=${result.status}`);
+          check("signal API returns no rows", Array.isArray(body?.signals) && body.signals.length === 0);
+        } else if (route.kind === "scan") {
+          check("scan endpoint cannot create records", result.status === 503 && body?.unavailable === true, `status=${result.status}`);
+          check("scan endpoint returns no signals", Array.isArray(body?.signals) && body.signals.length === 0);
+        }
       }
     } catch (error) {
       check(`${route.path} responds within ${DEADLINE_MS}ms`, false, error instanceof Error ? error.message : String(error));
     }
   }
 } finally {
-  // Kill the whole process group: next spawns a next-server child that would
-  // otherwise keep stdio open and prevent this harness from exiting.
-  try {
-    process.kill(-child.pid, "SIGTERM");
-  } catch {
-    child.kill("SIGTERM");
-  }
+  try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill("SIGTERM"); }
   child.stdout.destroy();
   child.stderr.destroy();
 }
-
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed.\n\nServer log:\n${serverLog.slice(-2000)}`);
   process.exit(1);
 }
-console.log("\nUnreachable-database regression passed: endpoints are bounded and fail closed without synthetic data.");
+console.log("\nUnreachable-database regression passed: routes are bounded and no unverified data is published.");
 process.exit(0);

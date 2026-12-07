@@ -28,10 +28,11 @@ A swing pivot is not emitted until `swing_length` bars to its right have closed.
 ## Terminal historical OHLCV bridge
 
 The 3D terminal reads Market Structure inputs from the server-side
-`/api/research-bars` proxy. The proxy calls the FastAPI endpoint
-`GET /api/terminal/research-bars`, which uses the existing
+`/api/research-bars` proxy. Read-only requests call the FastAPI endpoint
+`GET /api/terminal/bars/history`; an explicit refresh calls
+`POST /api/terminal/research-bars`. Both use the existing
 `four_market_bars.ingest_bars` provider adapters and `market_store`
-persistence. It never reads a Vercel-local SQLite file.
+persistence. The proxy never reads a Vercel-local SQLite file.
 
 The backend deployment must provide:
 - A persistent writable SQLite volume configured with `MARKET_MIND_DB`.

@@ -8,15 +8,18 @@ type Quote = {
   currency: string;
   price_unit?: string | null;
   benchmark?: string | null;
-  last: number | null;
+  last?: number | null;
+  price?: number | null;
   bid?: number | null;
   ask?: number | null;
   change_pct: number | null;
-  timestamp: string;
-  retrieved_at: string;
+  timestamp?: string | null;
+  event_at?: string | null;
+  retrieved_at?: string | null;
   status: string;
   status_label?: string;
-  source: string;
+  source?: string | null;
+  metadata?: { price_unit?: string | null; benchmark?: string | null };
   reason?: string | null;
   stale?: boolean;
 };
@@ -43,15 +46,29 @@ const MARKET_LABELS: Record<string, string> = {
   commodities: "COMMODITIES",
 };
 
+function hasValidProvenance(quote: Quote): boolean {
+  const status = quote.status?.toUpperCase();
+  if (!["LIVE", "DELAYED", "HISTORICAL"].includes(status ?? "")) return false;
+  if (typeof quote.source !== "string" || !quote.source.trim()) return false;
+  if (!quote.timestamp || !quote.retrieved_at) return false;
+  const eventTime = Date.parse(quote.timestamp);
+  const retrievedTime = Date.parse(quote.retrieved_at);
+  return Number.isFinite(eventTime)
+    && Number.isFinite(retrievedTime)
+    && retrievedTime >= eventTime;
+}
+
 function formatPrice(quote: Quote): string {
-  if (quote.last === null || !Number.isFinite(quote.last)) return "—";
+  if (!hasValidProvenance(quote) || quote.stale) return "—";
+  if (quote.last == null || !Number.isFinite(quote.last) || quote.last <= 0) return "—";
   const value = `${quote.last.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${quote.currency}`;
-  return quote.source === "siftingio-commodities" && quote.bid !== undefined && quote.ask !== undefined
+  return quote.source === "siftingio-commodities" && quote.bid != null && quote.ask != null
     ? `MIDPOINT · ${value}`
     : value;
 }
 
-function formatTime(value: string): string {
+function formatTime(value?: string | null): string {
+  if (!value) return "no provider observation";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "time unavailable" : date.toLocaleString();
 }
@@ -62,6 +79,7 @@ function statusTone(status: string): string {
     case "DELAYED": return "text-amber-200 border-amber-400/30 bg-amber-400/10";
     case "HISTORICAL": return "text-sky-200 border-sky-400/30 bg-sky-400/10";
     case "SYNTHETIC": return "text-violet-200 border-violet-400/30 bg-violet-400/10";
+    case "UNAVAILABLE": return "text-muted border-line/60 bg-white/[0.03]";
     default: return "text-rose-200 border-rose-400/30 bg-rose-400/10";
   }
 }
@@ -87,12 +105,28 @@ export function FiveMarketQuotes() {
       if (!payload || !Array.isArray(payload.markets)) {
         throw new Error("Research API returned an invalid market snapshot");
       }
-      setSnapshot(payload as Snapshot);
+      const normalized = {
+        ...payload,
+        markets: payload.markets.map((market: any) => ({
+          ...market,
+          quotes: (market.quotes ?? []).map((quote: any) => ({
+            ...quote,
+            last: quote.last ?? quote.price ?? null,
+            timestamp: quote.timestamp ?? quote.event_at ?? null,
+            retrieved_at: quote.retrieved_at ?? null,
+            source: quote.source ?? null,
+            price_unit: quote.price_unit ?? quote.metadata?.price_unit ?? null,
+            benchmark: quote.benchmark ?? quote.metadata?.benchmark ?? null,
+          })),
+        })),
+      };
+      setSnapshot(normalized as Snapshot);
       setError(null);
       setCheckedAt(new Date().toISOString());
       setLoading(false);
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
+      setSnapshot(null);
       setError(cause instanceof Error ? cause.message : "Research API unavailable");
       setLoading(false);
     }
@@ -117,9 +151,9 @@ export function FiveMarketQuotes() {
     <section className="panel space-y-3 rounded-xl border border-aqua/20 p-3 sm:p-4" aria-label="Verified five-market research prices">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="font-mono text-[9px] tracking-[0.18em] text-aqua uppercase">Verified provider observations</div>
-          <h2 className="mt-1 font-mono text-sm tracking-[0.12em] text-ink uppercase">Five-market price board</h2>
-          <p className="mt-1 text-[10px] text-muted">Read-only quotes · source timestamps · no order execution</p>
+          <div className="font-mono text-[9px] tracking-[0.18em] text-aqua uppercase">Market data connection status</div>
+          <h2 className="mt-1 font-mono text-sm tracking-[0.12em] text-ink uppercase">Five-market data board</h2>
+          <p className="mt-1 text-[10px] text-muted">Read-only provider status · source timestamps when available · no order execution</p>
         </div>
         <div className="text-right font-mono text-[9px] text-muted">
           <div>{loading ? "CONNECTING…" : error ? "SOURCE UNAVAILABLE" : "API CONNECTED"}</div>
@@ -129,7 +163,7 @@ export function FiveMarketQuotes() {
 
       {error ? (
         <div role="status" className="rounded-md border border-rose-400/30 bg-rose-400/5 p-3 font-mono text-[10px] text-rose-200">
-          Live research feed unavailable: {error}. Existing simulated terminal values are kept separate.
+          Verified quote provider unavailable: {error}. No market price is being substituted.
         </div>
       ) : null}
 
@@ -168,14 +202,14 @@ export function FiveMarketQuotes() {
                   <div className="mt-1 text-[8px] leading-relaxed text-muted">
                     {quote.price_unit ?? quote.benchmark ?? ""}
                   </div>
-                  <div className="mt-1 break-all text-[8px] text-muted">Source: {quote.source}</div>
-                  <div className="mt-0.5 text-[8px] text-muted">Observed: {formatTime(quote.timestamp)}</div>
-                  {quote.status.toUpperCase() === "UNAVAILABLE" && (!quote.timestamp || Number.isNaN(Date.parse(quote.timestamp)))
-                    ? <div className="mt-1 font-mono text-[8px] text-amber-200">NO OBSERVATION RECEIVED</div>
-                    : quote.stale
-                      ? <div className="mt-1 font-mono text-[8px] text-amber-200">STALE OBSERVATION</div>
-                      : null}
+                  <div className="mt-1 break-all text-[8px] text-muted">Source: {quote.source ?? "no provider connected"}</div>
+                  <div className="mt-0.5 text-[8px] text-muted">Event time: {formatTime(quote.timestamp)}</div>
+                  <div className="mt-0.5 text-[8px] text-muted">Retrieved: {formatTime(quote.retrieved_at)}</div>
+                  {quote.stale ? <div className="mt-1 font-mono text-[8px] text-amber-200">STALE OBSERVATION</div> : null}
                   {quote.reason ? <div className="mt-1 text-[8px] leading-relaxed text-rose-200">{quote.reason}</div> : null}
+                  {quote.last != null && Number.isFinite(quote.last) && quote.last > 0 && !hasValidProvenance(quote) ? (
+                    <div className="mt-1 text-[8px] text-muted">Price withheld: source or timestamp validation failed.</div>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -188,7 +222,7 @@ export function FiveMarketQuotes() {
         ))}
       </div>
       <div className="text-[8px] leading-relaxed text-muted">
-        Provider data is shown only with its returned status. HISTORICAL, SYNTHETIC and UNAVAILABLE values are not represented as live prices. MCX contract prices require verified contract mappings.
+        A price is displayed only when its source, event time, retrieval time and status pass validation. MCX contract prices require verified contract mappings.
       </div>
     </section>
   );

@@ -1,15 +1,2 @@
-import { NextResponse } from "next/server";
-
-export const dynamic = "force-dynamic";
-
-/** Synthetic agent identities and performance records are not served. */
-export async function GET() {
-  return NextResponse.json(
-    {
-      status: "unavailable",
-      detail: "No verified autonomous-agent telemetry service is connected.",
-      dataOrigin: "unavailable",
-    },
-    { status: 503, headers: { "Cache-Control": "no-store" } },
-  );
-}
+export const dynamic="force-dynamic";
+export async function GET(){return Response.json({error:"agent_data_unavailable",reason:"No verified agent records are configured"},{status:503,headers:{"Cache-Control":"no-store"}});}

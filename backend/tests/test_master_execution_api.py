@@ -70,6 +70,66 @@ class MasterApiTests(unittest.TestCase):
         self.assertFalse(body["new_skills_created"])
         self.assertEqual(len(body["topics"]), 8)
 
+    def test_gold_venues_route_keeps_instruments_separate(self):
+        payloads = [
+            {"code": "0", "data": [{"instId": "XAU-USDT-SWAP", "last": "3804.6", "ts": "1795708800000"}]},
+            {"code": "0", "data": [{"instId": "XAUT-USDT", "last": "3766.2", "ts": "1795708801000"}]},
+            {"code": "0", "data": [{"instId": "PAXG-USDT", "last": "3771.3", "ts": "1795708802000"}]},
+        ]
+        with patch("app.exchange_intelligence._fetch", side_effect=payloads):
+            response = self.client.get("/api/intelligence/gold/venues")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["count"], 3)
+        classes = {row["symbol"]: row["instrument_class"] for row in body["instruments"]}
+        self.assertEqual(classes["XAU-USDT-SWAP"], "gold_perpetual")
+        self.assertEqual(classes["XAUT-USDT"], "tokenized_gold")
+
+    def test_hyperliquid_derivatives_route_is_provenance_tagged(self):
+        payload = [
+            {"universe": [{"name": "BTC"}]},
+            [{"funding": "0.0000125", "openInterest": "10", "markPx": "46000"}],
+        ]
+        with patch("app.exchange_intelligence._hyperliquid_info", return_value=payload):
+            response = self.client.get(
+                "/api/intelligence/hyperliquid/derivatives", params={"symbol": "BTC"}
+            )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["status"], "historical")
+        self.assertEqual(body["source"], "hyperliquid-public")
+        self.assertIsNone(body["event_time"])
+
+    def test_deribit_options_view_includes_provider_chain(self):
+        payloads = [
+            {"result": [{"instrument_name": "BTC-9DEC26-41000-P", "kind": "option",
+                        "strike": 41000, "option_type": "put",
+                        "expiration_timestamp": 1796584002579}]},
+            {"result": [{"instrument_name": "BTC-9DEC26-41000-P",
+                        "bid_price": 0.01, "ask_price": 0.011,
+                        "mark_price": 0.01, "mark_iv": 146.17,
+                        "underlying_price": 46060.64}]},
+            {"result": {"data": [[1796584000000, 1, 2, 3, 4]]}},
+            {"result": {"last_price": 46000, "timestamp": 1796584000000, "stats": {}}},
+        ]
+        with patch("app.exchange_intelligence._fetch", side_effect=payloads):
+            response = self.client.get("/api/intelligence/deribit/options")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["chain"]["count"], 1)
+        self.assertEqual(body["chain"]["instruments"][0]["mark_iv"], 146.17)
+
+    def test_coinbase_trades_route_is_bounded_snapshot(self):
+        payload = [{"trade_id": 1, "side": "buy", "size": "0.25",
+                    "price": "46000", "time": "2026-12-06T19:06:42Z"}]
+        with patch("app.exchange_intelligence._fetch", return_value=payload):
+            response = self.client.get("/api/intelligence/coinbase/trades")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["count"], 1)
+        self.assertIn("not a continuous stream", body["note"])
+        self.assertEqual(response.json()["trades"][0]["aggressor_side"], "buy")
+
 
 if __name__ == "__main__":
     unittest.main()

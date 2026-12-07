@@ -108,7 +108,7 @@ implemented; broker abstraction and multi-host tests remain open. See
 
 - [ ] Introduce a queue-provider protocol while retaining SQLite as the default single-host adapter.
 - [x] Add exclusive supervisor lease acquisition, renewal, generation fencing and safe release before startup recovery or dispatch (single-host SQLite).
-- [ ] Add provider contract tests and two-independent-process supervisor contention tests.
+- [x] Add isolated two-independent-process supervisor contention test for the single-host SQLite lease (`backend/tests/test_supervisor_two_process_race.py`); multi-host and provider-contract coverage remain pending.
 - [ ] Add migration compatibility tests for existing task and audit records.
 - [ ] Add process-kill/restart tests against a persistent database volume.
 - [ ] Add queue-depth, oldest-task-age, lease-expiry, claim-age and retry-exhaustion observability.

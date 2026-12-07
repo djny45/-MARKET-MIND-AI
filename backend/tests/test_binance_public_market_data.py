@@ -1,6 +1,7 @@
 import unittest
 
 from backend.app.binance_public_market_data import (
+    SOURCE,
     MarketDataNormalizationError,
     normalize_binance_spot_agg_trade,
     normalize_binance_spot_agg_trade_batch,
@@ -32,6 +33,10 @@ class BinancePublicMarketDataTests(unittest.TestCase):
         self.assertTrue(row["market_data_only"])
         self.assertTrue(row["research_only"])
         self.assertFalse(row["broker_execution"])
+
+    def test_source_label_matches_the_aggtrade_feed_contract(self):
+        self.assertEqual(SOURCE, "binance_spot_public_aggTrade")
+        self.assertEqual(normalize_binance_spot_agg_trade(self.event)["source"], SOURCE)
 
     def test_buyer_maker_false_means_buy_aggressor(self):
         row = normalize_binance_spot_agg_trade({**self.event, "m": False})

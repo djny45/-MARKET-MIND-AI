@@ -64,6 +64,15 @@ class StooqAdapterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(bars), 3)
         self.assertEqual([bar.timestamp.day for bar in bars], [1, 2, 3])
 
+    def test_missing_volume_rows_are_skipped_not_zero_filled(self):
+        # Blank volume is a missing observation. Zero-filling it would invent a
+        # plausible-looking OHLCV bar that the provider did not supply.
+        body = CSV + "2026-01-09,100,104,99,103,\n"
+        bars = StooqAdapter._parse_csv(body)
+        self.assertEqual(len(bars), 3)
+        self.assertEqual([bar.timestamp.day for bar in bars], [1, 2, 3])
+        self.assertTrue(all(bar.volume > 0 for bar in bars))
+
     def test_timeout_bounds(self):
         with self.assertRaises(ValueError):
             StooqAdapter(timeout_seconds=0.2)

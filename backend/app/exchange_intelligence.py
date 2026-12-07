@@ -131,6 +131,15 @@ _ENDPOINTS: dict[str, tuple[str, str]] = {
     "paxg_spot": ("https://api.coingecko.com/api/v3/simple/price", {
         "ids": "pax-gold", "vs_currencies": "usd", "include_last_updated_at": "true",
     }),
+    "okx_xau_swap": ("https://www.okx.com/api/v5/market/ticker", {"instId": "XAU-USDT-SWAP"}),
+    "okx_xaut": ("https://www.okx.com/api/v5/market/ticker", {"instId": "XAUT-USDT"}),
+    "okx_paxg": ("https://www.okx.com/api/v5/market/ticker", {"instId": "PAXG-USDT"}),
+    "deribit_book_summary": ("https://www.deribit.com/api/v2/public/get_book_summary_by_currency", {
+        "currency": "BTC", "kind": "option",
+    }),
+    "coinbase_trades": ("https://api.exchange.coinbase.com/products/BTC-USD/trades", {
+        "limit": "20",
+    }),
 }
 
 POLICY_NAME = {
@@ -208,12 +217,57 @@ def _fetch(key: str) -> Any:
     return LIMITER.call(provider, ("exchange", key), call)
 
 
+def _hyperliquid_info(body: dict[str, Any], cache_key: str) -> Any:
+    """POST a public Hyperliquid ``/info`` query through the shared limiter."""
+    from .provider_policy import LIMITER
+
+    register_policies()
+    encoded = json.dumps(body).encode("utf-8")
+
+    def call() -> Any:
+        request = urllib.request.Request(
+            "https://api.hyperliquid.xyz/info", data=encoded,
+            headers={"User-Agent": USER_AGENT, "Content-Type": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=8) as response:
+                raw = response.read(2_000_000)
+        except urllib.error.HTTPError as exc:
+            raise ProviderError(f"hyperliquid-public returned HTTP {exc.code}") from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise ProviderError(f"hyperliquid-public request failed: {exc}") from exc
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ProviderError("hyperliquid-public returned invalid JSON") from exc
+
+    return LIMITER.call("hyperliquid-public", ("hyperliquid", cache_key), call)
+
+
 def _finite(value: Any) -> float | None:
     try:
         number = float(value)
     except (TypeError, ValueError):
         return None
     return number if math.isfinite(number) and number > 0 else None
+
+
+def _signed(value: Any) -> float | None:
+    """A finite signed number, for funding rates and premiums."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _nonnegative(value: Any) -> float | None:
+    """A finite non-negative number, for option bid/ask/IV fields where 0 is valid."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) and number >= 0 else None
 
 
 def _quote(
@@ -310,28 +364,7 @@ def venue_snapshot(venue: str, symbol: str = "BTCUSDT") -> dict[str, Any]:
                 "note": "Index price, not an executable quote.",
             }
         if venue == "hyperliquid":
-            from .provider_policy import LIMITER
-
-            body = json.dumps({"type": "allMids"}).encode()
-            provider = "hyperliquid-public"
-            register_policies()
-
-            def call() -> Any:
-                request = urllib.request.Request(
-                    "https://api.hyperliquid.xyz/info", data=body,
-                    headers={"User-Agent": USER_AGENT, "Content-Type": "application/json"},
-                )
-                try:
-                    with urllib.request.urlopen(request, timeout=8) as response:
-                        return json.loads(response.read(2_000_000).decode("utf-8"))
-                except urllib.error.HTTPError as exc:
-                    raise ProviderError(f"hyperliquid-public returned HTTP {exc.code}") from exc
-                except (urllib.error.URLError, TimeoutError, OSError) as exc:
-                    raise ProviderError(f"hyperliquid-public request failed: {exc}") from exc
-                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                    raise ProviderError("hyperliquid-public returned invalid JSON") from exc
-
-            payload = LIMITER.call(provider, ("hyperliquid", "allMids"), call)
+            payload = _hyperliquid_info({"type": "allMids"}, "allMids")
             price = _finite(payload.get("BTC"))
             if price is None:
                 raise ProviderError("hyperliquid-public returned no BTC mid price")
@@ -515,6 +548,79 @@ def _as_epoch_ms(value: Any, fallback: datetime) -> datetime:
         return fallback
 
 
+_GOLD_TICKERS = (
+    (
+        "okx_xau_swap", "XAU-USDT-SWAP", "gold_perpetual",
+        "Perpetual swap; a gold derivative, not spot gold.",
+    ),
+    (
+        "okx_xaut", "XAUT-USDT", "tokenized_gold",
+        "Tether Gold token; not spot gold or a futures contract.",
+    ),
+    (
+        "okx_paxg", "PAXG-USDT", "tokenized_gold",
+        "PAX Gold token; not spot gold or a futures contract.",
+    ),
+)
+
+
+def gold_venue_quotes() -> dict[str, Any]:
+    """Distinct gold representations from OKX public tickers.
+
+    A gold perpetual, XAUT and PAXG are separate instrument classes. They are
+    never merged, and no spot-gold price is synthesized from them.
+    """
+    register_policies()
+    retrieved_at = datetime.now(timezone.utc)
+    instruments: list[dict[str, Any]] = []
+    for key, symbol, instrument_class, note in _GOLD_TICKERS:
+        try:
+            payload = _fetch(key)
+            row = ((payload.get("data") or [{}])[0]) if isinstance(payload, dict) else {}
+            price = _finite(row.get("last"))
+            if price is None:
+                raise ProviderError(f"okx-public returned no usable {symbol} price")
+            instruments.append({
+                "symbol": symbol,
+                "instrument_class": instrument_class,
+                "price": price,
+                "bid": _finite(row.get("bidPx")),
+                "ask": _finite(row.get("askPx")),
+                "event_time": _as_epoch_ms(row.get("ts"), retrieved_at).isoformat(),
+                "retrieved_at": retrieved_at.isoformat(),
+                "source": "okx-public",
+                "status": "historical",
+                "status_label": "HISTORICAL",
+                "note": note,
+            })
+        except (ProviderError, TypeError, ValueError) as exc:
+            instruments.append({
+                "symbol": symbol,
+                "instrument_class": instrument_class,
+                "source": "okx-public",
+                "status": "unavailable",
+                "status_label": "UNAVAILABLE",
+                "reason": str(exc),
+                "retrieved_at": retrieved_at.isoformat(),
+                "note": note,
+            })
+    available = any(row["status"] == "historical" for row in instruments)
+    return {
+        "source": "okx-public",
+        "instruments": instruments,
+        "count": len(instruments),
+        "status": "historical" if available else "unavailable",
+        "status_label": "HISTORICAL" if available else "UNAVAILABLE",
+        "retrieved_at": retrieved_at.isoformat(),
+        "data_note": (
+            "Gold perpetual, XAUT and PAXG are distinct instrument classes and "
+            "are never merged. None is presented as spot gold, and no synthetic "
+            "price is generated."
+        ),
+        "execution": {"broker_execution": False, "real_money": False},
+    }
+
+
 def okx_mark_price(symbol: str = "BTC-USDT-SWAP") -> dict[str, Any]:
     """OKX public mark price — a reference value, not an executable quote."""
     try:
@@ -676,6 +782,63 @@ def deribit_options_summary(limit: int = 20) -> dict[str, Any]:
                 "retrieved_at": datetime.now(timezone.utc).isoformat()}
 
 
+def deribit_options_chain(limit: int = 20) -> dict[str, Any]:
+    """Public Deribit options book summary with provider-published mark IV.
+
+    This is a snapshot of listed instruments, not a continuous chain stream.
+    No IV surface or Greeks are calculated here.
+    """
+    if not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    retrieved_at = datetime.now(timezone.utc)
+    try:
+        rows = _fetch("deribit_book_summary").get("result") or []
+        instruments = []
+        for row in rows[:limit]:
+            if not isinstance(row, dict):
+                continue
+            instruments.append({
+                "instrument_name": row.get("instrument_name"),
+                "bid_price": _nonnegative(row.get("bid_price")),
+                "ask_price": _nonnegative(row.get("ask_price")),
+                "mark_price": _nonnegative(row.get("mark_price")),
+                "mark_iv": _nonnegative(row.get("mark_iv")),
+                "underlying_price": _nonnegative(row.get("underlying_price")),
+                "volume": _nonnegative(row.get("volume")),
+                "open_interest": _nonnegative(row.get("open_interest")),
+                "instrument_created_at": (
+                    _as_epoch_ms(row.get("creation_timestamp"), retrieved_at).isoformat()
+                    if row.get("creation_timestamp") else None
+                ),
+                "event_time": None,
+            })
+        return {
+            "source": "deribit-public",
+            "currency": "BTC",
+            "kind": "option",
+            "instruments": instruments,
+            "count": len(instruments),
+            "status": "historical",
+            "status_label": "HISTORICAL",
+            "retrieved_at": retrieved_at.isoformat(),
+            "note": (
+                "Public book-summary snapshot. Mark IV is provider-published; "
+                "no IV surface or Greeks are synthesized. The endpoint does not "
+                "supply a per-quote event timestamp."
+            ),
+        }
+    except (ProviderError, ValueError, TypeError, OverflowError) as exc:
+        return {
+            "source": "deribit-public",
+            "currency": "BTC",
+            "kind": "option",
+            "status": "unavailable",
+            "status_label": "UNAVAILABLE",
+            "reason": str(exc),
+            "retrieved_at": retrieved_at.isoformat(),
+        }
+
+
 def deribit_volatility_index() -> dict[str, Any]:
     """Deribit BTC DVOL index observations from the public API."""
     try:
@@ -753,6 +916,136 @@ def coinbase_usd_inr_reference() -> dict[str, Any]:
         return {"source": "coinbase-public", "pair": "USD/INR", "status": "unavailable",
                 "status_label": "UNAVAILABLE", "reason": str(exc),
                 "retrieved_at": datetime.now(timezone.utc).isoformat()}
+
+
+def _iso_from_text(value: Any) -> str | None:
+    """Parse an ISO-8601 timestamp from a provider without inventing one."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return datetime.fromisoformat(value.strip().replace("Z", "+00:00")).astimezone(
+            timezone.utc
+        ).isoformat()
+    except ValueError:
+        return None
+
+
+def coinbase_recent_trades(limit: int = 20) -> dict[str, Any]:
+    """Recent public BTC-USD trades from Coinbase Exchange.
+
+    This is a bounded snapshot, not a continuous trade stream. The provider's
+    aggressor side is retained when present; it is never inferred from candles.
+    """
+    if not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    retrieved_at = datetime.now(timezone.utc)
+    try:
+        rows = _fetch("coinbase_trades")
+        trades = []
+        for row in (rows if isinstance(rows, list) else [])[:limit]:
+            if not isinstance(row, dict):
+                continue
+            price = _finite(row.get("price"))
+            size = _finite(row.get("size"))
+            if price is None or size is None:
+                continue
+            side = row.get("side") if row.get("side") in {"buy", "sell"} else None
+            trades.append({
+                "trade_id": row.get("trade_id"),
+                "price": price,
+                "size": size,
+                "notional": round(price * size, 8),
+                "aggressor_side": side,
+                "side_confidence": "provider" if side else "unknown",
+                "event_time": _iso_from_text(row.get("time")),
+            })
+        return {
+            "source": "coinbase-public",
+            "product": "BTC-USD",
+            "trades": trades,
+            "count": len(trades),
+            "status": "historical",
+            "status_label": "HISTORICAL",
+            "retrieved_at": retrieved_at.isoformat(),
+            "note": (
+                "Bounded public trade snapshot; not a continuous stream. "
+                "Aggressor side is provider-reported where available, never inferred."
+            ),
+        }
+    except (ProviderError, ValueError, TypeError, OverflowError) as exc:
+        return {
+            "source": "coinbase-public",
+            "product": "BTC-USD",
+            "status": "unavailable",
+            "status_label": "UNAVAILABLE",
+            "reason": str(exc),
+            "retrieved_at": retrieved_at.isoformat(),
+        }
+
+
+def hyperliquid_funding_open_interest(symbol: str = "BTC") -> dict[str, Any]:
+    """Hyperliquid public funding and open interest for one perpetual asset.
+
+    ``metaAndAssetCtxs`` does not publish a per-quote event timestamp, so only
+    ``retrieved_at`` is reported. Open-interest USD is explicitly derived from
+    the mark price and the base-unit open interest.
+    """
+    wanted = symbol.strip().upper()
+    retrieved_at = datetime.now(timezone.utc)
+    try:
+        payload = _hyperliquid_info({"type": "metaAndAssetCtxs"}, "metaAndAssetCtxs")
+        if not isinstance(payload, list) or len(payload) < 2:
+            raise ProviderError("hyperliquid-public returned an unexpected payload")
+        meta = payload[0] if isinstance(payload[0], dict) else {}
+        contexts = payload[1] if isinstance(payload[1], list) else []
+        universe = meta.get("universe") if isinstance(meta.get("universe"), list) else []
+        index = next(
+            (
+                position for position, row in enumerate(universe)
+                if isinstance(row, dict) and row.get("name") == wanted
+            ),
+            None,
+        )
+        if index is None or index >= len(contexts) or not isinstance(contexts[index], dict):
+            raise ProviderError(f"hyperliquid-public has no asset context for {wanted}")
+        context = contexts[index]
+        funding = _signed(context.get("funding"))
+        open_interest_base = _finite(context.get("openInterest"))
+        mark_price = _finite(context.get("markPx"))
+        if funding is None:
+            raise ProviderError("hyperliquid-public returned no usable funding rate")
+        if open_interest_base is None:
+            raise ProviderError("hyperliquid-public returned no usable open interest")
+        return {
+            "source": "hyperliquid-public",
+            "symbol": wanted,
+            "funding_rate": funding,
+            "open_interest_base": open_interest_base,
+            "open_interest_usd": (
+                round(open_interest_base * mark_price, 6) if mark_price else None
+            ),
+            "mark_price": mark_price,
+            "oracle_price": _finite(context.get("oraclePx")),
+            "premium": _signed(context.get("premium")),
+            "event_time": None,
+            "retrieved_at": retrieved_at.isoformat(),
+            "status": "historical",
+            "status_label": "HISTORICAL",
+            "note": (
+                "Public Hyperliquid snapshot. Open-interest USD is derived from "
+                "base open interest and mark price; the endpoint does not supply "
+                "a per-quote event timestamp."
+            ),
+        }
+    except (ProviderError, ValueError, TypeError, OverflowError) as exc:
+        return {
+            "source": "hyperliquid-public",
+            "symbol": wanted,
+            "status": "unavailable",
+            "status_label": "UNAVAILABLE",
+            "reason": str(exc),
+            "retrieved_at": retrieved_at.isoformat(),
+        }
 
 
 UNAVAILABLE_EXCHANGE_ENDPOINTS = {

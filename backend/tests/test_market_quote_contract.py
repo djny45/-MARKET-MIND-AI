@@ -1,6 +1,6 @@
 """Contract tests for the unified four-market normalized quote model."""
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from pydantic import ValidationError
 
@@ -60,6 +60,43 @@ class MarketQuoteContractTests(unittest.TestCase):
                 timestamp=_ts(), retrieved_at=_ts(),
                 status=DataStatus.SYNTHETIC, source="binance-public",
             )
+
+    def test_reserved_fixture_source_cannot_be_relabelled(self):
+        attested = frozenset({"synthetic-fixture"})
+        for status in (
+            DataStatus.LIVE,
+            DataStatus.DELAYED,
+            DataStatus.HISTORICAL,
+        ):
+            with self.subTest(status=status):
+                with self.assertRaisesRegex(ValidationError, "reserved"):
+                    MarketQuote(
+                        symbol="BTCUSD", name="Bitcoin", asset_class="crypto",
+                        exchange="fixture", currency="USD", last=100.0,
+                        timestamp=_ts(), retrieved_at=_ts(),
+                        status=status, source="synthetic-fixture",
+                        attested_sources=attested,
+                    )
+
+    def test_payload_timestamps_are_normalized_to_utc(self):
+        india = timezone(timedelta(hours=5, minutes=30))
+        quote = MarketQuote(
+            symbol="RELIANCE", name="Reliance Industries Ltd.",
+            asset_class="equity", market_group="india", exchange="NSE",
+            currency="INR", last=1450.5,
+            timestamp=datetime(2026, 11, 25, 12, 0, tzinfo=india),
+            retrieved_at=datetime(2026, 11, 25, 12, 1, tzinfo=india),
+            status=DataStatus.HISTORICAL, source="manual-review",
+            exchange_timezone="Asia/Kolkata",
+        )
+        payload = quote.to_payload()
+        self.assertIs(quote.timestamp.tzinfo, timezone.utc)
+        self.assertIs(quote.retrieved_at.tzinfo, timezone.utc)
+        self.assertEqual(payload["timestamp"], "2026-11-25T06:30:00Z")
+        self.assertEqual(payload["retrieved_at"], "2026-11-25T06:31:00Z")
+        self.assertEqual(
+            payload["timestamp_exchange_local"], "2026-11-25T12:00:00+05:30"
+        )
 
 
 if __name__ == "__main__":

@@ -35,10 +35,8 @@ class YahooFinanceAdapter:
         symbol = symbol.strip().upper()
         if not symbol or len(symbol) > 32:
             raise ValueError("symbol must contain 1 to 32 characters")
-        if interval == "4h":
-            raise ValueError("Yahoo Finance 4h bars are not supported until aligned aggregation is implemented; request 1h instead")
         if interval not in _INTERVALS:
-            raise ValueError("interval must be one of 15m, 1h, 1d")
+            raise ValueError("interval must be one of 15m, 1h, 1d; 4h is not supported")
         if not 1 <= limit <= 5000:
             raise ValueError("limit must be between 1 and 5000")
         payload = await asyncio.to_thread(self._fetch_chart, symbol, interval)

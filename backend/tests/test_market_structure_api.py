@@ -1,5 +1,4 @@
 import unittest
-from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -31,9 +30,7 @@ class MarketStructureAPITests(unittest.TestCase):
             "close": [9.5, 10.5, 11.5],
         })
         self.assertEqual(response.status_code, 422)
-        errors = response.json()["detail"]
-        self.assertIsInstance(errors, list)
-        self.assertTrue(any("equal lengths" in item.get("msg", "") for item in errors))
+        self.assertTrue(any("equal lengths" in item.get("msg", "") for item in response.json()["detail"]))
 
     def test_endpoint_validates_schema_bounds(self):
         client = TestClient(app)

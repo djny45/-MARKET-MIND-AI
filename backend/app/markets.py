@@ -18,6 +18,9 @@ class ProviderSpec:
 PROVIDERS=[
  ProviderSpec("SEC EDGAR",("equities","funds"),("filings","company_facts","submissions"),"public","Observe fair-access policy and user-agent requirements."),
  ProviderSpec("ECB Data Portal",("fx","rates_credit","macro"),("reference_rates","yield_curves","statistics"),"public","Reference statistics, not executable FX pricing."),
+ ProviderSpec("World Bank",("macro",),("economic_series",),"public","Annual/periodic official series; a period label is not an intraday timestamp."),
+ ProviderSpec("IMF DataMapper",("macro",),("economic_series",),"public","Annual series and projections; informational only."),
+ ProviderSpec("US Treasury Fiscal Data",("rates_credit","macro"),("rates","fiscal"),"public","Official published rates; periodic, never a live quote."),
  ProviderSpec("FRED",("rates_credit","macro"),("economic_series","rates"),"api_key","API key and terms apply."),
  ProviderSpec("EIA",("commodities","macro"),("energy_statistics",),"api_key","API key, quotas and terms apply."),
  ProviderSpec("CoinGecko",("digital_assets",),("market_snapshots","asset_metadata"),"provider_limited","Rate limits and commercial terms vary."),

@@ -1,4 +1,4 @@
-import { readResearchBars, parseSymbols } from "@/lib/researchBars";
+import { parseSymbols, readResearchBars } from "../../../lib/researchBars.ts";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
       headers: { "Cache-Control": "no-store" },
     });
   }
-  const result = await import("@/lib/researchBars").then(({ ingestResearchBars }) =>
+  const result = await import("../../../lib/researchBars.ts").then(({ ingestResearchBars }) =>
     ingestResearchBars(parseSymbols(url.searchParams.get("symbols")), interval)
   );
   const status = result.available ? 200 : 502;

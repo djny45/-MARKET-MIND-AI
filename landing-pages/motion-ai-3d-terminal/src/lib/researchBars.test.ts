@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { ingestResearchBars, parseSymbols, readResearchBars } from "./researchBars";
+import { ingestResearchBars, parseSymbols, readResearchBars } from "./researchBars.ts";
+import { POST as postResearchBars } from "../app/api/research-bars/route.ts";
 
 const validBar = {
   timestamp: "2026-12-04T08:00:00.000Z",
@@ -22,10 +23,12 @@ describe("Cloudflare D1 historical bars contract", () => {
   const originalFetch = globalThis.fetch;
   const originalUrl = process.env.MARKET_MIND_HISTORY_API_URL;
   const originalToken = process.env.MARKET_MIND_API_TOKEN;
+  const originalIngestToken = process.env.MARKET_MIND_INGEST_TOKEN;
 
   beforeEach(() => {
     process.env.MARKET_MIND_HISTORY_API_URL = "https://market-mind-research-api.market-mind-research.workers.dev";
     process.env.MARKET_MIND_API_TOKEN = "unit-test-token";
+    process.env.MARKET_MIND_INGEST_TOKEN = "operator-secret";
   });
 
   afterEach(() => {
@@ -34,6 +37,8 @@ describe("Cloudflare D1 historical bars contract", () => {
     else process.env.MARKET_MIND_HISTORY_API_URL = originalUrl;
     if (originalToken === undefined) delete process.env.MARKET_MIND_API_TOKEN;
     else process.env.MARKET_MIND_API_TOKEN = originalToken;
+    if (originalIngestToken === undefined) delete process.env.MARKET_MIND_INGEST_TOKEN;
+    else process.env.MARKET_MIND_INGEST_TOKEN = originalIngestToken;
   });
 
   it("normalizes and deduplicates requested symbols", () => {
@@ -110,5 +115,49 @@ describe("Cloudflare D1 historical bars contract", () => {
     const result = await readResearchBars(["BTCUSD"], "4h");
     assert.equal(calls, 0);
     assert.match(result.detail, /approved Cloudflare research Worker/);
+  });
+
+  it("rejects the ingestion route without the operator token", async () => {
+    delete process.env.MARKET_MIND_INGEST_TOKEN;
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return workerResponse("BTCUSD"); };
+    const response = await postResearchBars(
+      new Request("http://localhost/api/research-bars?symbols=BTCUSD&interval=4h"),
+    );
+    assert.equal(response.status, 401);
+    assert.equal(calls, 0);
+  });
+
+  it("rejects an incorrect operator ingest token", async () => {
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return workerResponse("BTCUSD"); };
+    const response = await postResearchBars(
+      new Request("http://localhost/api/research-bars?symbols=BTCUSD&interval=4h", {
+        headers: { "x-market-mind-ingest-token": "wrong-secret" },
+      }),
+    );
+    assert.equal(response.status, 401);
+    assert.equal(calls, 0);
+  });
+
+  it("authorizes ingestion with the operator token and forwards the worker bearer token", async () => {
+    let method: string | null = null;
+    let authorization: string | null = null;
+    globalThis.fetch = async (_input, init) => {
+      method = init?.method ?? null;
+      authorization = new Headers(init?.headers).get("authorization");
+      return workerResponse("BTCUSD");
+    };
+    const response = await postResearchBars(
+      new Request("http://localhost/api/research-bars?symbols=BTCUSD&interval=4h", {
+        headers: { "x-market-mind-ingest-token": "operator-secret" },
+      }),
+    );
+    assert.equal(response.status, 200);
+    assert.equal(method, "POST");
+    assert.equal(authorization, "Bearer unit-test-token");
+    const payload = await response.json();
+    assert.equal(payload.available, true);
+    assert.equal(payload.dataOrigin, "cloudflare-d1-historical-research");
   });
 });

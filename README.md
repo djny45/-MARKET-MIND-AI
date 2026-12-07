@@ -413,7 +413,7 @@ For manual setup, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | GET | `/api/intelligence-core` | Shared-core provider configuration status; no model is loaded or contacted |
 | POST | `/api/workers/{worker_id}/memory` | Append a bounded, provenance-labelled research note to a registered worker |
 | GET | `/api/workers/{worker_id}/memory` | Read worker-scoped notes with optional type and limit filters |
-| GET | `/api/ready` | SQLite dependency readiness; HTTP 503 when unavailable |
+| GET | `/api/ready` | SQLite dependency readiness and database-volume headroom; reports the measured filesystem and both thresholds; HTTP 503 when unavailable, storage-critical or the probe cannot be verified |
 | GET | `/api/providers/status` | Implemented adapter availability; distinguishes synthetic fixture from live providers |
 | GET | `/api/audit/events` | Recent market-data ingestion audit events |
 | GET | `/api/market-data/lineage` | Stored observation counts and timestamp ranges by source and status |

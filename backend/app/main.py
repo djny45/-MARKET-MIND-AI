@@ -1061,7 +1061,12 @@ def readiness():
  """Report whether required local storage is reachable, writable and not full."""
  database = market_store.database_readiness()
  storage = market_store.storage_headroom()
- ready = database["status"] == "ready" and storage["status"] != "critical"
+ # Fail closed: only an affirmatively healthy (``ok``) or warning (``low``)
+ # storage probe keeps readiness green. ``critical`` and an unverifiable
+ # ``unknown`` probe both mean the host cannot prove it has disk headroom, so
+ # the service must not advertise itself as ready. ``unknown`` carries the
+ # measured filesystem too, so an operator can see which volume failed.
+ ready = database["status"] == "ready" and storage["status"] in {"ok", "low"}
  checks = {"database": database, "storage": storage}
  result = {
   "status": "ready" if ready else "not_ready",

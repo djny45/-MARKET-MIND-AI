@@ -115,6 +115,74 @@ class ServiceStatusTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 503)
         self.assertFalse(error.exception.detail["checks"]["database"]["writable"])
 
+    def _headroom_with_free(self, free_bytes: int) -> dict:
+        usage = SimpleNamespace(
+            total=4_000_000_000,
+            used=4_000_000_000 - free_bytes,
+            free=free_bytes,
+        )
+        filesystem = {"mount_point": "/home", "device": "8:2"}
+        with tempfile.TemporaryDirectory() as directory:
+            database = os.path.join(directory, "status.sqlite")
+            with patch.dict(os.environ, {"MARKET_MIND_DB": database,
+                                         "MARKET_MIND_DISK_MIN_FREE_MB": "512"}), \
+                 patch("app.market_store.shutil.disk_usage", return_value=usage), \
+                 patch("app.market_store._filesystem_identity", return_value=filesystem):
+                return market_store.storage_headroom()
+
+    def test_storage_normal_state_reports_ok_and_filesystem(self):
+        result = self._headroom_with_free(2 * 1024 * 1024 * 1024)
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["threshold_bytes"], 512 * 1024 * 1024)
+        self.assertEqual(result["critical_threshold_bytes"], 128 * 1024 * 1024)
+        self.assertEqual(result["filesystem"], {"mount_point": "/home", "device": "8:2"})
+        self.assertEqual(result["total_bytes"], 4_000_000_000)
+
+    def test_storage_warning_state_reports_low_halfway_to_critical(self):
+        result = self._headroom_with_free(300 * 1024 * 1024)
+        self.assertEqual(result["status"], "low")
+        self.assertEqual(result["filesystem"]["mount_point"], "/home")
+
+    def test_storage_critical_state_reports_critical_and_filesystem(self):
+        result = self._headroom_with_free(50 * 1024 * 1024)
+        self.assertEqual(result["status"], "critical")
+        self.assertEqual(result["critical_threshold_bytes"], 128 * 1024 * 1024)
+        self.assertEqual(result["filesystem"]["mount_point"], "/home")
+
+    def test_readiness_503_names_the_affected_filesystem(self):
+        critical_storage = {
+            "status": "critical",
+            "free_bytes": 50 * 1024 * 1024,
+            "threshold_bytes": 512 * 1024 * 1024,
+            "critical_threshold_bytes": 128 * 1024 * 1024,
+            "filesystem": {"mount_point": "/home", "device": "8:2"},
+        }
+        with patch("app.market_store.database_readiness", return_value={
+            "status": "ready", "reachable": True, "writable": True,
+            "market_bars_schema": True, "schema_version": 1,
+        }), patch("app.market_store.storage_headroom", return_value=critical_storage):
+            with self.assertRaises(HTTPException) as error:
+                readiness()
+        self.assertEqual(error.exception.status_code, 503)
+        storage = error.exception.detail["checks"]["storage"]
+        self.assertEqual(storage["status"], "critical")
+        self.assertEqual(storage["filesystem"]["mount_point"], "/home")
+
+    def test_storage_probe_failure_fails_closed(self):
+        unknown_storage = {
+            "status": "unknown",
+            "error": "OSError",
+            "filesystem": {"mount_point": None, "device": None},
+        }
+        with patch("app.market_store.database_readiness", return_value={
+            "status": "ready", "reachable": True, "writable": True,
+            "market_bars_schema": True, "schema_version": 1,
+        }), patch("app.market_store.storage_headroom", return_value=unknown_storage):
+            with self.assertRaises(HTTPException) as error:
+                readiness()
+        self.assertEqual(error.exception.status_code, 503)
+        self.assertEqual(error.exception.detail["checks"]["storage"]["status"], "unknown")
+
     def test_provider_status_does_not_claim_live_data(self):
         result = provider_status()
         self.assertEqual(result["status"], "no_live_provider_configured")

@@ -58,7 +58,8 @@ This roadmap is a plan, not a claim that features already exist. Mark an item co
   - [x] Add deterministic offline research-traceability benchmark over bounded caller-supplied fixtures, with evaluator version and input/config fingerprint.
   - [x] Add aggregate claim-reference, known-source-reference, and uncertainty-marker metrics, plus baseline deltas and explicit regression/incomplete-comparison states.
   - [x] Add exact-duplicate and lexical/source-overlap fixture audits with documented limitations; these do not prove semantic independence or prevent leakage.
-  - [ ] Add immutable persisted baseline/candidate benchmark records, held-out dataset governance, repeat-run evidence, and end-to-end promotion verification.
+  - [x] Add a local SQLite archive for versioned offline benchmark records with deterministic content-derived SHA-256 IDs, idempotent insertion, and read-time integrity verification. This store is not yet wired into baseline/candidate staging workflows, does not provide database-enforced immutability, and does not establish independent provenance.
+  - [ ] Add database-enforced immutable baseline/candidate benchmark records wired into the staging workflow, plus held-out dataset governance, repeat-run evidence, and end-to-end reviewer-governed promotion verification.
   - [ ] Add independently validated dataset provenance, benchmark authenticity, semantic claim review, and reviewer-authorized promotion workflow.
   - **Boundary:** the existing benchmark measures structural citation traceability on caller-supplied fixtures. It does not measure factual correctness, forecast quality, market performance, agent intelligence, or model training; automatic promotion remains disabled.
 - [x] Build the initial React Flow visual workflow editor and DAG execution path for supported node types; the full 550-profile catalogue is not equivalent to 550 executable workflow handlers.

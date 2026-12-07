@@ -284,6 +284,22 @@ class ResearchQualityApiTests(unittest.TestCase):
             "integrity_metadata_missing",
         )
 
+    def test_research_quality_dashboard_route_is_registered_once(self):
+        # A duplicate GET registration makes the second handler unreachable at
+        # runtime while still appearing in route inspection. Keep one contract.
+        from app.main import app
+        path = "/api/workers/{worker_id}/research-quality-dashboard"
+        matches = [
+            route for route in app.routes
+            if getattr(route, "path", None) == path
+            and "GET" in getattr(route, "methods", set())
+        ]
+        self.assertEqual(len(matches), 1)
+
+        from fastapi.testclient import TestClient
+        response = TestClient(app).get("/api/workers/worker_001/research-quality-dashboard")
+        self.assertEqual(response.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

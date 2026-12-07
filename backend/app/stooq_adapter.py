@@ -108,7 +108,12 @@ class StooqAdapter:
                 day = date.fromisoformat((row.get("Date") or "").strip())
                 values = [float((row.get(key) or "").strip()) for key in ("Open", "High", "Low", "Close")]
                 volume_text = (row.get("Volume") or "").strip()
-                volume = float(volume_text) if volume_text else 0.0
+                # A blank volume cell is a missing observation, not a real
+                # zero-volume session. Never fabricate it (the Yahoo adapter
+                # drops such rows too).
+                if not volume_text:
+                    continue
+                volume = float(volume_text)
                 if (not all(math.isfinite(value) for value in values)
                         or not math.isfinite(volume)
                         or any(value <= 0 for value in values) or volume < 0):

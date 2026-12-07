@@ -77,15 +77,14 @@ export type AgentStats = {
   debating: number;
   idle: number;
   riskHold: number;
-  avgAccuracy: number;
   totalSignals: number;
   avgLatency: number;
   byFocus: { focus: string; count: number }[];
   aggregatePnl: number;
 };
 
-/** Origin label shown in the UI: database-backed simulation or synthetic demo. */
-export type DataOrigin = "database-simulated" | "demo-synthetic";
+/** Provenance label shown in the UI: verified provider observations or explicit unavailability. */
+export type DataOrigin = "provider-observations" | "provider-unavailable";
 
 export type MarketSnapshot = {
   dataOrigin: DataOrigin;

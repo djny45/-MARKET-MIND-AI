@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Chip, DirectionPill, Meter, PanelHeader } from "@/components/ui";
 import { FOCUS_COLOR, formatUtcClock } from "@/lib/ui";
-import { MARKETS, formatPrice, type MarketKey } from "@/lib/market";
+import { MARKETS, type MarketKey } from "@/lib/market";
 import type { SignalView } from "@/lib/types";
 
 export function SignalFeed({
@@ -13,7 +13,7 @@ export function SignalFeed({
   scanning,
   autoScan,
   onToggleAutoScan,
-  demoMode = false,
+  unavailable = false,
 }: {
   signals: SignalView[];
   onOpenAgent: (id: number) => void;
@@ -21,7 +21,7 @@ export function SignalFeed({
   scanning: boolean;
   autoScan: boolean;
   onToggleAutoScan: () => void;
-  demoMode?: boolean;
+  unavailable?: boolean;
 }) {
   const [filter, setFilter] = useState<"all" | MarketKey>("all");
   const visible = useMemo(
@@ -32,8 +32,8 @@ export function SignalFeed({
   return (
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
       <PanelHeader
-        title="Generated Research Signals"
-        subtitle={`${signals.length} generated in feed`}
+        title="Research Signals"
+        subtitle={signals.length ? `${signals.length} sourced records` : "No verified signal records available"}
         accent="#c4b5fd"
         right={
           <div className="flex items-center gap-1">
@@ -51,10 +51,10 @@ export function SignalFeed({
             <button
               type="button"
               onClick={onScan}
-              disabled={scanning}
+              disabled={scanning || unavailable}
               className="rounded-sm border border-iris/40 bg-iris/10 px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.12em] text-iris uppercase transition-colors hover:bg-iris/20 disabled:opacity-50"
             >
-              {scanning ? "…" : demoMode ? "simulate" : "scan"}
+              {scanning ? "…" : "refresh"}
             </button>
           </div>
         }
@@ -78,7 +78,7 @@ export function SignalFeed({
       <div className="flex-1 overflow-y-auto">
         {visible.length === 0 ? (
           <div className="p-6 text-center font-mono text-[10px] tracking-[0.12em] text-muted uppercase">
-            no signals on this desk yet — run a swarm scan
+            no verified signal records available
           </div>
         ) : null}
         {visible.map((signal) => {
@@ -114,7 +114,7 @@ export function SignalFeed({
                 </span>
                 <span className="truncate font-mono text-[8.5px] text-muted/80">{signal.role}</span>
                 <span className="ml-auto shrink-0 font-mono text-[8.5px] text-muted">
-                  gen acc <span className="text-ink/80">{signal.accuracy.toFixed(1)}%</span>
+                  acc <span className="text-ink/80">{signal.accuracy.toFixed(1)}%</span>
                 </span>
               </div>
 
@@ -126,7 +126,7 @@ export function SignalFeed({
                 </div>
                 <span className="font-mono text-[8.5px] tabular-nums text-muted">{signal.confidence}%</span>
                 <span className="font-mono text-[8.5px] tabular-nums text-muted/80">
-                  {formatPrice(signal.entry, 2)} → <span className="text-ink/70">{formatPrice(signal.target, 2)}</span>
+                  source-backed research record
                 </span>
                 <button
                   type="button"
@@ -142,7 +142,7 @@ export function SignalFeed({
       </div>
 
       <div className="flex items-center justify-between border-t border-line/70 bg-black/20 px-3 py-1.5">
-        <span className="label">stopped {formatPrice(visible[0]?.stop ?? 0, 2)} · confidence weighted</span>
+        <span className="label">verified provider observations only</span>
         <span className="font-mono text-[8.5px] tracking-[0.12em] text-mint uppercase">
           {visible.filter((signal) => signal.direction === "bullish").length}L /{" "}
           {visible.filter((signal) => signal.direction === "bearish").length}S

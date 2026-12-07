@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FocusBadge, Meter, PanelHeader, StatusPill } from "@/components/ui";
-import { FOCUS_COLOR, formatMoney } from "@/lib/ui";
+import { FocusBadge, PanelHeader, StatusPill } from "@/components/ui";
+import { FOCUS_COLOR } from "@/lib/ui";
 import type { AgentView } from "@/lib/types";
 
 type AgentListResponse = {
@@ -32,10 +32,11 @@ export function AgentDirectory({
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState("all");
   const [status, setStatus] = useState("all");
-  const [sort, setSort] = useState("accuracy");
+  const [sort, setSort] = useState("name");
   const [page, setPage] = useState(1);
   const [data, setData] = useState<AgentListResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [unavailable, setUnavailable] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
@@ -53,7 +54,8 @@ export function AgentDirectory({
         perPage: "12",
       });
       const response = await fetch(`/api/agents?${params.toString()}`, { signal: controller.signal });
-      if (!response.ok) throw new Error("agent fetch failed");
+      if (!response.ok) { setUnavailable(true); setData({items:[],total:0,page:1,perPage:12,totalPages:0}); return; }
+      setUnavailable(false);
       const payload = (await response.json()) as AgentListResponse;
       setData(payload);
     } catch (error) {
@@ -74,18 +76,18 @@ export function AgentDirectory({
 
   const items = data?.items ?? [];
   const totalPages = data?.totalPages ?? 1;
-  const total = data?.total ?? agentTotal;
+  const total = unavailable ? 0 : data?.total ?? agentTotal;
 
   return (
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
       <PanelHeader
         title="Agent Grid"
-        subtitle={`${total.toLocaleString()} / ${agentTotal.toLocaleString()} generated profiles`}
+        subtitle={unavailable ? "Agent records unavailable" : `${total.toLocaleString()} verified agent records`}
         accent="#5fe6a6"
         right={
           <span className="flex items-center gap-1.5 font-mono text-[8.5px] tracking-[0.12em] uppercase">
             <span className={`h-1.5 w-1.5 rounded-full ${loading ? "bg-iris" : "bg-mint"} ${loading ? "animate-pulse" : ""}`} />
-            <span className={loading ? "text-iris" : "text-mint"}>{loading ? "syncing" : "generated"}</span>
+            <span className={loading ? "text-iris" : unavailable ? "text-rose" : "text-mint"}>{loading ? "checking" : unavailable ? "unavailable" : "connected"}</span>
           </span>
         }
       />
@@ -99,7 +101,7 @@ export function AgentDirectory({
               setQuery(event.target.value);
               setPage(1);
             }}
-            placeholder="search 550 generated profiles · role · model"
+            placeholder="search verified agent records"
             className="w-full rounded-sm border border-line/80 bg-black/30 py-1 pr-2 pl-6 font-mono text-[10px] tracking-wide text-ink placeholder:text-muted/60 focus:border-iris/50 focus:outline-none"
           />
         </div>
@@ -111,10 +113,7 @@ export function AgentDirectory({
           }}
           className="rounded-sm border border-line/80 bg-black/30 px-1.5 py-1 font-mono text-[9px] tracking-[0.08em] text-muted uppercase focus:border-iris/50 focus:outline-none"
         >
-          <option value="accuracy">sort · generated accuracy</option>
-          <option value="pnl">sort · generated p&amp;l</option>
-          <option value="signals">sort · generated signals</option>
-          <option value="latency">sort · generated latency</option>
+          <option value="name">sort · name</option>
         </select>
         <select
           value={status}
@@ -167,9 +166,7 @@ export function AgentDirectory({
               <th className="px-2 py-1.5 font-medium">Desk</th>
               <th className="hidden px-2 py-1.5 font-medium lg:table-cell">Model</th>
               <th className="px-2 py-1.5 font-medium">Status</th>
-              <th className="px-2 py-1.5 font-medium">Generated accuracy</th>
-              <th className="hidden px-2 py-1.5 text-right font-medium sm:table-cell">Generated P&amp;L</th>
-              <th className="px-3 py-1.5 text-right font-medium">ms</th>
+              <th className="px-2 py-1.5 font-medium">Source status</th>
             </tr>
           </thead>
           <tbody>
@@ -213,30 +210,14 @@ export function AgentDirectory({
                   <td className="px-2 py-1.5">
                     <StatusPill status={agent.status} />
                   </td>
-                  <td className="px-2 py-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <div className="w-12">
-                        <Meter value={agent.accuracy} color={accent} height={2.5} />
-                      </div>
-                      <span className="font-mono text-[9px] tabular-nums text-ink/75">{agent.accuracy.toFixed(1)}</span>
-                    </div>
-                  </td>
-                  <td className="hidden px-2 py-1.5 text-right sm:table-cell">
-                    <span
-                      className="font-mono text-[9px] tabular-nums"
-                      style={{ color: agent.pnl >= 0 ? "#5fe6a6" : "#fd7f95" }}
-                    >
-                      {formatMoney(agent.pnl, 0)}
-                    </span>
-                  </td>
-                  <td className="px-3 py-1.5 text-right font-mono text-[9px] tabular-nums text-muted">{agent.latencyMs}</td>
+                  <td className="px-2 py-1.5 font-mono text-[9px] text-muted">source verification pending</td>
                 </tr>
               );
             })}
             {!loading && items.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-3 py-8 text-center font-mono text-[10px] tracking-[0.12em] text-muted uppercase">
-                  no agents match this filter
+                <td colSpan={6} className="px-3 py-8 text-center font-mono text-[10px] tracking-[0.12em] text-muted uppercase">
+                  {unavailable ? "agent records unavailable" : "no agent records match this filter"}
                 </td>
               </tr>
             ) : null}
@@ -272,7 +253,7 @@ export function AgentDirectory({
           >
             next
           </button>
-          <span className="ml-1 font-mono text-[8.5px] text-muted/70">12 / page · 550 total</span>
+          <span className="ml-1 font-mono text-[8.5px] text-muted/70">12 / page</span>
         </div>
       </div>
     </div>

@@ -3,10 +3,10 @@
     {
       "name": "all_providers_failed",
       "totals": {
-        "markets": 4,
-        "quotes": 17,
+        "markets": 5,
+        "quotes": 24,
         "usable": 0,
-        "unavailable": 17,
+        "unavailable": 24,
         "stale": 0
       },
       "markets": [
@@ -33,16 +33,22 @@
           "market_status": "unavailable",
           "headline": "NO USABLE OBSERVATION",
           "usable_count": 0
+        },
+        {
+          "market_group": "commodities",
+          "market_status": "unavailable",
+          "headline": "NO USABLE OBSERVATION",
+          "usable_count": 0
         }
       ]
     },
     {
       "name": "us_recovers_others_down",
       "totals": {
-        "markets": 4,
-        "quotes": 17,
+        "markets": 5,
+        "quotes": 24,
         "usable": 5,
-        "unavailable": 12,
+        "unavailable": 19,
         "stale": 0
       },
       "markets": [
@@ -73,6 +79,13 @@
           "headline": "NO USABLE OBSERVATION",
           "usable_count": 0,
           "unavailable_count": 3
+        },
+        {
+          "market_group": "commodities",
+          "market_status": "unavailable",
+          "headline": "NO USABLE OBSERVATION",
+          "usable_count": 0,
+          "unavailable_count": 7
         }
       ]
     },
@@ -96,7 +109,7 @@
       "attested_sources": []
     }
   ],
-  "generated_at": "2026-11-26T15:47:15.684431+00:00",
+  "generated_at": "2026-12-07T00:59:39.553076+00:00",
   "mode": "offline_containment_and_recovery",
   "live_labels_allowed": false
 }

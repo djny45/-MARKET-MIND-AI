@@ -1061,7 +1061,12 @@ def readiness():
  """Report whether required local storage is reachable, writable and not full."""
  database = market_store.database_readiness()
  storage = market_store.storage_headroom()
- ready = database["status"] == "ready" and storage["status"] != "critical"
+ # Fail closed: only an affirmatively healthy (``ok``) or warning (``low``)
+ # storage probe keeps readiness green. ``critical`` and an unverifiable
+ # ``unknown`` probe both mean the host cannot prove it has disk headroom, so
+ # the service must not advertise itself as ready. ``unknown`` carries the
+ # measured filesystem too, so an operator can see which volume failed.
+ ready = database["status"] == "ready" and storage["status"] in {"ok", "low"}
  checks = {"database": database, "storage": storage}
  result = {
   "status": "ready" if ready else "not_ready",
@@ -3806,15 +3811,6 @@ def resume_workflow_run(run_id: str):
  }
  replay["resume_note"] = "Completed nodes from the last durable layer checkpoint were restored; incomplete nodes were scheduled again."
  return replay
-
-
-@app.get("/api/workers/{worker_id}/research-quality-dashboard")
-def get_worker_research_quality_dashboard(worker_id: str, limit: int = 100):
- """Combine staging gate, paired regression, provenance, and repeatability summaries."""
- try:
-  return summarize_research_quality_dashboard(worker_id, limit)
- except ValueError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/workers/{worker_id}/staging-experiments/audit-export")

@@ -72,6 +72,10 @@ POLICIES: dict[str, ProviderPolicy] = {
         name="ecb-reference-rates", min_interval_seconds=1.0, burst=2,
         cache_ttl_seconds=3600.0,  # ECB publishes once per business day
     ),
+    "siftingio-commodities": ProviderPolicy(
+        name="siftingio-commodities", min_interval_seconds=1.0, burst=1,
+        cache_ttl_seconds=15.0, max_backoff_seconds=60.0, max_retries=2,
+    ),
 }
 
 

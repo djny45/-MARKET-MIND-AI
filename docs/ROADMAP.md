@@ -54,9 +54,14 @@ This roadmap is a plan, not a claim that features already exist. Mark an item co
 - [x] Add conservative evidence traceability audit: unknown reference reporting, URL/declared-group source grouping, and explicitly keyed stance-disagreement candidates with human-review status. This is heuristic metadata analysis, not source authenticity, entailment, or truth verification.
 - [x] Add bounded per-agent task submission, SQLite task persistence, supervisor dispatch, recovery, retry/cancel controls, and task audit endpoints; shared-core synthesis is configuration-dependent and source retrieval is not automatic. This is not a durable distributed queue or 550 always-on processes.
 - [x] Add bounded autonomous descriptive research over injected adapters plus stored-data and synthetic-fixture API routes; scheduled execution, cloud workspaces, and always-on autonomous loops remain unimplemented.
-- [ ] Implement evaluated learning loop with benchmark datasets, quality metrics, regression gates, and reviewed promotion.
+- [ ] Implement a complete evaluated learning loop with benchmark datasets, quality metrics, regression gates, and reviewed promotion.
+  - [x] Add deterministic offline research-traceability benchmark over bounded caller-supplied fixtures, with evaluator version and input/config fingerprint.
+  - [x] Add aggregate claim-reference, known-source-reference, and uncertainty-marker metrics, plus baseline deltas and explicit regression/incomplete-comparison states.
+  - [x] Add exact-duplicate and lexical/source-overlap fixture audits with documented limitations; these do not prove semantic independence or prevent leakage.
   - [x] Add a local SQLite archive for versioned offline benchmark records with deterministic content-derived SHA-256 IDs, idempotent insertion, and read-time integrity verification. This store is not yet wired into baseline/candidate staging workflows, does not provide database-enforced immutability, and does not establish independent provenance.
-  - [ ] Wire immutable, reviewer-governed baseline/candidate records into the staging workflow; add held-out dataset governance, repeat-run evidence, independent provenance validation, and reviewer-authorized promotion.
+  - [ ] Add database-enforced immutable baseline/candidate benchmark records wired into the staging workflow, plus held-out dataset governance, repeat-run evidence, and end-to-end reviewer-governed promotion verification.
+  - [ ] Add independently validated dataset provenance, benchmark authenticity, semantic claim review, and reviewer-authorized promotion workflow.
+  - **Boundary:** the existing benchmark measures structural citation traceability on caller-supplied fixtures. It does not measure factual correctness, forecast quality, market performance, agent intelligence, or model training; automatic promotion remains disabled.
 - [x] Build the initial React Flow visual workflow editor and DAG execution path for supported node types; the full 550-profile catalogue is not equivalent to 550 executable workflow handlers.
 - [x] Add initial provenance coverage and metadata-quality counts to orchestrated research reports; full source authenticity, claim entailment, and end-to-end explainability remain pending.
 
@@ -104,7 +109,7 @@ implemented; broker abstraction and multi-host tests remain open. See
 
 - [ ] Introduce a queue-provider protocol while retaining SQLite as the default single-host adapter.
 - [x] Add exclusive supervisor lease acquisition, renewal, generation fencing and safe release before startup recovery or dispatch (single-host SQLite).
-- [ ] Add provider contract tests and two-independent-process supervisor contention tests.
+- [x] Add isolated two-independent-process supervisor contention test for the single-host SQLite lease (`backend/tests/test_supervisor_two_process_race.py`); multi-host and provider-contract coverage remain pending.
 - [ ] Add migration compatibility tests for existing task and audit records.
 - [ ] Add process-kill/restart tests against a persistent database volume.
 - [ ] Add queue-depth, oldest-task-age, lease-expiry, claim-age and retry-exhaustion observability.

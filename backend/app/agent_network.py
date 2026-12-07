@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from . import sqlite_tuning
 
-MARKET_GROUPS = ("india", "us", "crypto", "forex")
+MARKET_GROUPS = ("india", "us", "crypto", "forex", "commodities")
 _ID = re.compile(r"^[A-Za-z0-9._:-]{1,96}$")
 _TOPICS = {"macro", "correlation", "volatility", "liquidity", "breadth",
            "event", "data_quality", "research_note", "regime"}
@@ -50,7 +50,7 @@ def publish_message(message):
         raise ValueError("agent_id must contain 1 to 96 permitted characters")
     market_group = message.get("market_group")
     if market_group not in MARKET_GROUPS:
-        raise ValueError("market_group must be one of india, us, crypto, forex")
+        raise ValueError("market_group must be one of india, us, crypto, forex, commodities")
     topic = message.get("topic")
     if topic not in _TOPICS:
         raise ValueError("topic is unsupported")

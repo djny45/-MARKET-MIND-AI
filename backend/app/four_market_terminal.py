@@ -1,7 +1,7 @@
-"""Four-market terminal service: assemble verified quotes into one board.
+"""Five-market terminal service: assemble verified quotes into one board.
 
 This is the only layer that knows how to turn the reference catalogue plus the
-four provider adapters into a terminal payload. It is deliberately strict:
+five provider adapters into a terminal payload. It is deliberately strict:
 
 * Instruments come from the persistent instrument master, never from a
   hardcoded ticker list in the frontend.
@@ -29,14 +29,15 @@ DEFAULT_WATCH: dict[str, tuple[str, ...]] = {
     "india": ("RELIANCE", "TCS", "INFY", "NIFTY50", "SENSEX"),
     "forex": ("EURUSD", "USDINR", "USDJPY", "GBPUSD"),
     "crypto": ("BTCUSD", "ETHUSD", "SOLUSD"),
+    "commodities": ("XAUUSD", "XAGUSD", "WTI", "BRENT", "MCXGOLD", "MCXSILVER", "MCXCRUDE"),
 }
 
 #: A market is only considered "live-ish" when at least this share of its
 #: quotes carry a real observation. Guards against one lucky symbol.
 MIN_COVERAGE_FOR_MARKET_STATUS = 0.5
 
-#: Presentation order for the terminal board (US first, then India, FX, crypto).
-DISPLAY_ORDER: tuple[str, ...] = ("us", "india", "forex", "crypto")
+#: Presentation order for the terminal board (US, India, FX, crypto, commodities).
+DISPLAY_ORDER: tuple[str, ...] = ("us", "india", "forex", "crypto", "commodities")
 
 
 def _utc_now() -> datetime:
@@ -112,7 +113,7 @@ def build_terminal_snapshot(
     attested_sources: Iterable[str] = (),
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Build the full four-market terminal payload.
+    """Build the full multi-market terminal payload.
 
     ``catalogue`` must come from the persistent instrument master. Missing
     coverage is reported as missing; nothing is back-filled.
@@ -160,7 +161,7 @@ def build_terminal_snapshot(
     }
     return {
         "generated_at": reference.astimezone(timezone.utc).isoformat(),
-        "mode": "four_market_research_terminal",
+        "mode": "five_market_research_terminal",
         "market_groups": groups,
         "markets": markets,
         "totals": totals,

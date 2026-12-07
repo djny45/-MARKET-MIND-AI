@@ -3693,15 +3693,6 @@ def resume_workflow_run(run_id: str):
  return replay
 
 
-@app.get("/api/workers/{worker_id}/research-quality-dashboard")
-def get_worker_research_quality_dashboard(worker_id: str, limit: int = 100):
- """Combine staging gate, paired regression, provenance, and repeatability summaries."""
- try:
-  return summarize_research_quality_dashboard(worker_id, limit)
- except ValueError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
 @app.get("/api/workers/{worker_id}/staging-experiments/audit-export")
 def export_worker_staging_audit(worker_id: str, limit: int = 100):
  """Return a consolidated JSON audit bundle for offline staging records.

@@ -48,12 +48,8 @@ export async function GET() {
       [key: string]: unknown;
     };
     const allowedStatuses = new Set(["LIVE", "DELAYED", "HISTORICAL", "UNAVAILABLE"]);
-    const validatedMarkets = Array.isArray(payload?.markets) ? payload.markets.map((market) => ({
-      market_group: typeof market.market_group === "string" ? market.market_group : "unknown",
-      market_status: typeof market.market_status === "string" ? market.market_status : "UNAVAILABLE",
-      headline: typeof market.headline === "string" ? market.headline : "Provider status unavailable",
-      adapter: market.adapter,
-      quotes: Array.isArray(market.quotes) ? market.quotes.map((raw) => {
+    const validatedMarkets = Array.isArray(payload?.markets) ? payload.markets.map((market) => {
+      const quotes = Array.isArray(market.quotes) ? market.quotes.map((raw) => {
         const quote = raw as Record<string, unknown>;
         const status = typeof quote.status === "string" ? quote.status.toUpperCase() : "UNAVAILABLE";
         const source = typeof quote.source === "string" && quote.source.trim() ? quote.source : null;
@@ -85,12 +81,34 @@ export async function GET() {
           change_pct: provenanceValid && typeof quote.change_pct === "number" && Number.isFinite(quote.change_pct) ? quote.change_pct : null,
           reason: provenanceValid ? (typeof quote.reason === "string" ? quote.reason : null) : "Provider provenance validation failed",
         };
-      }) : [],
-    })) : [];
+      }) : [];
+      const usable = quotes.filter((quote) => quote.status !== "UNAVAILABLE").length;
+      return {
+        market_group: typeof market.market_group === "string" ? market.market_group : "unknown",
+        // A board with no verified quotes must never advertise a positive state,
+        // even when the upstream snapshot still does.
+        market_status: usable === 0 ? "unavailable" :
+          typeof market.market_status === "string" ? market.market_status : "unavailable",
+        headline: typeof market.headline === "string" ? market.headline : "Provider status unavailable",
+        adapter: market.adapter,
+        quotes,
+      };
+    }) : [];
+    // Totals are derived from the validated quotes, not forwarded from upstream:
+    // a rejected quote must not be counted as usable just because upstream did.
+    const allQuotes = validatedMarkets.flatMap((market) => market.quotes);
+    const usableCount = allQuotes.filter((quote) => quote.status !== "UNAVAILABLE").length;
+    const totals = {
+      markets: validatedMarkets.length,
+      quotes: allQuotes.length,
+      usable: usableCount,
+      unavailable: allQuotes.length - usableCount,
+      stale: 0, // Stale observations are downgraded to UNAVAILABLE above.
+    };
     const safePayload = {
       generated_at: typeof payload?.generated_at === "string" ? payload.generated_at : null,
       markets: validatedMarkets,
-      totals: payload?.totals,
+      totals,
     };
     return NextResponse.json(safePayload, {
       headers: { "Cache-Control": "no-store" },

@@ -1,6 +1,8 @@
 import os
 import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -65,6 +67,43 @@ class ServiceStatusTests(unittest.TestCase):
                 result = readiness()
         self.assertEqual(result["status"], "ready")
         self.assertEqual(result["checks"]["storage"]["status"], "low")
+
+    def test_storage_recovery_clears_critical_readiness(self):
+        # Space returning to the database volume must clear a genuine 503;
+        # readiness is recomputed per request, never cached as healthy.
+        def usage(free_bytes: int) -> SimpleNamespace:
+            return SimpleNamespace(total=1_000_000_000, used=1_000_000_000 - free_bytes, free=free_bytes)
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = os.path.join(directory, "status.sqlite")
+            with patch.dict(os.environ, {"MARKET_MIND_DB": database,
+                                         "MARKET_MIND_DISK_MIN_FREE_MB": "512"}):
+                with patch("app.market_store.shutil.disk_usage",
+                           return_value=usage(10 * 1024 * 1024)):
+                    with self.assertRaises(HTTPException) as error:
+                        readiness()
+                self.assertEqual(error.exception.status_code, 503)
+                self.assertEqual(error.exception.detail["checks"]["storage"]["status"], "critical")
+
+                with patch("app.market_store.shutil.disk_usage",
+                           return_value=usage(600 * 1024 * 1024)):
+                    recovered = readiness()
+        self.assertEqual(recovered["status"], "ready")
+        self.assertEqual(recovered["checks"]["storage"]["status"], "ok")
+
+    def test_storage_headroom_checks_the_database_volume_parent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = os.path.join(directory, "status.sqlite")
+            with patch.dict(os.environ, {"MARKET_MIND_DB": database}):
+                with patch("app.market_store.shutil.disk_usage") as disk_usage:
+                    disk_usage.return_value = SimpleNamespace(
+                        total=1_000_000_000, used=400_000_000, free=600_000_000)
+                    market_store.storage_headroom()
+        disk_usage.assert_called_once_with(Path(directory))
+
+    def test_invalid_disk_threshold_falls_back_to_default(self):
+        with patch.dict(os.environ, {"MARKET_MIND_DISK_MIN_FREE_MB": "not-a-number"}):
+            self.assertEqual(market_store._disk_min_free_bytes(), 512 * 1024 * 1024)
 
     def test_readiness_fails_when_the_database_is_not_writable(self):
         with patch("app.market_store.database_readiness", return_value={

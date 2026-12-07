@@ -1,8 +1,8 @@
 """Deterministic routing from workflow node types to shared-core worker profiles.
 
 Worker profiles are metadata templates. This router binds supported workflow
-nodes to deterministic Python handlers; it does not activate 550 independent
-model processes.
+nodes to existing deterministic Python handlers; it does not perform LLM
+inference or activate 550 independent model processes.
 """
 from .workers import list_workers
 
@@ -32,7 +32,7 @@ for _worker in _WORKERS:
 def assign_worker(node_type: str, requested_worker_id: str | None = None) -> dict:
     """Return a validated worker profile and explicit execution boundary."""
     if node_type not in NODE_DEPARTMENTS:
-        raise ValueError(f"No worker routing is defined for workflow node type: {node_type}")
+        raise ValueError(f"No worker routing is defined for node type: {node_type}")
     if requested_worker_id is not None:
         if not isinstance(requested_worker_id, str) or requested_worker_id not in _BY_ID:
             raise ValueError("worker_id must identify a registered worker template")

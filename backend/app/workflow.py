@@ -1,3 +1,4 @@
+
 from collections import defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from time import perf_counter_ns
@@ -239,7 +240,6 @@ def execute_workflow(
         "research_only": True,
     }
 
-
 def _numbers(payload):
     if isinstance(payload, dict):
         for key in ("values", "close", "series"):
@@ -250,12 +250,17 @@ def _numbers(payload):
             if isinstance(payload.get("data"), dict):
                 return _numbers(payload["data"])
             if isinstance(payload.get("value"), (int, float)):
-                return [float(payload["value"])]
-    if not isinstance(payload, list) or not payload:
-        raise ValueError("Expected a non-empty numeric series.")
-    values = [float(value) for value in payload]
-    if any(not math.isfinite(value) for value in values):
-        raise ValueError("Series values must be finite.")
+                payload = [payload["value"]]
+            else:
+                raise ValueError("Expected numeric values, close or series.")
+    if not isinstance(payload, list):
+        raise ValueError("Expected a list of numeric values.")
+    try:
+        values = [float(value) for value in payload]
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Dataset contains non-numeric values.") from exc
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError("Dataset contains non-finite values.")
     return values
 
 

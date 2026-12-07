@@ -9,6 +9,8 @@ import math
 
 CONTRACT_VERSION = "1.0.0"
 
+# Shape names are intentionally small and stable; numerical domain validation
+# remains in workflow._numbers and the indicator implementations.
 _CONTRACTS = {
     "market_input": {
         "input": {"kind": "numeric_series_or_object", "required": False},
@@ -58,7 +60,7 @@ _CONTRACTS = {
 def get_worker_contract(node_type: str) -> dict:
     """Return a defensive copy of the versioned contract for a node type."""
     if node_type not in _CONTRACTS:
-        raise ValueError(f"No worker contract is defined for workflow node type: {node_type}")
+        raise ValueError(f"No worker contract is defined for node type: {node_type}")
     return {
         "contract_version": CONTRACT_VERSION,
         "node_type": node_type,
@@ -78,13 +80,21 @@ def validate_worker_input(node_type: str, payload) -> None:
             raise ValueError(f"{node_type} input series must be a list")
         for index, value in enumerate(values):
             if isinstance(value, bool) or not isinstance(value, (int, float)):
-                raise ValueError(f"{node_type} input series item {index} must be a number")
+                raise ValueError(
+                    f"{node_type} input series item {index} must be a number"
+                )
             try:
                 finite = math.isfinite(float(value))
             except (OverflowError, ValueError):
                 finite = False
             if not finite:
-                raise ValueError(f"{node_type} input series item {index} must be finite")
+                raise ValueError(
+                    f"{node_type} input series item {index} must be finite"
+                )
+
+    if isinstance(payload, list):
+        validate_series(payload)
+        return
 
     if node_type == "market_structure":
         required = ("high", "low", "close")
@@ -100,9 +110,6 @@ def validate_worker_input(node_type: str, payload) -> None:
             validate_series(values)
         return
 
-    if isinstance(payload, list):
-        validate_series(payload)
-        return
     for key in ("values", "close", "series"):
         if key in payload:
             validate_series(payload[key])
@@ -121,7 +128,9 @@ def validate_worker_input(node_type: str, payload) -> None:
         if not finite:
             raise ValueError(f"{node_type} input value must be finite")
         return
-    raise ValueError(f"{node_type} input object must contain values, close, series, data, or value")
+    raise ValueError(
+        f"{node_type} input object must contain values, close, series, data, or value"
+    )
 
 
 def validate_worker_output(node_type: str, output) -> None:
@@ -162,13 +171,19 @@ def validate_worker_output(node_type: str, output) -> None:
 
 
 def validate_evidence_provenance(evidence) -> None:
-    """Validate optional source provenance before a workflow handler consumes it."""
+    """Validate optional source provenance before a workflow handler consumes it.
+
+    Provenance remains optional until every supported provider can supply it;
+    when present, malformed or timezone-naive metadata is rejected.
+    """
     if not isinstance(evidence, dict):
         raise ValueError("Evidence provenance must be an object")
     required = ("input_source", "retrieval_timestamp", "quality_status")
     missing = [key for key in required if key not in evidence]
     if missing:
-        raise ValueError("Evidence provenance is missing required fields: " + ", ".join(missing))
+        raise ValueError(
+            "Evidence provenance is missing required fields: " + ", ".join(missing)
+        )
     source = evidence["input_source"]
     if (not isinstance(source, str) or not source.strip() or len(source.strip()) > 200
             or any(ord(char) < 32 for char in source)
@@ -183,6 +198,5 @@ def validate_evidence_provenance(evidence) -> None:
         raise ValueError("Evidence provenance retrieval_timestamp must be valid ISO-8601") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("Evidence provenance retrieval_timestamp must include a timezone")
-    quality = evidence["quality_status"]
-    if not isinstance(quality, str) or quality.strip().lower() not in {"pass", "warn", "fail", "insufficient"}:
-        raise ValueError("Evidence provenance quality_status is invalid")
+    if evidence["quality_status"] not in ("pass", "warn", "fail", "unknown"):
+        raise ValueError("Evidence provenance quality_status must be pass, warn, fail, or unknown")

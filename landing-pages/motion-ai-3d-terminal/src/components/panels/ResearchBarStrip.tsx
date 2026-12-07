@@ -4,16 +4,22 @@ import { formatUtcClock } from "@/lib/ui";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 
 /**
- * Optional research-feed strip. Rendered only when the server opted in via
- * MARKET_MIND_RESEARCH_DB. Every label states provenance and staleness; this
- * is publicly sourced 15m research data, never execution-grade live prices.
+ * Historical research-feed strip. Provenance, interval and staleness are
+ * derived from the returned observations; the label never implies live data.
  */
 export function ResearchBarStrip({ data }: { data: ResearchBarsResult }) {
   if (!data.enabled) return null;
   const latest = new Map<string, (typeof data.bars)[number]>();
   for (const bar of data.bars) {
-    if (!latest.has(bar.symbol)) latest.set(bar.symbol, bar);
+    const prior = latest.get(bar.symbol);
+    if (!prior || Date.parse(bar.timestamp) > Date.parse(prior.timestamp)) {
+      latest.set(bar.symbol, bar);
+    }
   }
+  const example = data.bars[0];
+  const interval = example?.interval ?? "historical";
+  const sources = [...new Set(data.bars.map((bar) => bar.source))];
+  const sourceLabel = sources.length ? sources.join(", ") : "provider source unavailable";
   return (
     <div
       role="status"
@@ -22,7 +28,7 @@ export function ResearchBarStrip({ data }: { data: ResearchBarsResult }) {
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[8.5px] uppercase tracking-[0.14em]">
         <span className="text-amber-200/90">
-          research bars · binance-public · 15m · not live/execution-grade
+          historical research · {sourceLabel} · {interval} · not live/execution-grade
         </span>
         {data.stale ? (
           <span className="text-rose-300">stale — last retrieval older than 60 min</span>

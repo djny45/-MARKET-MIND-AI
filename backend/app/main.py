@@ -51,7 +51,7 @@ from .research_quality_eval import evaluate_research_draft
 from .research_evidence_audit import audit_evidence
 from .research_citation_audit import audit_claim_citations
 from .research_benchmark import run_offline_research_benchmark
-from .skill_catalog import list_skills, load_skill, build_skill_protocol
+from .skill_catalog import load_skill, build_skill_protocol
 from .n8n_workflow_validation import validate_n8n_workflow
 from .n8n_workflow_lifecycle import submit_agent_workflow_draft, get_agent_workflow_draft, list_agent_workflow_drafts, record_agent_workflow_review
 from .n8n_workflow_authoring import generate_n8n_workflow
@@ -171,38 +171,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(agent_council_router)
-
-
-def _init_paper_trading(app: FastAPI) -> None:
- """Initialize the virtual-paper subsystem only after explicit opt-in."""
- from .paper_trading.config import VirtualCapitalConfig
-
- config = VirtualCapitalConfig.from_env()
- if not config.enabled:
-  app.state.paper_broker = None
-  app.state.paper_trader = None
-  return
-
- try:
-  from .paper_trading.api import register_paper_routes
-  from .paper_trading.engine import VirtualBroker
-  from .paper_trading.live import LivePaperTrader
-
-  broker = VirtualBroker()
-  broker.initialize_all_portfolios()
-  app.state.paper_broker = broker
-  app.state.paper_trader = None
-  register_paper_routes(app, broker)
-  try:
-   trader = LivePaperTrader(broker)
-   trader.start()
-   app.state.paper_trader = trader
-  except Exception:
-   app.state.paper_trader = None  # never let trading-loop startup kill the API
- except Exception:
-  # Paper trading must never take down the research API.
-  app.state.paper_broker = None
-  app.state.paper_trader = None
 
 
 def recover_stale_tasks_on_startup():
@@ -1074,7 +1042,12 @@ def readiness():
  """Report whether required local storage is reachable, writable and not full."""
  database = market_store.database_readiness()
  storage = market_store.storage_headroom()
- ready = database["status"] == "ready" and storage["status"] != "critical"
+ # Fail closed: only an affirmatively healthy (``ok``) or warning (``low``)
+ # storage probe keeps readiness green. ``critical`` and an unverifiable
+ # ``unknown`` probe both mean the host cannot prove it has disk headroom, so
+ # the service must not advertise itself as ready. ``unknown`` carries the
+ # measured filesystem too, so an operator can see which volume failed.
+ ready = database["status"] == "ready" and storage["status"] in {"ok", "low"}
  checks = {"database": database, "storage": storage}
  result = {
   "status": "ready" if ready else "not_ready",
@@ -1172,188 +1145,23 @@ def provider_status():
  }
 
 
+# First incremental router extraction: keeps endpoint ownership in the
+# integration module while preserving the existing path and response contract.
+from .integration_status import router as integration_router
+from .skill_routes import router as skill_router
+
+app.include_router(integration_router)
+app.include_router(skill_router)
+
+
 @app.get("/api/nodes")
 def nodes():
  return {"nodes":list(NODE_TYPES.values())}
 
-@app.get("/api/terminal/five-market")
-@app.get("/api/terminal/four-market")  # Backward-compatible legacy route.
-def four_market_terminal(markets: str | None = None, symbols: str | None = None,
-                          refresh: bool = False):
- """Assemble verified quotes for the five research markets as one board.
+from .terminal_routes import router as terminal_router
 
- Each quote carries its own source, event timestamp, retrieval time and a
- status label bound to operator attestation. A provider failure becomes an
- explicit UNAVAILABLE row: no price is fabricated, interpolated or cached
- from a previous response.
- """
- requested = None
- if markets:
-  requested = [part.strip().lower() for part in markets.split(",") if part.strip()]
-  invalid = [group for group in requested if group not in TERMINAL_MARKET_GROUPS]
-  if invalid:
-   raise HTTPException(status_code=400, detail=(
-    "markets must be a comma-separated subset of " + ",".join(TERMINAL_MARKET_GROUPS)
-   ))
- symbol_map: dict[str, list[str]] | None = None
- if symbols:
-  symbol_map = {}
-  for entry in symbols.split(","):
-   pair = entry.strip()
-   if not pair:
-    continue
-   if ":" not in pair:
-    raise HTTPException(status_code=400,
-     detail="symbols must use market:SYMBOL form, e.g. us:AAPL,india:RELIANCE")
-   group, symbol = (part.strip() for part in pair.split(":", 1))
-   if group not in TERMINAL_MARKET_GROUPS:
-    raise HTTPException(status_code=400, detail=f"unsupported market group: {group}")
-   if not symbol:
-    raise HTTPException(status_code=400, detail="symbol cannot be blank")
-   symbol_map.setdefault(group, []).append(symbol)
-  if sum(len(values) for values in symbol_map.values()) > 40:
-   raise HTTPException(status_code=400, detail="at most 40 symbols may be requested")
- try:
-  sync_reference_catalogue()
-  catalogue = search_instrument_master(limit=200)["instruments"]
- except Exception as exc:  # noqa: BLE001 - surfaced, never silent
-  raise HTTPException(status_code=503, detail=(
-   "instrument master unavailable; refusing to serve an unverified board: "
-   + str(exc)
-  )) from exc
- snapshot = cached_terminal_snapshot(
-  catalogue, market_groups=requested, symbols=symbol_map,
-  attested_sources=attested_data_sources(),
-  ttl_seconds=0 if refresh else 15.0,
- )
- return snapshot
+app.include_router(terminal_router)
 
-@app.get("/api/terminal/five-market/summary")
-@app.get("/api/terminal/four-market/summary")  # Backward-compatible legacy route.
-def four_market_terminal_summary():
- """Compact per-market freshness summary for the terminal header strip."""
- try:
-  sync_reference_catalogue()
-  catalogue = search_instrument_master(limit=200)["instruments"]
- except Exception as exc:  # noqa: BLE001
-  raise HTTPException(status_code=503, detail=(
-   "instrument master unavailable: " + str(exc)
-  )) from exc
- snapshot = cached_terminal_snapshot(
-  catalogue, attested_sources=attested_data_sources(),
- )
- return summarize_terminal(snapshot)
-
-@app.get("/api/terminal/providers")
-def four_market_providers():
- """Declared capabilities of the five market adapters and the label legend."""
- return {
-  "providers": adapter_manifest(),
-  "legend": freshness_legend(),
-  "market_groups": list(TERMINAL_MARKET_GROUPS),
-  "attested_sources": sorted(attested_data_sources()),
-  "credentials_required": any(item["credentials_required"] for item in adapter_manifest()["adapters"]),
-  "execution": {"paper_trading": False, "broker_execution": False, "real_money": False},
- }
-
-@app.post("/api/terminal/cache/clear")
-def clear_four_market_cache(_principal: Any = Depends(require_user_role("operator"))):
- """Force the next terminal request to re-fetch from providers."""
- clear_terminal_cache()
- return {"cleared": True}
-
-
-@app.get("/api/terminal/bars/intervals")
-def terminal_bar_intervals(market_group: str | None = None):
- """Declare which candle intervals each market adapter can actually supply."""
- if market_group is None:
-  return {"intervals": [four_market_interval_support(group)
-                        for group in ("us", "india", "forex", "crypto")],
-          "supported": ["15m", "1h", "4h", "1d"]}
- try:
-  return four_market_interval_support(market_group)
- except ValueError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@app.post("/api/terminal/bars/ingest")
-def terminal_ingest_bars(symbol: str, market_group: str,
-                          interval: str = "1d", limit: int = 100,
-                          venue: str = ""):
- """Fetch and persist normalized OHLCV bars for one four-market instrument.
-
- The response carries full provenance: source, status label, event and
- retrieval timestamps, exchange timezone and any provider warnings. No bar is
- fabricated; an unusable provider response raises an explicit 502.
- """
- try:
-  result = ingest_four_market_bars(
-   symbol, market_group, interval, limit, venue,
-  )
- except (ValueError, FourMarketIngestionError) as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
- except Exception as exc:  # noqa: BLE001 - provider failures are surfaced
-  raise HTTPException(status_code=502, detail=(
-   "four-market provider unavailable or returned invalid data: " + str(exc)
-  )) from exc
- result["requested"] = {
-  "symbol": symbol, "market_group": market_group,
-  "interval": interval, "limit": limit, "venue": venue or None,
- }
- return result
-
-
-@app.get("/api/terminal/bars/analytics")
-def terminal_bar_analytics(symbol: str, interval: str = "1d", limit: int = 200):
-    """Volume and volatility summary from stored bars, using existing indicators."""
-    from .indicators import realized_volatility
-
-    if not symbol.strip() or len(symbol) > 32:
-        raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
-    if interval not in ("15m", "1h", "4h", "1d"):
-        raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
-    if not 1 <= limit <= 5000:
-        raise HTTPException(status_code=400, detail="limit must be between 1 and 5000")
-    history = market_store.get_bars(symbol, interval, limit)
-    closes = [bar["close"] for bar in history["bars"] if bar.get("close")]
-    volumes = [bar["volume"] for bar in history["bars"] if bar.get("volume")]
-    average_volume = sum(volumes) / len(volumes) if volumes else None
-    return {
-        "symbol": symbol.upper(), "interval": interval,
-        "observation_count": history["count"],
-        "source": history["source"], "status": history["status"],
-        "realized_volatility": realized_volatility(closes) if len(closes) >= 2 else None,
-        "average_volume": average_volume,
-        "max_volume": max(volumes) if volumes else None,
-        "volume_note": (
-            "Volume=0 may mean the provider did not supply volume. "
-            "Realized volatility is descriptive, not a forecast."
-        ),
-        "execution": {"broker_execution": False, "real_money": False},
-    }
-
-
-@app.get("/api/terminal/bars/history")
-def terminal_bar_history(symbol: str, interval: str = "1d", limit: int = 500):
- """Read stored OHLCV bars with source/status provenance for the terminal chart."""
- if not symbol.strip() or len(symbol) > 32:
-  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
- if interval not in ("15m", "1h", "4h", "1d"):
-  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
- if not 1 <= limit <= 5000:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 5000")
- payload = market_store.get_bars(symbol, interval, limit)
- payload["data_status_labels"] = ["LIVE", "DELAYED", "HISTORICAL", "SYNTHETIC", "UNAVAILABLE"]
- payload["execution"] = {
-  "paper_trading": False, "broker_execution": False, "real_money": False,
- }
- return payload
-
-
-@app.get("/api/terminal/provider-policy")
-def terminal_provider_policy():
- """Declared rate-limit, cache and retry policy. Never claims limit bypass."""
- return PROVIDER_LIMITER.status()
 
 # ---- Exchange intelligence (extends the existing provider registry) -------
 
@@ -1394,6 +1202,14 @@ def okx_derivatives_intelligence(symbol: str = "BTC-USDT-SWAP"):
 
  return funding_open_interest(symbol)
 
+
+@app.get("/api/intelligence/hyperliquid/derivatives")
+def hyperliquid_derivatives_intelligence(symbol: str = "BTC"):
+ """Public Hyperliquid funding and open interest for one perpetual asset."""
+ from .exchange_intelligence import hyperliquid_funding_open_interest
+
+ return hyperliquid_funding_open_interest(symbol)
+
 @app.get("/api/intelligence/okx/depth")
 def okx_depth_intelligence(symbol: str = "BTC-USDT", depth: int = 20):
  """Public OKX depth summary. Resting orders, not executed trades."""
@@ -1423,6 +1239,81 @@ def gold_intelligence():
   "gold futures. No synthetic gold price is generated when data is unavailable."
  )
  return payload
+
+
+@app.get("/api/intelligence/gold/venues")
+def gold_venue_intelligence():
+ """Distinct gold perpetual and tokenized-gold venue snapshots.
+
+ Perpetual, XAUT and PAXG are separate instrument classes and are never merged
+ into a synthetic spot-gold price.
+ """
+ from .exchange_intelligence import gold_venue_quotes
+
+ return gold_venue_quotes()
+
+
+@app.get("/api/intelligence/backup-sources")
+def backup_sources_manifest():
+ """Static catalogue of verified public, keyless backup data sources.
+
+ Performs no network I/O. Use ``/api/intelligence/backup-sources/probe`` for a
+ bounded reachability check.
+ """
+ from .public_data_backups import backup_manifest
+
+ return backup_manifest()
+
+
+@app.get("/api/intelligence/backup-sources/probe")
+def backup_sources_probe(timeout: float = 8.0, workers: int = 8):
+ """Bounded, concurrent reachability probe of the backup sources.
+
+ Reachability is not an entitlement, a price feed or a live claim.
+ """
+ from .public_data_backups import probe_backup_sources
+
+ try:
+  return probe_backup_sources(timeout=timeout, max_workers=workers)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/intelligence/backup/commodities")
+def commodities_backup_quote(symbol: str = "GC=F"):
+ """Public listed-futures quote backup, explicitly not a spot substitute.
+
+ Unmapped symbols (including spot references such as XAUUSD) return an
+ explicit UNAVAILABLE quote. No bid/ask is invented when the provider omits it.
+ """
+ from .public_data_backups import yahoo_futures_quote
+
+ return yahoo_futures_quote(symbol).to_payload()
+
+
+@app.get("/api/intelligence/macro/backup")
+def macro_backup_series(source: str = "worldbank", country: str = "US",
+                        indicator: str = "NY.GDP.MKTP.CD", limit: int = 20):
+ """Keyless official macro series backup: worldbank, imf or treasury.
+
+ Each observation keeps its published period label; no intraday event time is
+ invented for a periodic series.
+ """
+ from .macro_backups import imf_series, treasury_series, world_bank_series
+ from .provider_adapters import ProviderError
+
+ try:
+  if source == "worldbank":
+   return world_bank_series(country, indicator, limit)
+  if source == "imf":
+   return imf_series(country, indicator, limit)
+  if source == "treasury":
+   return treasury_series(limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ except ProviderError as exc:
+  raise HTTPException(status_code=502, detail=str(exc)) from exc
+ raise HTTPException(status_code=400, detail="source must be one of worldbank, imf, treasury")
 
 @app.get("/api/intelligence/order-flow")
 def order_flow_intelligence(interval: str = "1d", limit: int = 200):
@@ -1587,16 +1478,21 @@ def okx_market_structure():
 
 @app.get("/api/intelligence/deribit/options")
 def deribit_options_research():
- """Deribit public options metadata, DVOL index and perpetual summary."""
+ """Deribit public options chain, DVOL index and perpetual summary."""
  from .exchange_intelligence import (
-  deribit_options_summary, deribit_perpetual_summary, deribit_volatility_index,
+  deribit_options_chain, deribit_options_summary, deribit_perpetual_summary,
+  deribit_volatility_index,
  )
 
  return {
   "options": deribit_options_summary(),
+  "chain": deribit_options_chain(),
   "dvol": deribit_volatility_index(),
   "perpetual": deribit_perpetual_summary(),
-  "note": "Instrument metadata and published indices only; no IV surface is invented.",
+  "note": (
+   "Public book-summary snapshots and published indices only; mark IV is "
+   "provider-published and no IV surface or Greeks are invented."
+  ),
   "execution": {"broker_execution": False, "real_money": False},
  }
 
@@ -1607,6 +1503,16 @@ def fx_reference_rate():
  from .exchange_intelligence import coinbase_usd_inr_reference
 
  return coinbase_usd_inr_reference()
+
+
+@app.get("/api/intelligence/coinbase/trades")
+def coinbase_trades_snapshot(limit: int = 20):
+ """Bounded public Coinbase BTC-USD trade snapshot, not a live stream."""
+ from .exchange_intelligence import coinbase_recent_trades
+
+ if not 1 <= limit <= 100:
+  raise HTTPException(status_code=400, detail="limit must be between 1 and 100")
+ return coinbase_recent_trades(limit)
 
 
 @app.get("/api/intelligence/order-book/replay")
@@ -2568,23 +2474,6 @@ def workers(department: str | None = None, limit: int = 550):
  if department: items=[w for w in items if w["department"]==department]
  return {"count":len(items[:max(1,min(limit,550))]),"workers":items[:max(1,min(limit,550))]}
 
-
-@app.get("/api/skills")
-def skills():
- """List the allowlisted research playbooks available to worker profiles."""
- return {"count": len(list_skills()), "skills": list_skills(),
-         "execution": {"paper_trading": False, "broker_execution": False}}
-
-
-@app.get("/api/skills/{skill_id}")
-def skill_detail(skill_id: str):
- """Load one allowlisted research playbook; unknown or broker skills are rejected."""
- try:
-  return load_skill(skill_id)
- except KeyError as exc:
-  raise HTTPException(status_code=404, detail="Research skill not found") from exc
- except FileNotFoundError as exc:
-  raise HTTPException(status_code=404, detail="Research skill file is unavailable") from exc
 
 @app.post("/api/n8n/workflows/generate")
 def generate_n8n_workflow_draft(request: N8NWorkflowGenerateRequest):
@@ -3727,15 +3616,6 @@ def resume_workflow_run(run_id: str):
  }
  replay["resume_note"] = "Completed nodes from the last durable layer checkpoint were restored; incomplete nodes were scheduled again."
  return replay
-
-
-@app.get("/api/workers/{worker_id}/research-quality-dashboard")
-def get_worker_research_quality_dashboard(worker_id: str, limit: int = 100):
- """Combine staging gate, paired regression, provenance, and repeatability summaries."""
- try:
-  return summarize_research_quality_dashboard(worker_id, limit)
- except ValueError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/workers/{worker_id}/staging-experiments/audit-export")

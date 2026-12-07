@@ -5,6 +5,7 @@ from app.data_licensing_gate import (
     LICENSED_PROVIDERS,
     PENDING_LICENSE_REVIEW,
     AUTHORIZED,
+    ALLTICK_POLICY,
     DataLicensingGate,
 )
 
@@ -31,6 +32,15 @@ class DataLicensingGateTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     gate.policy(source)
 
+    def test_alltick_is_pending_until_entitlement_and_display_rights_are_verified(self):
+        gate = DataLicensingGate(license_review_completed=True)
+        result = gate.validate("alltick-websocket")
+        self.assertEqual(result["status"], PENDING_LICENSE_REVIEW)
+        self.assertFalse(result["authorized"])
+        self.assertFalse(gate.is_authorized("alltick-websocket"))
+        self.assertEqual(gate.policy("alltick-websocket"), ALLTICK_POLICY)
+        self.assertIn("written", result["reason"])
+
     def test_unknown_provider_rejected(self):
         with self.assertRaises(ValueError):
             DataLicensingGate().policy("made-up-provider")
@@ -44,13 +54,15 @@ class DataLicensingGateTests(unittest.TestCase):
         from app.data_licensing_gate import PUBLIC_RESEARCH_SOURCES
 
         self.assertEqual(
-            set(manifest["pending_license_review"]), set(PUBLIC_RESEARCH_SOURCES)
+            set(manifest["pending_license_review"]), set(PUBLIC_RESEARCH_SOURCES) | {"alltick-websocket"}
         )
         self.assertFalse(manifest["broker_execution"])
         self.assertTrue(manifest["research_only"])
         self.assertTrue(set(LICENSED_PROVIDERS).issubset(set(manifest["authorized"])))
         self.assertIn("tredye-live-json", manifest["unauthorized_sources"])
         self.assertIn("tredye-cfno-okx", manifest["unauthorized_sources"])
+        self.assertIn("alltick-websocket", manifest["pending_license_review"])
+        self.assertEqual(manifest["evaluation_only_sources"], ["alltick-websocket"])
 
 
 if __name__ == "__main__":

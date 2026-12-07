@@ -33,12 +33,26 @@ from typing import Any
 
 from . import market_store
 from .market_data import DataStatus, MarketDataBatch, OHLCVBar
+from .market_quotes import STATUS_LABELS
 from .provider_adapters import ADAPTERS, ProviderError
 
 # The limiter is imported at call sites, not here, so tests can replace it and
 # so a cache reset always affects the live policy instance.
 
 SUPPORTED_INTERVALS: tuple[str, ...] = ("15m", "1h", "4h", "1d")
+# Intervals each provider can honour without relabelling a different candle.
+# Yahoo exposes native 15m/1h/1d; it has no 4h interval, and we never label
+# its 1h candles as 4h. CoinGecko remains explicitly mapped by _COINGECKO_DAYS.
+_MARKET_INTERVALS: dict[str, tuple[str, ...]] = {
+    "us": ("15m", "1h", "1d"),
+    "india": ("15m", "1h", "1d"),
+    "forex": ("1d",),
+    "crypto": SUPPORTED_INTERVALS,
+}
+
+#: Market groups with an OHLCV bar adapter. The commodities adapter is a
+#: quote-snapshot adapter only; it must not be advertised as a candle source.
+BAR_MARKET_GROUPS: tuple[str, ...] = ("us", "india", "forex", "crypto")
 
 # CoinGecko OHLC accepts day counts, not arbitrary interval strings. We map
 # only the intervals we can honour without fabricating candles.
@@ -75,10 +89,20 @@ def _provider_symbol(symbol: str, market_group: str, venue: str = "") -> str:
     return normalized
 
 
-def _validate_interval(interval: str) -> str:
+_INTERVAL_NOTE_SUFFIX = "; 4h is not supported because it is not provider-native"
+
+
+def _validate_interval(interval: str, market_group: str | None = None) -> str:
     value = interval.strip().lower()
     if value not in SUPPORTED_INTERVALS:
         raise ValueError("interval must be one of 15m,1h,4h,1d")
+    if market_group is not None:
+        allowed = _MARKET_INTERVALS[market_group]
+        if value not in allowed:
+            raise ValueError(
+                f"{market_group} supports intervals: {', '.join(allowed)}"
+                + (_INTERVAL_NOTE_SUFFIX if value == "4h" else "")
+            )
     return value
 
 
@@ -263,12 +287,26 @@ def ingest_bars(
     venue: str = "",
     *,
     store: bool = True,
+    allow_fallback: bool = False,
 ) -> dict[str, Any]:
-    """Fetch, normalize and (optionally) store OHLCV bars for one instrument."""
+    """Fetch, normalize and (optionally) store OHLCV bars for one instrument.
+
+    ``allow_fallback`` opts into the verified public backup adapters
+    (:mod:`public_data_backups`) when the primary provider fails. It is off by
+    default so unit tests and callers keep the strict single-provider contract.
+    """
     group = market_group.strip().lower()
-    if group not in ADAPTERS:
-        raise ValueError("market_group must be one of india, us, crypto, forex")
-    value = _validate_interval(interval)
+    if group not in BAR_MARKET_GROUPS:
+        raise ValueError(
+            "OHLCV bars are available only for india, us, crypto and forex; "
+            "commodities has quote snapshots only"
+        )
+    try:
+        value = _validate_interval(interval, group)
+    except ValueError as exc:
+        if group == "forex":
+            raise IngestionError(str(exc)) from exc
+        raise
     if not 1 <= limit <= 5000:
         raise ValueError("limit must be between 1 and 5000")
     if not symbol.strip() or len(symbol) > 32:
@@ -278,9 +316,41 @@ def ingest_bars(
         if group in ("us", "india"):
             batch = _yahoo_bars(symbol, value, group, venue, limit)
         elif group == "forex":
-            batch = _ecb_bars(symbol, value, limit)
+            if value != "1d":
+                raise IngestionError("ECB reference rates support only the 1d interval")
+            try:
+                batch = _ecb_bars(symbol, value, limit)
+            except (IngestionError, ProviderError) as primary:
+                if not allow_fallback:
+                    raise
+                from .public_data_backups import frankfurter_bars
+
+                try:
+                    batch = frankfurter_bars(symbol, "1d", limit)
+                except Exception as backup:  # noqa: BLE001 - surface both failures
+                    raise IngestionError(
+                        f"ECB failed ({primary}); Frankfurter backup also failed ({backup})"
+                    ) from backup
+                batch = batch.model_copy(update={"warnings": batch.warnings + [
+                    f"Primary ECB source failed; used Frankfurter backup: {primary}"
+                ]})
         else:
-            batch = _coingecko_bars(symbol, value, limit)
+            try:
+                batch = _coingecko_bars(symbol, value, limit)
+            except (IngestionError, ProviderError) as primary:
+                if not allow_fallback:
+                    raise
+                from .public_data_backups import binance_klines_bars
+
+                try:
+                    batch = binance_klines_bars(symbol, value, limit)
+                except Exception as backup:  # noqa: BLE001 - surface both failures
+                    raise IngestionError(
+                        f"CoinGecko failed ({primary}); Binance backup also failed ({backup})"
+                    ) from backup
+                batch = batch.model_copy(update={"warnings": batch.warnings + [
+                    f"Primary CoinGecko source failed; used Binance backup: {primary}"
+                ]})
     except IngestionError as exc:
         raise IngestionError(str(exc)) from exc
 
@@ -292,8 +362,9 @@ def ingest_bars(
         "venue": venue or None,
         "interval": batch.interval,
         "source": batch.source,
+        "provider": batch.source,
         "status": batch.status.value,
-        "status_label": "HISTORICAL",
+        "status_label": STATUS_LABELS[batch.status],
         "retrieved_at": batch.retrieved_at.isoformat(),
         "observation_count": len(batch.bars),
         "first_timestamp": batch.bars[0].timestamp.isoformat() if batch.bars else None,
@@ -310,15 +381,19 @@ def ingest_bars(
 
 def interval_support(market_group: str) -> dict[str, Any]:
     group = market_group.strip().lower()
-    if group not in ADAPTERS:
-        raise ValueError("market_group must be one of india, us, crypto, forex")
-    if group == "forex":
-        supported, note = ("1d",), "ECB publishes one fixing per business day."
-    else:
-        supported, note = SUPPORTED_INTERVALS, (
-            "CoinGecko OHLC uses day-based windows mapped to these intervals."
-            if group == "crypto" else "Yahoo chart endpoint supports these intervals."
+    if group not in BAR_MARKET_GROUPS:
+        raise ValueError(
+            "OHLCV bars are available only for india, us, crypto and forex; "
+            "commodities has quote snapshots only"
         )
+    supported = _MARKET_INTERVALS[group]
+    notes = {
+        "us": "Yahoo native intervals only; 4h is unavailable because 1h bars are not relabelled as 4h.",
+        "india": "Yahoo native intervals only; 4h is unavailable because 1h bars are not relabelled as 4h.",
+        "forex": "ECB publishes one fixing per business day.",
+        "crypto": "CoinGecko OHLC uses day-based windows mapped to these intervals.",
+    }
+    note = notes[group]
     return {
         "market_group": group,
         "source": ADAPTERS[group].capability.name,

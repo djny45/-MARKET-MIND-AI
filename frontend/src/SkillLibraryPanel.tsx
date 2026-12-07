@@ -13,11 +13,18 @@ type SkillDetail = Skill & {
   content?: string
   broker_execution?: boolean
 }
+type IntegrityReport = {
+  catalog_skills: number
+  reference_skills: number
+  workers: number
+  total_issues: number
+}
 
 type Props = { api: string }
 
 export default function SkillLibraryPanel({ api }: Props) {
   const [skills, setSkills] = useState<Skill[]>([])
+  const [integrity, setIntegrity] = useState<IntegrityReport | null>(null)
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState('all')
   const [selected, setSelected] = useState<SkillDetail | null>(null)
@@ -33,6 +40,15 @@ export default function SkillLibraryPanel({ api }: Props) {
       const body = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(body.detail || `Skill catalogue failed (${response.status})`)
       setSkills(Array.isArray(body.skills) ? body.skills : [])
+      // Integrity is a separate read-only audit; its absence must not hide
+      // the catalog itself.
+      try {
+        const auditResponse = await apiFetch(`${api}/api/skills/integrity`, { credentials: 'include' })
+        if (auditResponse.ok) setIntegrity(await auditResponse.json() as IntegrityReport)
+        else setIntegrity(null)
+      } catch {
+        setIntegrity(null)
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Skill catalogue unavailable')
     } finally {
@@ -80,6 +96,12 @@ export default function SkillLibraryPanel({ api }: Props) {
       <div className="overview-status">
         <span>{skills.length} REGISTERED SKILLS</span>
         <span>{skills.filter(skill => skill.available).length} AVAILABLE</span>
+        {integrity ? <span>{integrity.workers} WORKER TEMPLATES</span> : null}
+        {integrity ? (
+          <span>{integrity.total_issues === 0 ? 'INTEGRITY CLEAN' : `${integrity.total_issues} INTEGRITY ISSUES`}</span>
+        ) : (
+          <span>INTEGRITY UNAVAILABLE</span>
+        )}
         <span>ALLOWLISTED CONTENT ONLY</span>
         <span>BROKER EXECUTION DISABLED</span>
       </div>

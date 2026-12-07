@@ -711,6 +711,112 @@ class CommoditiesAdapter(_HttpAdapter):
         )
 
 
+
+# AllTick wire-protocol validation only. This parser is intentionally transport-
+# independent: it consumes decoded JSON objects and does not open sockets,
+# authorize quotes, or publish prices.
+ALLTICK_GENERAL_MARKET_CODES = frozenset({
+    "BTCUSDT", "ETHUSDT", "SOLUSDT", "EURUSD", "USDJPY", "GBPUSD",
+    "GOLD", "Silver", "UKOIL", "USOIL",
+})
+ALLTICK_STOCK_CODES = frozenset({"AAPL.US", "MSFT.US"})
+
+
+def parse_alltick_tick(
+    message: Any,
+    *,
+    expected_symbols: Iterable[str],
+    retrieved_at: datetime | None = None,
+    max_age_seconds: int = 60,
+    max_future_skew_seconds: int = 5,
+) -> dict[str, Any]:
+    """Validate one AllTick server-pushed cmd_id=22998 tick.
+
+    Official protocol directions: 22004 is the client subscription request,
+    22005 its acknowledgement, and 22998 the server-pushed trade tick.
+    This validator consumes decoded JSON only; it does not open sockets,
+    authorize quotes, or publish prices.
+    """
+    if not isinstance(message, dict):
+        raise ProviderError("AllTick message must be a JSON object")
+    if message.get("cmd_id") != 22998:
+        raise ProviderError("AllTick message is not a server tick update (cmd_id 22998)")
+    data = message.get("data")
+    if not isinstance(data, dict):
+        raise ProviderError("AllTick tick omitted its data object")
+    symbol = data.get("code")
+    if not isinstance(symbol, str) or not symbol:
+        raise ProviderError("AllTick tick omitted its instrument code")
+    allowed = {item for item in expected_symbols if isinstance(item, str)}
+    if symbol not in allowed:
+        raise ProviderError("AllTick tick returned an unsubscribed instrument")
+    raw_price = data.get("price")
+    if isinstance(raw_price, bool) or not isinstance(raw_price, (int, float, str)):
+        raise ProviderError("AllTick tick price must be a numeric value or numeric string")
+    try:
+        price = float(raw_price)
+    except (TypeError, ValueError):
+        raise ProviderError("AllTick tick price must be numeric") from None
+    if not math.isfinite(price) or price <= 0:
+        raise ProviderError("AllTick tick price must be finite and positive")
+    raw_stamp = data.get("tick_time")
+    if isinstance(raw_stamp, bool) or not isinstance(raw_stamp, int) or raw_stamp <= 0:
+        raise ProviderError("AllTick tick_time must be a positive integer in milliseconds")
+    now = retrieved_at or _utc_now()
+    if not _aware_datetime(now):
+        raise ProviderError("AllTick retrieval timestamp must be timezone-aware")
+    try:
+        event_at = datetime.fromtimestamp(raw_stamp / 1000.0, tz=timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        raise ProviderError("AllTick tick_time is outside the supported timestamp range") from None
+    age = (now.astimezone(timezone.utc) - event_at).total_seconds()
+    if age < -max_future_skew_seconds:
+        raise ProviderError("AllTick tick timestamp is too far in the future")
+    if age > max_age_seconds:
+        raise ProviderError("AllTick tick is stale")
+    return {
+        "symbol": symbol,
+        "last": price,
+        "timestamp": event_at,
+        "retrieved_at": now.astimezone(timezone.utc),
+        "status": DataStatus.HISTORICAL,
+        "source": "alltick-websocket",
+    }
+
+
+def _aware_datetime(value: datetime) -> bool:
+    return value.tzinfo is not None and value.utcoffset() is not None
+
+
+class AllTickConnectionManager:
+    """Not implemented: AllTick is intentionally unavailable pending licence review.
+
+    This explicit fail-closed boundary prevents an unverified provider from
+    entering the normalized quote registry. A future implementation must add
+    a single backend-owned WebSocket lifecycle, protocol validation, heartbeat,
+    reconnect pacing and deterministic mock tests before registration.
+    """
+
+    provider_name = "alltick-websocket"
+
+    def __init__(self, *, enabled: bool = False) -> None:
+        self.enabled = bool(enabled)
+
+    def status(self) -> dict[str, Any]:
+        from .data_licensing_gate import DataLicensingGate
+
+        policy = DataLicensingGate().validate(self.provider_name)
+        return {
+            "provider": self.provider_name,
+            "status": "disabled",
+            "enabled": False,
+            "connection_state": "not_started",
+            "authorized": policy["authorized"],
+            "reason": policy["reason"],
+            "credential_configured": bool(os.getenv("ALLTICK_API_TOKEN")),
+        }
+
+
 # ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------

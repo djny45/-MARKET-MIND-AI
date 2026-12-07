@@ -207,7 +207,7 @@ export function FiveMarketQuotes() {
                   <div className="mt-0.5 text-[8px] text-muted">Retrieved: {formatTime(quote.retrieved_at)}</div>
                   {quote.stale ? <div className="mt-1 font-mono text-[8px] text-amber-200">STALE OBSERVATION</div> : null}
                   {quote.reason ? <div className="mt-1 text-[8px] leading-relaxed text-rose-200">{quote.reason}</div> : null}
-                  {!hasValidProvenance(quote) ? (
+                  {quote.last != null && Number.isFinite(quote.last) && quote.last > 0 && !hasValidProvenance(quote) ? (
                     <div className="mt-1 text-[8px] text-muted">Price withheld: source or timestamp validation failed.</div>
                   ) : null}
                 </div>

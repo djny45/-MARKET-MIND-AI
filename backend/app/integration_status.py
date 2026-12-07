@@ -14,6 +14,8 @@ import os
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from fastapi import APIRouter
+
 
 @dataclass(frozen=True)
 class IntegrationCredential:
@@ -83,3 +85,12 @@ def integration_status() -> dict[str, Any]:
             "returned or logged."
         ),
     }
+
+
+router = APIRouter()
+
+
+@router.get("/api/integrations/status")
+def external_integration_status() -> dict[str, Any]:
+    """Masked credential presence. No secret value or provider call."""
+    return integration_status()

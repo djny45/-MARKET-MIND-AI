@@ -1132,16 +1132,11 @@ def provider_status():
  }
 
 
-@app.get("/api/integrations/status")
-def external_integration_status():
- """Masked credential presence for optional Exocharts/Market Lab access.
+# First incremental router extraction: keeps endpoint ownership in the
+# integration module while preserving the existing path and response contract.
+from .integration_status import router as integration_router
 
- Only boolean presence is returned. No key value, price or live claim is
- exposed, and no provider endpoint is called.
- """
- from .integration_status import integration_status
-
- return integration_status()
+app.include_router(integration_router)
 
 
 @app.get("/api/nodes")

@@ -247,7 +247,7 @@ def _coingecko_bars(symbol: str, interval: str, limit: int) -> MarketDataBatch:
     bars = bars[-limit:]
     return MarketDataBatch(
         symbol=symbol.strip().upper(), interval=interval, status=DataStatus.HISTORICAL,
-        source=ADAPTERS["crypto"].capability.name,
+        source=ADAPTERS["crypto_aggregated"].capability.name,
         retrieved_at=datetime.now(timezone.utc), bars=bars,
         warnings=[
             "CoinGecko OHLC is an aggregated cross-venue snapshot, not one venue's tape.",
@@ -396,7 +396,7 @@ def interval_support(market_group: str) -> dict[str, Any]:
     note = notes[group]
     return {
         "market_group": group,
-        "source": ADAPTERS[group].capability.name,
+        "source": (ADAPTERS["crypto_aggregated"] if group == "crypto" else ADAPTERS[group]).capability.name,
         "supported_intervals": list(supported),
         "exchange_timezone": EXCHANGE_TIMEZONES.get(group),
         "note": note,

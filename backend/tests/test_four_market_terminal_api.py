@@ -31,6 +31,8 @@ def _offline():
               side_effect=ProviderError("offline")),
         patch("app.provider_adapters.CoinGeckoCryptoAdapter._get_json",
               side_effect=ProviderError("offline")),
+        patch("app.provider_adapters.BinanceCryptoAdapter._get_json",
+              side_effect=ProviderError("offline")),
     ]
 
 

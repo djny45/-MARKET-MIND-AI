@@ -29,6 +29,25 @@ class DataStatusAttestationTests(unittest.TestCase):
         self.assertTrue(status_allowed_for_source(DataStatus.SYNTHETIC, "manual-review"))
         self.assertFalse(status_allowed_for_source(DataStatus.LIVE, "synthetic-fixture"))
 
+    def test_reserved_fixture_source_cannot_be_promoted_even_when_attested(self):
+        attested = frozenset({"synthetic-fixture"})
+        for status in (
+            DataStatus.LIVE,
+            DataStatus.DELAYED,
+            DataStatus.HISTORICAL,
+        ):
+            with self.subTest(status=status):
+                self.assertFalse(
+                    status_allowed_for_source(
+                        status, "synthetic-fixture", attested_sources=attested
+                    )
+                )
+        self.assertTrue(
+            status_allowed_for_source(
+                DataStatus.SYNTHETIC, "synthetic-fixture", attested_sources=attested
+            )
+        )
+
 
 class MarketDataContractTests(unittest.TestCase):
     def test_bar_requires_timezone_aware_timestamp(self):
@@ -123,6 +142,16 @@ class MarketDataContractTests(unittest.TestCase):
                 source="fixture", retrieved_at="2026-01-01T00:00:00Z",
                 bars=[], provider_secret="must-not-be-accepted",
             )
+
+    def test_batch_rejects_reserved_fixture_source_for_real_status(self):
+        for status in ("live", "delayed", "historical"):
+            with self.subTest(status=status):
+                with self.assertRaisesRegex(ValidationError, "reserved"):
+                    MarketDataBatch(
+                        symbol="BTCUSD", interval="1d", status=status,
+                        source="synthetic-fixture",
+                        retrieved_at="2026-01-01T00:00:00Z", bars=[],
+                    )
 
 
 class SyntheticFixtureAdapterTests(unittest.IsolatedAsyncioTestCase):

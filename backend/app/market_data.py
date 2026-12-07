@@ -15,6 +15,16 @@ class DataStatus(str, Enum):
     DELAYED = "delayed"
     HISTORICAL = "historical"
     SYNTHETIC = "synthetic"
+    # "No usable observation" is a first-class state, not an error and not a
+    # zero price. A provider that is unreachable, unlicensed or not attested
+    # must be able to say so instead of forcing callers to invent a HISTORICAL
+    # or SYNTHETIC label for data that does not exist.
+    UNAVAILABLE = "unavailable"
+
+
+#: Reserved source name for synthetic fixtures. It is never a real provider
+#: and therefore can never support LIVE/DELAYED/HISTORICAL provenance.
+RESERVED_SYNTHETIC_SOURCE = "synthetic-fixture"
 
 
 def status_allowed_for_source(
@@ -25,14 +35,21 @@ def status_allowed_for_source(
     Live/delayed claims require an operator-attested source. Synthetic data
     must use the reserved synthetic fixture source. Historical and synthetic
     labels may be supplied by a researcher with an arbitrary source name.
+    UNAVAILABLE is always permitted: refusing to claim data is never a
+    provenance violation, and it is the only honest label when a feed cannot
+    be used.
     """
     normalized = source.strip().lower() if isinstance(source, str) else ""
     if not normalized:
         return False
+    if status is DataStatus.UNAVAILABLE:
+        return True
+    if normalized == RESERVED_SYNTHETIC_SOURCE:
+        # Reserved names are never promoted by attestation: a fixture cannot
+        # become a real observation, even if an operator lists it by mistake.
+        return status is DataStatus.SYNTHETIC
     if status in (DataStatus.LIVE, DataStatus.DELAYED):
         return normalized in attested_sources
-    if normalized == "synthetic-fixture":
-        return status is DataStatus.SYNTHETIC
     return status in (DataStatus.HISTORICAL, DataStatus.SYNTHETIC)
 
 
@@ -140,6 +157,18 @@ class MarketDataBatch(BaseModel):
         if not normalized:
             raise ValueError("source cannot be blank")
         return normalized
+
+    @model_validator(mode="after")
+    def reserved_fixture_source_cannot_be_relabelled(self):
+        if (
+            self.source.strip().lower() == RESERVED_SYNTHETIC_SOURCE
+            and self.status not in (DataStatus.SYNTHETIC, DataStatus.UNAVAILABLE)
+        ):
+            raise ValueError(
+                "the reserved synthetic-fixture source is only valid for "
+                "synthetic batches"
+            )
+        return self
 
     @model_validator(mode="after")
     def bars_cannot_postdate_retrieval(self):

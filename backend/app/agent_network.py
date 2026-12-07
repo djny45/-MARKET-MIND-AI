@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from . import sqlite_tuning
 
-MARKET_GROUPS = ("india", "us", "crypto", "forex")
+MARKET_GROUPS = ("india", "us", "crypto", "forex", "commodities")
 _ID = re.compile(r"^[A-Za-z0-9._:-]{1,96}$")
 _TOPICS = {"macro", "correlation", "volatility", "liquidity", "breadth",
            "event", "data_quality", "research_note", "regime"}
@@ -50,7 +50,7 @@ def publish_message(message):
         raise ValueError("agent_id must contain 1 to 96 permitted characters")
     market_group = message.get("market_group")
     if market_group not in MARKET_GROUPS:
-        raise ValueError("market_group must be one of india, us, crypto, forex")
+        raise ValueError("market_group must be one of india, us, crypto, forex, commodities")
     topic = message.get("topic")
     if topic not in _TOPICS:
         raise ValueError("topic is unsupported")
@@ -74,6 +74,17 @@ def publish_message(message):
             (message_id, agent_id, market_group, topic, instrument_id, published_at,
              json.dumps(refs), quality, json.dumps(payload, sort_keys=True, allow_nan=False)),
         )
+    # OPTIONAL communication side effect. The internal message store above is
+    # authoritative; a Zulip outage can never affect this return value.
+    try:
+        from .zulip_notifier import notify_market_message
+
+        notify_market_message({
+            "agent_id": agent_id, "market_group": market_group,
+            "topic": topic, "source_refs": refs,
+        })
+    except Exception:  # noqa: BLE001 - communication must never break research
+        pass
     return {"message_id": message_id, "agent_id": agent_id, "market_group": market_group,
             "topic": topic, "published_at": published_at, "quality_status": quality,
             "shared_network": "four_market_mesh",

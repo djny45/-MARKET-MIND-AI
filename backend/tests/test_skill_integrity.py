@@ -19,7 +19,7 @@ class SkillIntegrityTests(unittest.TestCase):
 
     def test_catalog_skills_are_valid(self):
         report = audit_catalog()
-        self.assertEqual(report["count"], 325)
+        self.assertEqual(report["count"], 326)
         self.assertEqual(report["issues"], [])
         self.assertEqual(report["activation"], "allowlisted_and_loadable")
 
@@ -39,12 +39,25 @@ class SkillIntegrityTests(unittest.TestCase):
 
     def test_full_report_counts_match_verified_inventory(self):
         report = full_integrity_report()
-        self.assertEqual(report["catalog_skills"], 325)
+        self.assertEqual(report["catalog_skills"], 326)
         self.assertEqual(report["reference_skills"], 89)
-        self.assertEqual(report["total_skill_definitions"], 414)
+        self.assertEqual(report["total_skill_definitions"], 415)
         self.assertEqual(report["workers"], 550)
         self.assertEqual(report["total_issues"], 0)
         self.assertFalse(report["brokerage_execution"])
+
+    def test_integrity_route_exposes_the_same_read_only_report(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        with TestClient(app) as client:
+            response = client.get("/api/skills/integrity")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["catalog_skills"], 326)
+        self.assertEqual(body["workers"], 550)
+        self.assertEqual(body["total_issues"], 0)
+        self.assertFalse(body["brokerage_execution"])
 
 
 if __name__ == "__main__":

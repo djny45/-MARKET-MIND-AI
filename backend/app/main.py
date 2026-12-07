@@ -81,6 +81,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from . import indicators
 from .volume_indicators import calculate_volume_indicators
+from .orderflow_research import aggregate_trade_footprint, order_book_imbalance
 from .liquidity_indicators import calculate_volume_profile
 from .performance import performance_metrics
 from . import workspace
@@ -365,6 +366,18 @@ class VolumeIndicatorRequest(BaseModel):
  close: list[float] = Field(min_length=2, max_length=10000)
  volume: list[float] = Field(min_length=2, max_length=10000)
  period: int = Field(default=20, ge=1, le=10000)
+
+
+class OrderFlowFootprintRequest(BaseModel):
+ trades: list[dict[str, Any]] = Field(min_length=1, max_length=50000)
+ price_tick: float = Field(gt=0, le=1000000)
+ bucket_seconds: int = Field(default=60, ge=1, le=86400)
+
+
+class OrderBookImbalanceRequest(BaseModel):
+ bids: list[list[float]] = Field(min_length=1, max_length=1000)
+ asks: list[list[float]] = Field(min_length=1, max_length=1000)
+ depth_levels: int = Field(default=10, ge=1, le=1000)
 
 
 class LiquidityProfileRequest(BaseModel):
@@ -2721,6 +2734,29 @@ async def news_feed():
 async def news():
  result=await ingest_news()
  return result
+
+@app.post("/api/research/orderflow/footprint")
+def research_orderflow_footprint(request: OrderFlowFootprintRequest):
+ """Aggregate supplied exchange trades; this endpoint does not fetch market data."""
+ try:
+  return aggregate_trade_footprint(
+   request.trades, price_tick=request.price_tick,
+   bucket_seconds=request.bucket_seconds,
+  )
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/research/orderflow/book-imbalance")
+def research_orderbook_imbalance(request: OrderBookImbalanceRequest):
+ """Measure supplied Level-2 depth; this endpoint does not fetch market data."""
+ try:
+  return order_book_imbalance(
+   request.bids, request.asks, depth_levels=request.depth_levels,
+  )
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 @app.post("/api/indicators/volume")
 def calculate_volume(request: VolumeIndicatorRequest):

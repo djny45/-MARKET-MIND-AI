@@ -1135,8 +1135,10 @@ def provider_status():
 # First incremental router extraction: keeps endpoint ownership in the
 # integration module while preserving the existing path and response contract.
 from .integration_status import router as integration_router
+from .skill_integrity import router as skill_integrity_router
 
 app.include_router(integration_router)
+app.include_router(skill_integrity_router)
 
 
 @app.get("/api/nodes")

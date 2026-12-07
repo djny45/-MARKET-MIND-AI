@@ -8,6 +8,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from fastapi import APIRouter
+
 from .skill_catalog import list_skills, load_skill
 from .workers import list_workers
 
@@ -139,3 +141,16 @@ def full_integrity_report() -> dict[str, Any]:
         "worker_issues": workers["issues"],
         "brokerage_execution": False,
     }
+
+
+router = APIRouter()
+
+
+@router.get("/api/skills/integrity")
+def skill_integrity_report() -> dict[str, Any]:
+    """Read-only catalog/reference/worker integrity report.
+
+    This exposes the existing deterministic audit. It does not execute skill
+    content, grant permissions, or activate a capability.
+    """
+    return full_integrity_report()

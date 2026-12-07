@@ -6,6 +6,7 @@ from typing import Any
 import math
 
 from . import indicators
+from .market_structure import analyze_market_structure
 from .worker_runtime import assign_worker
 from .worker_contracts import (
     get_worker_contract, validate_worker_input, validate_worker_output,
@@ -22,6 +23,7 @@ NODE_TYPES = {
  "bollinger":{"type":"bollinger","label":"Bollinger Bands","category":"technical","inputs":["data"],"outputs":["middle","upper","lower"],"description":"Calculate Bollinger bands."},
  "returns":{"type":"returns","label":"Returns","category":"quant","inputs":["data"],"outputs":["series","summary"],"description":"Calculate simple period returns."},
  "volatility":{"type":"volatility","label":"Realized Volatility","category":"quant","inputs":["data"],"outputs":["value"],"description":"Estimate sample volatility of returns."},
+ "market_structure":{"type":"market_structure","label":"Market Structure (BOS / CHoCH / FVG)","category":"market_structure","inputs":["ohlc"],"outputs":["structure"],"description":"Calculate confirmed swing levels and descriptive market-structure features."},
  "research_summary":{"type":"research_summary","label":"Research Summary","category":"intelligence","inputs":["data"],"outputs":["report"],"description":"Create a descriptive evidence summary."},
 }
 
@@ -135,7 +137,12 @@ def execute_workflow(
                 })
                 continue
             upstream = [results[source] for source in dependencies]
-            payload = upstream[-1] if upstream else inputs.get(node_id, inputs.get("data", []))
+            if kind == "market_structure":
+                if upstream:
+                    raise ValueError("market_structure node accepts OHLC input directly; do not connect a numeric-series node")
+                payload = inputs.get(node_id, inputs.get("ohlc", inputs.get("data")))
+            else:
+                payload = upstream[-1] if upstream else inputs.get(node_id, inputs.get("data", []))
             tasks.append((node_id, kind, payload, metadata))
 
         def run_task(task):
@@ -278,6 +285,13 @@ def _run_node(kind, payload, params):
         if kind == "macd":
             return indicators.macd(values)
         return indicators.bollinger(values, period)
+    if kind == "market_structure":
+        if not isinstance(payload, dict):
+            raise ValueError("market_structure input must be an object with high, low and close arrays")
+        return analyze_market_structure(
+            payload.get("high"), payload.get("low"), payload.get("close"),
+            swing_length=params.get("swing_length", 3),
+        )
     if kind == "returns":
         values = _numbers(payload)
         series = indicators.returns(values)

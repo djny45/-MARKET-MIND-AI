@@ -16,6 +16,9 @@ import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
 import { IntegrationStatusPills } from "@/components/IntegrationStatusPills";
 import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
+import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
+import { MarketStructureResearchPanel } from "@/components/panels/MarketStructureResearchPanel";
+import type { ResearchBarsResult } from "@/lib/researchBars";
 
 const CLOCKS = [
   { label: "NEW YORK", zone: "America/New_York" },
@@ -50,6 +53,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   const [now, setNow] = useState<Date | null>(null);
   const [connection, setConnection] = useState<"available" | "stale" | "offline" | "unavailable">("unavailable");
   const [backend, setBackend] = useState<BackendSnapshot | null>(null);
+  const [researchBars, setResearchBars] = useState<ResearchBarsResult | null>(null);
   const scanningRef = useRef(false);
 
   const selectedInstrument = useMemo(
@@ -106,6 +110,31 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         }
       } catch {
         /* backend status is informational; never break the terminal */
+      }
+    };
+    void check();
+    const timer = setInterval(() => void check(), 30_000);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    const check = async () => {
+      try {
+        const response = await fetch(
+          "/api/research-bars?symbols=BTCUSD,ETHUSD,SOLUSD,BNBUSD&interval=4h&refresh=false",
+          { signal: controller.signal, cache: "no-store" },
+        );
+        if (response.ok && !cancelled) {
+          setResearchBars((await response.json()) as ResearchBarsResult);
+        }
+      } catch {
+        /* optional research feed; never break the terminal */
       }
     };
     void check();
@@ -313,6 +342,9 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
           selectedMarket={selectedMarket}
           onMarketChange={handleMarketChange}
         />
+
+        {researchBars ? <ResearchBarStrip data={researchBars} /> : null}
+        {researchBars ? <MarketStructureResearchPanel data={researchBars} /> : null}
 
         <FiveMarketQuotes />
         <ResearchSkillLibrary />

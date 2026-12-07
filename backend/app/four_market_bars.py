@@ -61,6 +61,7 @@ _COINE_IDS: dict[str, str] = {
     "BTCUSD": "bitcoin", "BTCUSDT": "bitcoin",
     "ETHUSD": "ethereum", "ETHUSDT": "ethereum",
     "SOLUSD": "solana",
+    "BNBUSD": "binancecoin", "BNBUSDT": "binancecoin",
 }
 
 # Exchange-local session timezone declared by provider metadata; used only for

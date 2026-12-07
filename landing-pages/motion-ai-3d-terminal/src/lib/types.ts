@@ -29,10 +29,10 @@ export type AgentView = {
   focus: MarketKey | "macro";
   model: string;
   status: AgentStatus;
-  accuracy: number;
-  pnl: number;
+  accuracy: number | null;
+  pnl: number | null;
   signalsCount: number;
-  latencyMs: number;
+  latencyMs: number | null;
   hue: number;
   specialty: string;
   generation: number;
@@ -54,7 +54,7 @@ export type SignalView = {
   codename: string;
   role: string;
   focus: MarketKey | "macro";
-  accuracy: number;
+  accuracy: number | null;
   status: AgentStatus;
 };
 
@@ -80,7 +80,7 @@ export type AgentStats = {
   totalSignals: number;
   avgLatency: number;
   byFocus: { focus: string; count: number }[];
-  aggregatePnl: number;
+  aggregatePnl: number | null;
 };
 
 /** Provenance label shown in the UI: verified provider observations or explicit unavailability. */

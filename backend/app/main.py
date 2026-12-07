@@ -51,7 +51,7 @@ from .research_quality_eval import evaluate_research_draft
 from .research_evidence_audit import audit_evidence
 from .research_citation_audit import audit_claim_citations
 from .research_benchmark import run_offline_research_benchmark
-from .skill_catalog import list_skills, load_skill, build_skill_protocol
+from .skill_catalog import load_skill, build_skill_protocol
 from .n8n_workflow_validation import validate_n8n_workflow
 from .n8n_workflow_lifecycle import submit_agent_workflow_draft, get_agent_workflow_draft, list_agent_workflow_drafts, record_agent_workflow_review
 from .n8n_workflow_authoring import generate_n8n_workflow
@@ -1135,10 +1135,10 @@ def provider_status():
 # First incremental router extraction: keeps endpoint ownership in the
 # integration module while preserving the existing path and response contract.
 from .integration_status import router as integration_router
-from .skill_integrity import router as skill_integrity_router
+from .skill_routes import router as skill_router
 
 app.include_router(integration_router)
-app.include_router(skill_integrity_router)
+app.include_router(skill_router)
 
 
 @app.get("/api/nodes")
@@ -2640,23 +2640,6 @@ def workers(department: str | None = None, limit: int = 550):
  if department: items=[w for w in items if w["department"]==department]
  return {"count":len(items[:max(1,min(limit,550))]),"workers":items[:max(1,min(limit,550))]}
 
-
-@app.get("/api/skills")
-def skills():
- """List the allowlisted research playbooks available to worker profiles."""
- return {"count": len(list_skills()), "skills": list_skills(),
-         "execution": {"paper_trading": False, "broker_execution": False}}
-
-
-@app.get("/api/skills/{skill_id}")
-def skill_detail(skill_id: str):
- """Load one allowlisted research playbook; unknown or broker skills are rejected."""
- try:
-  return load_skill(skill_id)
- except KeyError as exc:
-  raise HTTPException(status_code=404, detail="Research skill not found") from exc
- except FileNotFoundError as exc:
-  raise HTTPException(status_code=404, detail="Research skill file is unavailable") from exc
 
 @app.post("/api/n8n/workflows/generate")
 def generate_n8n_workflow_draft(request: N8NWorkflowGenerateRequest):

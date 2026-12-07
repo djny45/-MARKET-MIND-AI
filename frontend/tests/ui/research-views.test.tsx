@@ -87,6 +87,33 @@ describe('Market structure research views', () => {
     expect(calls.some(c => c.url.includes('/api/intelligence/order-book/replay'))).toBe(true)
   })
 
+  it('shows backtesting as historical research with no execution', async () => {
+    const { user } = setupApp(ROUTES)
+    await clickTab(user, 'FOUR MARKETS')
+    const views = await screen.findByRole('region', { name: 'Market structure research views' })
+    await user.click(within(views).getByRole('tab', { name: 'BACKTESTING' }))
+    expect(await within(views).findByTestId('research-view-payload')).toHaveTextContent('historical_backtest')
+    expect(within(views).getByText(/No broker execution or autonomous trading/)).toBeInTheDocument()
+    expect(within(views).getByText(/never presented as live quotes/)).toBeInTheDocument()
+  })
+
+  it('clears a previously loaded payload when a reload fails', async () => {
+    let fail = false
+    const { user } = setupApp({
+      ...ROUTES,
+      'GET /api/intelligence/board': () => fail
+        ? json({ detail: 'board unavailable' }, 502)
+        : json({ venues: [] }),
+    })
+    await clickTab(user, 'FOUR MARKETS')
+    const views = await screen.findByRole('region', { name: 'Market structure research views' })
+    expect(await within(views).findByTestId('research-view-payload')).toBeInTheDocument()
+    fail = true
+    await user.click(within(views).getByRole('button', { name: 'LOAD VIEW' }))
+    expect(await within(views).findByRole('alert')).toHaveTextContent('board unavailable')
+    expect(within(views).queryByTestId('research-view-payload')).not.toBeInTheDocument()
+  })
+
   it('surfaces unavailable providers instead of inventing data', async () => {
     const { user } = setupApp({
       ...ROUTES,

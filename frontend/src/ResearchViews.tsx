@@ -80,6 +80,7 @@ export default function ResearchViews({ api }: Props) {
       setState('idle')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Research view unavailable')
+      setData(null)
       setState('error')
     }
   }, [api, view, agentId, symbol, sampleMode])
@@ -133,6 +134,10 @@ export default function ResearchViews({ api }: Props) {
       {data && (
         <div className="research-view-result">
           <pre data-testid="research-view-payload">{JSON.stringify(data, null, 2)}</pre>
+          <p className="research-note">
+            Source, event timestamps and status labels are preserved in the payload.
+            Historical and derived values are never presented as live quotes.
+          </p>
         </div>
       )}
       {(view === 'footprint' || view === 'level2') && sampleMode && data && (

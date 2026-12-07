@@ -11,7 +11,7 @@ import math
 from typing import Any
 
 
-SOURCE = "binance_spot_public_ws"
+SOURCE = "binance_spot_public_aggTrade"
 EVENT_TYPE = "aggTrade"
 
 

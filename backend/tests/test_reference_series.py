@@ -36,6 +36,11 @@ class ProviderValueParsingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_provider_value("N/A")
 
+    def test_bool_is_not_a_numeric_observation(self):
+        for value in (True, False):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                parse_provider_value(value)
+
     def test_non_finite_is_rejected(self):
         for value in ("nan", "inf", "-inf"):
             with self.subTest(value=value), self.assertRaises(ValueError):

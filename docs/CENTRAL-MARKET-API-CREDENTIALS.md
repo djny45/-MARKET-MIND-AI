@@ -29,7 +29,7 @@ production prices.
 | SiftingIO | SIFTING_API_KEY | Commodity/reference market data | Existing authenticated adapter; verify coverage and entitlement |
 | CoinGecko | Not required for the existing public adapter | Crypto snapshots and asset metadata | Existing public unauthenticated adapter; free-tier pacing/cache applies |
 | FRED | FRED_API_KEY | US macroeconomic and rates series | Key required for FRED API v1; optional integration, not an existing core quote adapter |
-| EIA | No key required for selected public EIA API route (registered key optional) | US petroleum/energy reference statistics | EIA API v2 route/data are accessible through public key discovery; data is daily/weekly/monthly/annual, not intraday quotes |
+| EIA | EIA_API_KEY | US petroleum/energy reference statistics | Registered API key required by the provider registry (`api_key` access); public browser-key routes are limited-use only. Data is daily/weekly/monthly/annual, not intraday quotes |
 | Inception Labs | INCEPTION_API_KEY | Optional AI synthesis, not market prices | Existing optional integration; independently verify current model availability |
 
 Public/keyless sources (for example Binance public endpoints, ECB reference

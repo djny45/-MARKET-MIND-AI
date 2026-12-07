@@ -106,6 +106,8 @@ def parse_provider_value(value: Any) -> float | None:
     """Parse FRED/EIA values; their '.' missing marker is never converted to zero."""
     if value is None:
         return None
+    if isinstance(value, bool):
+        raise ValueError("provider observation is not numeric")
     if isinstance(value, str):
         value = value.strip()
         if value in {"", "."}:

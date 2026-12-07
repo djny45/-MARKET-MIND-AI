@@ -110,6 +110,14 @@ npm run dev                     # http://localhost:3000
 | `MARKET_MIND_API_TIMEOUT_MS` | No | Backend probe timeout, default 5000 ms. |
 | `MARKET_MIND_RESEARCH_DB` | No | Explicit path to a local backend SQLite DB for operator-attested `binance-public` research bars. Separate from `DATABASE_URL`; read-only, off by default. Never use in a public deployment. |
 
+Exocharts and Market Lab credentials are **backend-only** and are never set in
+this app: `EXOCHART_API_KEY` / `EXOCHARTS_API_KEY` and `MARKETLAB_API_KEY` /
+`MARKET_LAB_API_KEY` / `MARKETLAB_MMT_API_KEY`. The backend exposes only
+`GET /api/integrations/status`, which reports boolean credential presence. The
+terminal renders masked `keys` badges from it; a green dot means a variable is
+non-empty, **not** a verified connection, an entitlement, a live price or a
+trading capability. Secret values are never returned to the browser.
+
 ## PostgreSQL setup and Drizzle migrations
 
 The ZIP shipped a hardcoded local development URL in `drizzle.config.json`.

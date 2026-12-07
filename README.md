@@ -415,6 +415,7 @@ For manual setup, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | GET | `/api/workers/{worker_id}/memory` | Read worker-scoped notes with optional type and limit filters |
 | GET | `/api/ready` | SQLite dependency readiness; HTTP 503 when unavailable |
 | GET | `/api/providers/status` | Implemented adapter availability; distinguishes synthetic fixture from live providers |
+| GET | `/api/integrations/status` | Masked boolean presence of optional backend-only Exocharts/Market Lab credentials; never returns secret values and never claims a verified connection |
 | GET | `/api/audit/events` | Recent market-data ingestion audit events |
 | GET | `/api/market-data/lineage` | Stored observation counts and timestamp ranges by source and status |
 | GET | `/api/market-data/overview` | Local stored symbol/timeframe coverage summary |

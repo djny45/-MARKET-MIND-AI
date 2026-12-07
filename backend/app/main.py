@@ -1159,6 +1159,18 @@ def provider_status():
  }
 
 
+@app.get("/api/integrations/status")
+def external_integration_status():
+ """Masked credential presence for optional Exocharts/Market Lab access.
+
+ Only boolean presence is returned. No key value, price or live claim is
+ exposed, and no provider endpoint is called.
+ """
+ from .integration_status import integration_status
+
+ return integration_status()
+
+
 @app.get("/api/nodes")
 def nodes():
  return {"nodes":list(NODE_TYPES.values())}

@@ -15,6 +15,7 @@ import { formatCompact, formatPrice, type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
+import { IntegrationStatusPills } from "@/components/IntegrationStatusPills";
 import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
 import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
 import type { ResearchBarsResult } from "@/lib/researchBars";
@@ -280,6 +281,7 @@ export function TerminalShell({
                   backend {backend?.status ?? "checking"}
                 </span>
               </div>
+              <IntegrationStatusPills integrations={backend?.integrations} />
               <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Only active, scanning and debating profiles count as online. The rest are generated profiles, not autonomous agents.">
                 <span className="relative flex h-1.5 w-1.5">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint opacity-70" />

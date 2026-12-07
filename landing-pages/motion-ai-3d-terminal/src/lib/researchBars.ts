@@ -169,18 +169,25 @@ async function requestWorker(
     cache: "no-store",
     signal,
   });
-  const json: unknown = await response.json().catch(() => null);
-  if (typeof json !== "object" || json === null || Array.isArray(json)) {
-    throw new Error(`${symbol}: Historical Worker returned an invalid payload.`);
+  const raw = await response.text();
+  let parsed: unknown = null;
+  if (raw) {
+    try { parsed = JSON.parse(raw); } catch { parsed = null; }
   }
-  const payload = json as WorkerHistory;
 
   if (!response.ok) {
-    const detail = typeof payload.detail === "string"
+    const payload = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as WorkerHistory
+      : null;
+    const detail = payload && typeof payload.detail === "string"
       ? payload.detail
       : `Historical Worker returned HTTP ${response.status}`;
     throw new Error(`${symbol}: ${detail}`);
   }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`${symbol}: Historical Worker returned an invalid payload.`);
+  }
+  const payload = parsed as WorkerHistory;
   if (!Array.isArray(payload.bars)) {
     const detail = typeof payload.detail === "string" ? payload.detail : "Historical Worker returned an invalid payload.";
     throw new Error(`${symbol}: ${detail}`);

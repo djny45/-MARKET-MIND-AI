@@ -1,5 +1,3 @@
-import { NextResponse } from "next/server";
-
 export const dynamic = "force-dynamic";
 
 const TIMEOUT_MS = 8000;
@@ -27,7 +25,7 @@ function validSeries(value: unknown): value is number[] {
 export async function POST(request: Request) {
   const base = process.env.MARKET_MIND_API_URL?.replace(/\/$/, "");
   if (!base) {
-    return NextResponse.json(
+    return Response.json(
       { detail: "MARKET_MIND_API_URL is not configured" },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
@@ -37,7 +35,7 @@ export async function POST(request: Request) {
   try {
     body = (await request.json()) as StructureRequest;
   } catch {
-    return NextResponse.json(
+    return Response.json(
       { detail: "Request body must be valid JSON" },
       { status: 400, headers: { "Cache-Control": "no-store" } },
     );
@@ -55,7 +53,7 @@ export async function POST(request: Request) {
     || swingLength < 1
     || swingLength > 100
   ) {
-    return NextResponse.json(
+    return Response.json(
       { detail: "high, low and close must be equal-length numeric arrays; swing_length must be 1-100" },
       { status: 400, headers: { "Cache-Control": "no-store" } },
     );
@@ -88,19 +86,19 @@ export async function POST(request: Request) {
       const detail = payload && typeof payload.detail === "string"
         ? payload.detail
         : `Research API returned HTTP ${upstream.status}`;
-      return NextResponse.json(
+      return Response.json(
         { detail },
         { status: upstream.status, headers: { "Cache-Control": "no-store" } },
       );
     }
-    return NextResponse.json(payload, {
+    return Response.json(payload, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
     const detail = error instanceof Error && error.name === "AbortError"
       ? "Research API request timed out"
       : "Research API is unreachable";
-    return NextResponse.json(
+    return Response.json(
       { detail },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );

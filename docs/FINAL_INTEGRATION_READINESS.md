@@ -128,8 +128,8 @@ findings refine, but do not overturn, the status above:
 - #180 contains #178 head, and both are based on a merge base that predates
   four later #177 commits. They must be rebased/retested as one stack.
 - Empty D1 reads are intentional and fail closed. The client reports an empty
-  read for the requested scope with `upstreamFailure:false`; it cannot prove
-  the whole table is empty and does not inspect the Worker `count`.
+  read with `upstreamFailure:false` only when no Worker request failed; it
+  cannot prove the whole table is empty and does not inspect the Worker `count`.
 - The POST ingestion route in #180 has token gating but no application-level
   rate limit or user/session authorization. Worker-side token validation and
   provider credentials are external and unverifiable locally.

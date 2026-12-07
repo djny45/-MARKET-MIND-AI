@@ -80,8 +80,9 @@ Interpretation:
 1. Confirm the GET procedure succeeds with a valid token.
 2. Set a distinct server-side `MARKET_MIND_INGEST_TOKEN`.
 3. POST to `/api/research-bars` with `x-market-mind-ingest-token` and an
-   approved symbol/interval. HTTP 200 means the request completed, including a
-   successful empty read; only genuine Worker failures return 502. An empty
+   approved symbol/interval. HTTP 200 means the route returned without an
+   upstream failure; inspect `enabled` and the payload before claiming a D1
+   read. HTTP 502 indicates a Worker request or response failure. An empty
    result is not proof of global zero rows.
 4. Query the D1 row count through the Worker or Cloudflare console.
 5. Repeat the GET and verify matching source, timestamps and row count.
@@ -120,9 +121,9 @@ Therefore:
   are labelled `binance-public-research` and not execution-grade.
 - Generated agent metrics are labelled generated; no broker execution, wallet
   signing or order routing exists.
-- The current integration `researchBars.ts` reads local SQLite via
-  `MARKET_MIND_RESEARCH_DB`; that variable is no longer used for terminal
-  history reads. The D1 bridge requires `MARKET_MIND_HISTORY_API_TOKEN` instead.
+- The current `researchBars.ts` is the Worker-backed Cloudflare D1 bridge;
+  `MARKET_MIND_RESEARCH_DB` is no longer used for terminal history reads. The
+  D1 bridge requires `MARKET_MIND_HISTORY_API_TOKEN` instead.
 
 No code change was needed to eliminate fabricated live prices; none were found
 in production claims. No external evidence exists to support a live-feed claim.

@@ -41,7 +41,8 @@ deployment, secret modification or production configuration change occurred.
 - `MARKET_MIND_HISTORY_API_URL` must be HTTPS and the exact approved host
   `market-mind-research-api.market-mind-research.workers.dev`.
 - `MARKET_MIND_API_TOKEN` is the separate server-side bearer token for the
-  FastAPI backend only; it is not accepted by the history Worker.
+  FastAPI backend only; the history Worker is expected to reject it (verify
+  against the deployed Worker).
 - `MARKET_MIND_HISTORY_API_TOKEN` is the dedicated server-side bearer token
   matching the Worker's `API_TOKEN`; never a `NEXT_PUBLIC_*` variable.
 - `MARKET_MIND_INGEST_TOKEN` is a separate server-only token required by the
@@ -93,9 +94,10 @@ deployment, secret modification or production configuration change occurred.
   `MARKET_MIND_HISTORY_API_TOKEN`. It does not use `MARKET_MIND_RESEARCH_DB`,
   local SQLite or generated prices. GET is read-only; POST is explicit
   operator-authorized ingestion.
-- Fail-closed routes return explicit unavailable data; `verify-terminal.mjs`
-  confirms no fabricated prices or unverified records. Generated agent metrics
-  are labelled generated throughout.
+- Fail-closed routes return explicit unavailable data and basic research-bar
+  provenance; `verify-terminal.mjs` confirms no fabricated prices or unverified
+  records. It is not a full D1 row/OHLCV authenticity verifier. Generated agent
+  metrics are labelled generated throughout.
 - Verification on `fdb21b99`: `verify-terminal.mjs` all checks PASS;
   `verify-unreachable-db.mjs` all checks PASS; browser 9/9 PASS.
 - No code change was needed; no 3D shader, research engine or live-price claim

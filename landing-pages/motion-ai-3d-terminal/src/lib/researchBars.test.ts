@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { POST as postMarketStructure } from "../app/api/research/market-structure/route.ts";
 import {
   ALLOWED_INTERVALS,
   MAX_ROWS_PER_SYMBOL,
@@ -201,16 +201,29 @@ describe("Cloudflare D1 historical bars contract", () => {
     assert.match(result.detail, /MARKET_MIND_HISTORY_API_TOKEN is not configured/);
   });
 
+  it("keeps the HTTP status when an upstream error body is not JSON", async () => {
+    globalThis.fetch = async () => new Response("upstream unavailable", { status: 503 });
+    const result = await readResearchBars(["BTCUSD"], "4h");
+    assert.equal(result.available, false);
+    assert.equal(result.upstreamFailure, true);
+    assert.match(result.detail, /BTCUSD: Historical Worker returned HTTP 503/);
+  });
+
   it("keeps the FastAPI bearer token for the market-structure proxy", async () => {
-    const source = await readFile(
-      new URL("../app/api/research/market-structure/route.ts", import.meta.url),
-      "utf8",
-    );
-    assert.match(source, /MARKET_MIND_API_TOKEN/);
-    assert.doesNotMatch(source, /MARKET_MIND_HISTORY_API_TOKEN/);
-    const historySource = await readFile(new URL("./researchBars.ts", import.meta.url), "utf8");
-    assert.match(historySource, /MARKET_MIND_HISTORY_API_TOKEN/);
-    assert.doesNotMatch(historySource, /process\.env\.MARKET_MIND_API_TOKEN/);
+    let authorization: string | null = null;
+    globalThis.fetch = async (_input, init) => {
+      authorization = new Headers(init?.headers).get("authorization");
+      return Response.json({ research_only: true, broker_execution: false });
+    };
+    const response = await postMarketStructure(new Request(
+      "http://localhost/api/research/market-structure",
+      {
+        method: "POST",
+        body: JSON.stringify({ high: [10, 11, 12], low: [9, 10, 11], close: [9.5, 10.5, 11.5] }),
+      },
+    ));
+    assert.equal(response.status, 200);
+    assert.equal(authorization, "Bearer fastapi-token");
   });
 
   it("blocks unapproved Worker hosts", async () => {

@@ -47,12 +47,15 @@ The deployment must provide:
 - `DATABASE_URL`: terminal PostgreSQL/Drizzle state, distinct from D1.
 - A deployment-level provider policy, rate limit and reviewed ingestion gate.
 
-The upstream provider adapters that populate D1 return historical research
-observations: Yahoo Finance chart bars for US/India, CoinGecko public OHLC for
-mapped crypto assets, and ECB daily reference fixings for FX. These are not
-guaranteed real-time quotes. CoinGecko OHLC omits volume; normalized `volume=0`
-means the field was not supplied, not a zero-volume market. No production D1
-row count or ingestion result is asserted by this repository.
+Observations stored by the external D1 population path carry historical
+research-provider semantics: Yahoo Finance chart bars for US/India, CoinGecko
+public OHLC for mapped crypto assets, and ECB daily reference fixings for FX.
+Those providers are not guaranteed real-time quotes. No D1 writer is tracked
+in this repository; local `backend/app/four_market_bars.py` persists to SQLite
+via `market_store` and is not the D1 population path. CoinGecko OHLC omits
+volume; normalized `volume=0` means the field was not supplied, not a
+zero-volume market. No production D1 row count or ingestion result is asserted
+by this repository.
 
 Each bar must carry provider `source`, event timestamp, `retrieved_at`, finite
 OHLCV, valid OHLC bounds, and `status: "historical"`. The client enforces a

@@ -288,9 +288,10 @@ class ResearchQualityApiTests(unittest.TestCase):
         # A duplicate GET registration makes the second handler unreachable at
         # runtime while still appearing in route inspection. Keep one contract.
         from app.main import app
+        from route_utils import iter_routes
         path = "/api/workers/{worker_id}/research-quality-dashboard"
         matches = [
-            route for route in app.routes
+            route for route in iter_routes(app.routes)
             if getattr(route, "path", None) == path
             and "GET" in getattr(route, "methods", set())
         ]

@@ -17,6 +17,7 @@ from app.auth_crypto import generate_session_token, hash_password, hash_session_
 from app.auth_session_store import initialize_auth_store, purge_expired_sessions
 from app.distributed_rate_limit import _LocalWindow
 from app.main import app
+from route_utils import iter_routes
 from app.rate_limit import RateLimitMiddleware
 from app.user_session_middleware import UserSessionAuthMiddleware, _origin_allowed
 
@@ -55,7 +56,7 @@ class SecurityRegressions(_MiddlewareCase):
                 with TestClient(app):
                     self.assertFalse(any(
                         getattr(route, "path", "").startswith("/api/paper")
-                        for route in app.routes
+                        for route in iter_routes(app.routes)
                     ))
                     broker_class.assert_not_called()
 

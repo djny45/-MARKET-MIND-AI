@@ -2,7 +2,8 @@
 
 Last verified: 2026-12-07 against
 `integration/terminal-fail-closed-2026-12-07` at
-`3994c9d7f4ccf4da3f4f2054073b51155ef58559`.
+`70ce3325bf987bc625af479710870c77aa7fd25f` (Phase 4 fixes applied on top
+of the preserved December 7 merge `3994c9d7`).
 
 This is the short, current-facing status. Historical reports in `docs/` and
 the repository root are point-in-time evidence; where they disagree with this

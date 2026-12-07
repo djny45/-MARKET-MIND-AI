@@ -2,8 +2,8 @@
 
 Last verified: 2026-12-07 against
 `integration/terminal-fail-closed-2026-12-07` at
-`70ce3325bf987bc625af479710870c77aa7fd25f` (Phase 4 fixes applied on top
-of the preserved December 7 merge `3994c9d7`).
+`702dc007c8620258501252126ddee60622d9ae00` (Phase 4/5 fixes applied on
+top of the preserved December 7 merge `3994c9d7`).
 
 This is the short, current-facing status. Historical reports in `docs/` and
 the repository root are point-in-time evidence; where they disagree with this
@@ -26,10 +26,10 @@ file, treat this file plus the code and current CI as authoritative.
 
 | Component | Current state |
 |---|---|
-| FastAPI backend | 135 modules, 198 `/api/*` routes, SQLite WAL persistence. |
+| FastAPI backend | 137 modules, 201 API route/method registrations, SQLite WAL persistence. |
 | Agent task lifecycle | Durable SQLite queue plus `agent-supervisor` Compose service, bounded claims, retries and recovery. |
 | Skill catalog | 326 allowlisted entries, including a complete 300-section research pack. Skills are advisory text attached to workflows, not executable plugins. |
-| Learning/benchmarks | Implemented as modules and tests; most promotion/shadow/benchmark-store modules are not mounted on API routes. |
+| Learning/benchmarks | Skill integrity is exposed at `GET /api/skills/integrity` and shown in the skill library UI. Most promotion/shadow/benchmark-store modules remain tested but unmounted. |
 | React terminal (`frontend/`) | Unit tests, UI tests, typecheck and production build pass. |
 | 3D terminal | Fail-closed. Generated `agents.ts` and `demoSnapshot.ts` are removed. API routes for agents, signals and scan return explicit 503 unavailable payloads. |
 | Market data | Yahoo US/India (native 15m/1h/1d), ECB daily FX, CoinGecko crypto, SiftingIO commodities when credentialled, and fixture-tested backups. No live provider is configured or independently verified. |
@@ -46,7 +46,7 @@ On the integration branch after the Phase 4 fixes:
 ```text
 PYTHONPATH=backend python -m unittest discover -s backend/tests
 1634 tests, OK (skipped=1)
-frontend:  10 unit, 165 UI, typecheck, production build
+frontend:  10 unit, 166 UI, typecheck, production build
 terminal:  typecheck, lint, 4 adapter tests, production build,
            verify-terminal 26/26, verify-unreachable-db 21/21
 ```

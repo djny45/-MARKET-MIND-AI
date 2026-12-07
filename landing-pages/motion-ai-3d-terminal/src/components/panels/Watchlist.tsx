@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkline } from "@/components/Sparkline";
-import { Chip, Delta, PanelHeader } from "@/components/ui";
+import { Chip, PanelHeader } from "@/components/ui";
 import { FOCUS_COLOR } from "@/lib/ui";
-import { MARKETS, formatCompact, formatPrice, type MarketKey } from "@/lib/market";
+import { MARKETS, type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot } from "@/lib/types";
 
 type WatchlistProps = {
@@ -93,22 +92,9 @@ export function Watchlist({
                   />
                 </div>
               </div>
-              <div className="hidden shrink-0 sm:block lg:hidden xl:block">
-                <Sparkline
-                  data={instrument.sparkline}
-                  color={(instrument.changePct ?? 0) >= 0 ? "#5fe6a6" : "#fd7f95"}
-                  width={62}
-                  height={26}
-                />
-              </div>
               <div className="shrink-0 text-right">
-                <div className="font-mono text-[11.5px] tabular-nums text-ink">
-                  {formatPrice(instrument.price, instrument.decimals)}
-                </div>
-                <div className="mt-0.5 flex items-center justify-end gap-1.5">
-                  <Delta value={instrument.changePct} className="text-[9.5px]" />
-                  <span className="hidden font-mono text-[8.5px] text-muted/80 2xl:inline">{formatCompact(instrument.volume)}</span>
-                </div>
+                <div className="font-mono text-[9px] tracking-[0.1em] text-muted uppercase">quote unavailable</div>
+                <div className="mt-0.5 font-mono text-[8px] text-muted/70 uppercase">provider observation pending</div>
               </div>
             </button>
           );

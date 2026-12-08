@@ -386,7 +386,7 @@ describe("Cloudflare historical research Worker", () => {
     const response = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ bars: [{ ...fixture, high: 90 }, { ...fixture, status: "live" }] }),
+      body: JSON.stringify({ bars: [{ ...fixture, high: 90 }, { ...fixture, status: "live" }, { ...fixture, open: 0 }, { ...fixture, high: 0 }, { ...fixture, close: 0 }] }),
     }, "worker-secret", env);
     assert.equal(response.status, 400);
     const stored = db.prepare("SELECT COUNT(*) AS count FROM research_ohlcv_bars").get();

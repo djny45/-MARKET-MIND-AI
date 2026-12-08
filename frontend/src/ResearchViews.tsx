@@ -5,16 +5,6 @@ type JsonObject = Record<string, unknown>
 type ViewId = 'overview' | 'money-flow' | 'order-book' | 'footprint' | 'level2' | 'oi-funding' | 'options' | 'liquidations' | 'backtesting'
 type Props = { api: string }
 
-const SAMPLE_TRADES = [
-  { price: 64000, quantity: 0.4, timestamp: '2026-12-04T00:00:00Z', aggressor_side: 'buy' },
-  { price: 64000, quantity: 0.2, timestamp: '2026-12-04T00:00:15Z', aggressor_side: 'sell' },
-  { price: 64001, quantity: 0.6, timestamp: '2026-12-04T00:00:30Z', aggressor_side: 'buy' },
-]
-const SAMPLE_BOOK = {
-  bids: [{ price: 64000, quantity: 2 }, { price: 63999, quantity: 1 }],
-  asks: [{ price: 64001, quantity: 1 }, { price: 64002, quantity: 2 }],
-  depth_levels: 2,
-}
 const VIEWS: Array<{ id: ViewId; label: string }> = [
   { id: 'overview', label: 'OVERVIEW' },
   { id: 'money-flow', label: 'MONEY FLOW' },
@@ -34,20 +24,8 @@ export default function ResearchViews({ api }: Props) {
   const [error, setError] = useState('')
   const [agentId, setAgentId] = useState('worker_001')
   const [symbol, setSymbol] = useState('BTCUSDT')
-  const [sampleMode, setSampleMode] = useState(false)
 
   const load = useCallback(async () => {
-    if ((view === 'footprint' || view === 'level2') && !sampleMode) {
-      setData(null)
-      setState('idle')
-      setError(
-        view === 'footprint'
-          ? 'No exchange trade stream is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.'
-          : 'No live Level-2 snapshot source is connected to this panel yet. Enable labelled sample input to test the calculation endpoint.'
-      )
-      return
-    }
-
     setState('loading')
     setError('')
     setData(null)
@@ -59,21 +37,70 @@ export default function ResearchViews({ api }: Props) {
       options: '/api/intelligence/deribit/options',
       liquidations: '/api/intelligence/liquidations',
       backtesting: `/api/paper/backtest/run?agent_id=${encodeURIComponent(agentId)}&symbol=${encodeURIComponent(symbol)}`,
-      footprint: '/api/research/orderflow/footprint',
-      level2: '/api/research/orderflow/book-imbalance',
-    }
-    let init: RequestInit = { credentials: 'include' }
-    if (view === 'footprint') {
-      init = { ...init, method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ price_tick: 1, bucket_seconds: 60, trades: SAMPLE_TRADES }) }
-    }
-    if (view === 'level2') {
-      init = { ...init, method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(SAMPLE_BOOK) }
     }
 
     try {
-      const response = await apiFetch(`${api}${routes[view] || ''}`, init)
+      if (view === 'footprint' || view === 'level2') {
+        const params = new URLSearchParams({
+          symbol,
+          market_group: 'crypto',
+          depth_levels: '20',
+          heatmap_bins: '12',
+          price_tick: '0.5',
+        })
+        const snapshotResponse = await apiFetch(`${api}/api/research/liquidity/snapshot?${params.toString()}`)
+        const snapshot = await snapshotResponse.json().catch(() => ({}))
+        if (!snapshotResponse.ok) {
+          throw new Error(snapshot.detail || `Liquidity request failed (${snapshotResponse.status})`)
+        }
+
+        if (view === 'footprint') {
+          const trades = snapshot?.trades?.recent
+          if (!Array.isArray(trades) || trades.length === 0) {
+            throw new Error('No verified exchange trade prints are available for this symbol.')
+          }
+          const response = await apiFetch(`${api}/api/research/orderflow/footprint`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ price_tick: 0.5, bucket_seconds: 60, trades }),
+          })
+          const body = await response.json().catch(() => ({}))
+          if (!response.ok) throw new Error(body.detail || `Footprint request failed (${response.status})`)
+          setData({
+            ...body,
+            provenance: {
+              trade_source: snapshot?.trades?.source,
+              trade_status: snapshot?.trades?.status,
+              first_timestamp: snapshot?.trades?.summary?.first_timestamp,
+              last_timestamp: snapshot?.trades?.summary?.last_timestamp,
+            },
+          } as JsonObject)
+        } else {
+          const depth = snapshot?.depth
+          if (!depth || !Array.isArray(depth.bids) || !Array.isArray(depth.asks) || !depth.bids.length || !depth.asks.length) {
+            throw new Error('No verified order-book levels are available for this symbol.')
+          }
+          const response = await apiFetch(`${api}/api/research/orderflow/book-imbalance`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ bids: depth.bids, asks: depth.asks, depth_levels: 20 }),
+          })
+          const body = await response.json().catch(() => ({}))
+          if (!response.ok) throw new Error(body.detail || `Depth request failed (${response.status})`)
+          setData({
+            ...body,
+            provenance: {
+              depth_source: depth.source,
+              depth_status: depth.status,
+              retrieved_at: depth.retrieved_at,
+            },
+          } as JsonObject)
+        }
+        setState('idle')
+        return
+      }
+
+      const response = await apiFetch(`${api}${routes[view] || ''}`)
       const body = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(body.detail || `Request failed (${response.status})`)
       setData(body as JsonObject)
@@ -83,7 +110,7 @@ export default function ResearchViews({ api }: Props) {
       setData(null)
       setState('error')
     }
-  }, [api, view, agentId, symbol, sampleMode])
+  }, [api, view, agentId, symbol])
 
   useEffect(() => { void load() }, [load])
 
@@ -105,20 +132,18 @@ export default function ResearchViews({ api }: Props) {
       {(view === 'backtesting' || view === 'footprint' || view === 'level2') && (
         <div className="research-view-controls">
           {view === 'backtesting' && (
-            <>
-              <label>AGENT <input aria-label="Backtest agent" value={agentId} onChange={e => setAgentId(e.target.value)} /></label>
-              <label>SYMBOL <input aria-label="Backtest symbol" value={symbol} onChange={e => setSymbol(e.target.value.toUpperCase())} /></label>
-            </>
+            <label>AGENT <input aria-label="Backtest agent" value={agentId} onChange={e => setAgentId(e.target.value)} /></label>
           )}
+          <label>
+            {view === 'backtesting' ? 'SYMBOL' : 'LIQUIDITY SYMBOL'}
+            <input
+              aria-label={view === 'backtesting' ? 'Backtest symbol' : 'Liquidity symbol'}
+              value={symbol}
+              onChange={e => setSymbol(e.target.value.toUpperCase())}
+            />
+          </label>
           {(view === 'footprint' || view === 'level2') && (
-            <>
-              <label>
-                <input type="checkbox" aria-label="Use clearly labelled sample data"
-                  checked={sampleMode} onChange={e => setSampleMode(e.target.checked)} />
-                USE LABELLED SAMPLE INPUT (NOT LIVE DATA)
-              </label>
-              <small>Until a verified exchange stream is connected, live mode is unavailable in this panel.</small>
-            </>
+            <small>Uses only verified backend trade/depth observations. No sample input is available.</small>
           )}
         </div>
       )}
@@ -139,9 +164,6 @@ export default function ResearchViews({ api }: Props) {
             Historical and derived values are never presented as live quotes.
           </p>
         </div>
-      )}
-      {(view === 'footprint' || view === 'level2') && sampleMode && data && (
-        <small>SAMPLE INPUT · Not a live exchange observation. Calculations demonstrate the research endpoint only.</small>
       )}
       {state === 'loading' && <div role="status">Loading research view…</div>}
     </section>

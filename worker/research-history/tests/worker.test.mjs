@@ -56,6 +56,19 @@ function makeEnv(token = "worker-secret") {
         },
       };
     },
+    async batch(statements) {
+      calls += 1;
+      db.exec("BEGIN");
+      try {
+        const results = [];
+        for (const statement of statements) results.push(await statement.run());
+        db.exec("COMMIT");
+        return results;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    },
   };
 
   return {
@@ -165,6 +178,111 @@ describe("Cloudflare historical research Worker", () => {
     assert.equal(payload.bars[0].timestamp, fixture.timestamp);
     assert.equal(payload.bars[0].retrieved_at, fixture.retrieved_at);
     assert.equal(payload.bars[0].close, fixture.close);
+  });
+
+  it("canonicalizes offset timestamps before storing them", async () => {
+    const { env, db } = makeEnv();
+    const response = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        bars: [{
+          ...fixture,
+          timestamp: "2026-12-04T10:00:00+02:00",
+          retrieved_at: "2026-12-04T10:05:00+02:00",
+        }],
+      }),
+    }, "worker-secret", env);
+    assert.equal(response.status, 200);
+    const stored = db.prepare(
+      "SELECT timestamp, retrieved_at FROM research_ohlcv_bars WHERE symbol = ? AND interval = ?",
+    ).get("BTCUSD", "4h");
+    assert.equal(stored.timestamp, "2026-12-04T08:00:00.000Z");
+    assert.equal(stored.retrieved_at, "2026-12-04T08:05:00.000Z");
+  });
+
+  it("upserts one row per candle instead of duplicating sources", async () => {
+    const { env, db } = makeEnv();
+    const url = "/api/terminal/research-bars?symbol=BTCUSD&interval=4h";
+    const first = await call(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bars: [fixture] }),
+    }, "worker-secret", env);
+    assert.equal(first.status, 200);
+    const changed = { ...fixture, close: 111, high: 112, retrieved_at: "2026-12-04T08:06:00.000Z" };
+    const second = await call(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bars: [changed] }),
+    }, "worker-secret", env);
+    assert.equal(second.status, 200);
+    const payload = await second.json();
+    assert.equal(payload.count, 1);
+    assert.equal(payload.bars[0].close, 111);
+    const stored = db.prepare("SELECT COUNT(*) AS count FROM research_ohlcv_bars").get();
+    assert.equal(stored.count, 1);
+  });
+
+  it("withholds rows that fail provenance validation even if D1 checks are bypassed", async () => {
+    const { env, db } = makeEnv();
+    db.exec("PRAGMA ignore_check_constraints = ON");
+    db.prepare(`
+      INSERT INTO research_ohlcv_bars (
+        symbol, interval, timestamp, retrieved_at,
+        open, high, low, close, volume, source, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'historical')
+    `).run(
+      "BTCUSD", "4h", "2026-12-04T08:00:00.000Z", "2026-12-04T08:05:00.000Z",
+      100, 90, 95, 105, 1234, "bad-row",
+    );
+    db.exec("PRAGMA ignore_check_constraints = OFF");
+    const response = await call(
+      "/api/terminal/research-bars?symbol=BTCUSD&interval=4h",
+      {},
+      "worker-secret",
+      env,
+    );
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.count, 0);
+    assert.deepEqual(payload.bars, []);
+    assert.match(payload.warning, /failed provenance validation/);
+  });
+
+  it("rolls back the whole batch when one write fails", async () => {
+    const { env, db } = makeEnv();
+    db.exec(`
+      CREATE TRIGGER reject_provider
+      BEFORE INSERT ON research_ohlcv_bars
+      WHEN NEW.source = 'reject-me'
+      BEGIN
+        SELECT RAISE(ABORT, 'provider rejected');
+      END;
+    `);
+    const response = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        bars: [fixture, { ...fixture, timestamp: "2026-12-04T08:15:00.000Z", retrieved_at: "2026-12-04T08:20:00.000Z", source: "reject-me" }],
+      }),
+    }, "worker-secret", env);
+    assert.equal(response.status, 502);
+    const stored = db.prepare("SELECT COUNT(*) AS count FROM research_ohlcv_bars").get();
+    assert.equal(stored.count, 0);
+  });
+
+  it("defaults ingestion and reads to the 4h interval", async () => {
+    const { env } = makeEnv();
+    const response = await call("/api/terminal/research-bars?symbol=BTCUSD", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bars: [fixture] }),
+    }, "worker-secret", env);
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.interval, "4h");
+    assert.equal(payload.count, 1);
   });
 
   it("rejects malformed bars without writing rows", async () => {

@@ -26,6 +26,17 @@ function workerResponse(symbol: string, bars: unknown[] = [validBar], interval =
   });
 }
 
+function ingestionRequest(body: unknown, token = "operator-secret") {
+  return new Request("http://localhost/api/research-bars?symbols=BTCUSD&interval=4h", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-market-mind-ingest-token": token,
+    },
+    body: JSON.stringify(body),
+  });
+}
+
 function rows(count: number) {
   const eventMs = Date.parse(validBar.timestamp);
   const retrievalMs = Date.parse(validBar.retrieved_at);
@@ -135,12 +146,25 @@ describe("Cloudflare D1 historical bars contract", () => {
   });
 
   it("keeps ingestion as an explicit POST operation", async () => {
+    let requestBody = "";
     globalThis.fetch = async (_input, init) => {
       assert.equal(init?.method, "POST");
+      requestBody = String(init?.body ?? "");
       return workerResponse("BTCUSD");
     };
-    const result = await ingestResearchBars(["BTCUSD"], "4h");
+    const result = await ingestResearchBars(["BTCUSD"], "4h", [validBar]);
     assert.equal(result.available, true);
+    assert.match(requestBody, /"bars"/);
+    assert.match(requestBody, /binance-public/);
+  });
+
+  it("refuses ingestion without a bars payload", async () => {
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return workerResponse("BTCUSD"); };
+    const result = await ingestResearchBars(["BTCUSD"], "4h");
+    assert.equal(calls, 0);
+    assert.equal(result.available, false);
+    assert.match(result.detail, /requires a bars array/);
   });
 
   it("rejects a response for the wrong symbol", async () => {
@@ -282,9 +306,7 @@ describe("Cloudflare D1 historical bars contract", () => {
       return workerResponse("BTCUSD");
     };
     const response = await postResearchBars(
-      new Request("http://localhost/api/research-bars?symbols=BTCUSD&interval=4h", {
-        headers: { "x-market-mind-ingest-token": "operator-secret" },
-      }),
+      ingestionRequest({ bars: [validBar] }),
     );
     assert.equal(response.status, 200);
     assert.equal(method, "POST");
@@ -295,6 +317,18 @@ describe("Cloudflare D1 historical bars contract", () => {
     assert.equal(payload.dataOrigin, "cloudflare-d1-historical-research");
   });
 
+  it("rejects an authorized ingestion request without a bars payload", async () => {
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return workerResponse("BTCUSD"); };
+    const response = await postResearchBars(
+      ingestionRequest({}),
+    );
+    assert.equal(response.status, 400);
+    assert.equal(calls, 0);
+    const payload = await response.json();
+    assert.match(payload.detail, /bars array/);
+  });
+
   it("returns 200 for a successful empty ingestion", async () => {
     let method: string | null = null;
     globalThis.fetch = async (_input, init) => {
@@ -302,9 +336,7 @@ describe("Cloudflare D1 historical bars contract", () => {
       return workerResponse("BTCUSD", []);
     };
     const response = await postResearchBars(
-      new Request("http://localhost/api/research-bars?symbols=BTCUSD&interval=4h", {
-        headers: { "x-market-mind-ingest-token": "operator-secret" },
-      }),
+      ingestionRequest({ bars: [] }),
     );
     assert.equal(response.status, 200);
     assert.equal(method, "POST");
@@ -317,9 +349,7 @@ describe("Cloudflare D1 historical bars contract", () => {
   it("returns 502 only for genuine Worker failures", async () => {
     globalThis.fetch = async () => Response.json({ detail: "Worker unavailable" }, { status: 503 });
     const response = await postResearchBars(
-      new Request("http://localhost/api/research-bars?symbols=BTCUSD&interval=4h", {
-        headers: { "x-market-mind-ingest-token": "operator-secret" },
-      }),
+      ingestionRequest({ bars: [validBar] }),
     );
     assert.equal(response.status, 502);
     const payload = await response.json();

@@ -67,7 +67,31 @@ export async function POST(request: Request) {
   if (!interval) return unsupportedInterval();
 
   const url = new URL(request.url);
-  const result = await ingestResearchBars(parseSymbols(url.searchParams.get("symbols")), interval);
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json(
+      { available: false, detail: "Ingestion payload must be valid JSON.", bars: [] },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  const bars = Array.isArray(body)
+    ? body
+    : body && typeof body === "object" && Array.isArray((body as { bars?: unknown }).bars)
+      ? (body as { bars: unknown[] }).bars
+      : null;
+  if (!bars) {
+    return Response.json(
+      { available: false, detail: "Ingestion payload must contain a bars array.", bars: [] },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  const result = await ingestResearchBars(
+    parseSymbols(url.searchParams.get("symbols")),
+    interval,
+    bars,
+  );
   // An empty successful ingest is still a success; only upstream failures are
   // Bad Gateway responses.
   const status = result.upstreamFailure ? 502 : 200;

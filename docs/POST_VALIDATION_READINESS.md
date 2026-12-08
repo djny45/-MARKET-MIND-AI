@@ -79,11 +79,12 @@ Interpretation:
 ### Write/ingestion procedure (operator approval required, not executed)
 1. Confirm the GET procedure succeeds with a valid token.
 2. Set a distinct server-side `MARKET_MIND_INGEST_TOKEN`.
-3. POST to `/api/research-bars` with `x-market-mind-ingest-token` and an
-   approved symbol/interval. HTTP 200 means the route returned without an
-   upstream failure; inspect `enabled` and the payload before claiming a D1
-   read. HTTP 502 indicates a Worker request or response failure. An empty
-   result is not proof of global zero rows.
+3. POST to `/api/research-bars` with `x-market-mind-ingest-token`, an approved
+   symbol/interval, and a JSON `{"bars":[...]}` body containing historical
+   observations. HTTP 200 means the route returned without an upstream failure;
+   inspect `enabled` and the payload before claiming a D1 read. HTTP 502
+   indicates a Worker request or response failure. An empty result is not proof
+   of global zero rows.
 4. Query the D1 row count through the Worker or Cloudflare console.
 5. Repeat the GET and verify matching source, timestamps and row count.
 6. Record operator identity, request ID and outcome; never record token values.

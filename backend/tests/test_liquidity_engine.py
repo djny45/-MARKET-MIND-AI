@@ -60,6 +60,15 @@ class LiquidityEngineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             order_book_metrics([], [[100, 1]])
 
+    def test_equal_sized_levels_are_not_flagged_as_large(self):
+        metrics = order_book_metrics(
+            [[100, 1], [99, 1], [98, 1], [97, 1], [96, 1], [95, 1]],
+            [[101, 1], [102, 1], [103, 1], [104, 1], [105, 1], [106, 1]],
+            depth_levels=6,
+            heatmap_bins=4,
+        )
+        self.assertEqual(metrics["large_orders"], [])
+
     def test_trade_metrics_use_aggressor_sides_and_actual_prices(self):
         summary = trade_metrics(TRADES, price_tick=0.5)
         self.assertEqual(summary["trade_count"], 5)

@@ -58,8 +58,14 @@ class _FakeTradeFeed:
 class LiquidityApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
+        self._previous_depth = getattr(app.state, "binance_public_depth_feed", None)
+        self._previous_trades = getattr(app.state, "binance_public_feed", None)
         app.state.binance_public_depth_feed = _FakeDepthFeed()
         app.state.binance_public_feed = _FakeTradeFeed()
+
+    def tearDown(self):
+        app.state.binance_public_depth_feed = self._previous_depth
+        app.state.binance_public_feed = self._previous_trades
 
     def test_snapshot_combines_real_feed_observations(self):
         response = self.client.get("/api/research/liquidity/snapshot", params={

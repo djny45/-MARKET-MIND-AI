@@ -18,6 +18,7 @@ import { IntegrationStatusPills } from "@/components/IntegrationStatusPills";
 import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
 import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
 import { MarketStructureResearchPanel } from "@/components/panels/MarketStructureResearchPanel";
+import { LiquidityResearchPanel } from "@/components/panels/LiquidityResearchPanel";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 
 const CLOCKS = [
@@ -347,6 +348,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         {researchBars ? <MarketStructureResearchPanel data={researchBars} /> : null}
 
         <FiveMarketQuotes />
+        <LiquidityResearchPanel />
         <ResearchSkillLibrary />
 
         <div className="grid grid-cols-12 gap-3">

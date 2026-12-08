@@ -102,7 +102,7 @@ def _large_levels(
             "observation": "Displayed level is large relative to this snapshot only.",
         }
         for price, quantity in levels
-        if quantity >= threshold
+        if quantity >= threshold and quantity > median
     ]
     return flagged, round(threshold, 6)
 
@@ -203,7 +203,7 @@ def _large_trades(trades: list[dict[str, Any]], minimum: int = 5) -> list[dict[s
             "threshold": round(threshold, 6),
         }
         for trade in trades
-        if trade["quantity"] >= threshold
+        if trade["quantity"] >= threshold and trade["quantity"] > median
     ]
     return flagged[:25]
 

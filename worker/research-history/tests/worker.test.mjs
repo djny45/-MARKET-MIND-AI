@@ -223,6 +223,48 @@ describe("Cloudflare historical research Worker", () => {
     assert.equal(payload.bars[0].close, fixture.close);
   });
 
+  it("keeps per-symbol ingestion isolated across instruments", async () => {
+    const { env, db } = makeEnv();
+    const ethFixture = {
+      ...fixture,
+      open: 200,
+      high: 220,
+      low: 190,
+      close: 210,
+      volume: 5,
+      source: "eth-only-fixture",
+    };
+    for (const [symbol, bar] of [["BTCUSD", fixture], ["ETHUSD", ethFixture]]) {
+      const response = await call(
+        `/api/terminal/research-bars?symbol=${symbol}&interval=4h`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ bars: [bar] }),
+        },
+        "worker-secret",
+        env,
+      );
+      assert.equal(response.status, 200);
+    }
+    const total = db.prepare("SELECT COUNT(*) AS count FROM research_ohlcv_bars").get();
+    assert.equal(total.count, 2);
+
+    for (const [symbol, expected] of [["BTCUSD", fixture], ["ETHUSD", ethFixture]]) {
+      const response = await call(
+        `/api/terminal/research-bars?symbol=${symbol}&interval=4h`,
+        {},
+        "worker-secret",
+        env,
+      );
+      assert.equal(response.status, 200);
+      const payload = await response.json();
+      assert.equal(payload.count, 1);
+      assert.equal(payload.bars[0].close, expected.close);
+      assert.equal(payload.bars[0].source, expected.source);
+    }
+  });
+
   it("canonicalizes offset timestamps before storing them", async () => {
     const { env, db } = makeEnv();
     const response = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {

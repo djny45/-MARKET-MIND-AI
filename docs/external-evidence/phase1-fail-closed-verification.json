@@ -1,0 +1,244 @@
+{
+  "verified_at": "2026-12-08T09:59:08.096678+00:00",
+  "mode": "binance_disabled_network_blocked",
+  "liquidity": {
+    "http_status": 200,
+    "body": {
+      "symbol": "BTCUSDT",
+      "market_group": "crypto",
+      "generated_at": "2026-12-08T09:59:07.494788Z",
+      "status": "unavailable",
+      "sources": {
+        "depth": "okx-public",
+        "trades": null,
+        "quote": "binance-public-crypto"
+      },
+      "quote": {
+        "symbol": "BTCUSDT",
+        "name": "Bitcoin / Tether",
+        "asset_class": "digital_assets",
+        "market_group": "crypto",
+        "exchange": "Multi-venue",
+        "currency": "USDT",
+        "instrument_id": "crypto:multi-venue:BTCUSDT",
+        "price_unit": null,
+        "benchmark": null,
+        "last": null,
+        "bid": null,
+        "ask": null,
+        "change_pct": null,
+        "timestamp": "2026-12-08T09:59:07.494215Z",
+        "retrieved_at": "2026-12-08T09:59:07.494215Z",
+        "status": "unavailable",
+        "source": "binance-public-crypto",
+        "quote_type": "indicative",
+        "delay_seconds": null,
+        "reason": "binance-public-crypto request failed: <urlopen error [Errno 111] Connection refused>",
+        "exchange_timezone": null,
+        "status_label": "UNAVAILABLE",
+        "provider": "binance-public-crypto",
+        "age_seconds": 0,
+        "stale": false,
+        "max_age_seconds": null,
+        "timestamp_exchange_local": null
+      },
+      "depth": {
+        "status": "unavailable",
+        "source": "okx-public",
+        "reason": "okx-public request failed: <urlopen error [Errno 111] Connection refused>",
+        "available": false,
+        "retrieved_at": "2026-12-08T09:59:07.493550+00:00",
+        "age_seconds": null
+      },
+      "trades": {
+        "status": "unavailable",
+        "source": null,
+        "reason": "Trade-stream source is not configured.",
+        "available": false
+      },
+      "research": {
+        "agent": {
+          "department": "volume_liquidity",
+          "method": "deterministic_evidence_summary_v1",
+          "mode": "observations_only_not_predictions"
+        },
+        "observations": [
+          {
+            "kind": "unavailable",
+            "topic": "data_unavailable",
+            "statement": "No verified liquidity observation is available for BTCUSDT.",
+            "evidence": {
+              "depth_status": "unavailable",
+              "trade_status": "unavailable"
+            }
+          }
+        ],
+        "predictions": [],
+        "recommendations": [],
+        "limitations": [
+          "Statements describe only the supplied observations and their labelled freshness.",
+          "No BUY/SELL recommendation, forecast or execution instruction is produced."
+        ]
+      },
+      "data_note": "All values are derived from the named provider observations. No synthetic liquidity, price, volume or signal is generated.",
+      "research_only": true,
+      "broker_execution": false,
+      "real_money": false,
+      "order_routing": false
+    }
+  },
+  "derivatives": {
+    "http_status": 200,
+    "body": {
+      "symbol": "BTC-USDT-SWAP",
+      "generated_at": "2026-12-08T09:59:08.095089Z",
+      "status": "unavailable",
+      "status_label": "UNAVAILABLE",
+      "funding": {
+        "available": false,
+        "status": "unavailable",
+        "source": "okx-public",
+        "symbol": "BTC-USDT-SWAP",
+        "funding_rate": null,
+        "funding_time": null,
+        "open_interest_usd": null,
+        "open_interest_time": null,
+        "retrieved_at": "2026-12-08T09:59:07.894470+00:00",
+        "observation_type": "provider_reported",
+        "reason": "okx-public request failed: <urlopen error [Errno 111] Connection refused>"
+      },
+      "funding_history": {
+        "available": false,
+        "status": "unavailable",
+        "source": "okx-public",
+        "symbol": "BTC-USDT-SWAP",
+        "observations": [],
+        "count": 0,
+        "retrieved_at": "2026-12-08T09:59:08.094592+00:00",
+        "observation_type": "provider_reported",
+        "reason": "okx-public request failed: <urlopen error [Errno 111] Connection refused>"
+      },
+      "liquidations": {
+        "available": false,
+        "status": "unavailable",
+        "source": "okx-public",
+        "inst_family": "BTC-USDT",
+        "events": [],
+        "count": 0,
+        "retrieved_at": "2026-12-08T09:59:07.694402+00:00",
+        "observation_type": "provider_reported",
+        "reason": "okx-public request failed: <urlopen error [Errno 111] Connection refused>",
+        "derived_summary": {
+          "observation_type": "derived_from_provider_events",
+          "total_notional": null,
+          "by_side": {}
+        }
+      },
+      "hyperliquid": {
+        "available": false,
+        "status": "unavailable",
+        "source": "hyperliquid-public",
+        "symbol": "BTC",
+        "funding_rate": null,
+        "open_interest_base": null,
+        "open_interest_usd": null,
+        "mark_price": null,
+        "event_time": null,
+        "retrieved_at": "2026-12-08T09:59:07.499218+00:00",
+        "reason": "hyperliquid-public request failed: <urlopen error [Errno 111] Connection refused>",
+        "observation_type": "provider_reported_with_derived_usd",
+        "derived_fields": [
+          "open_interest_usd"
+        ]
+      },
+      "quality": [
+        {
+          "component": "funding",
+          "available": false,
+          "source": "okx-public",
+          "status": "unavailable",
+          "event_time": null,
+          "retrieved_at": "2026-12-08T09:59:07.894470+00:00",
+          "observation_type": "provider_reported",
+          "reason": "okx-public request failed: <urlopen error [Errno 111] Connection refused>"
+        },
+        {
+          "component": "open_interest",
+          "available": false,
+          "source": "okx-public",
+          "status": "unavailable",
+          "event_time": null,
+          "retrieved_at": "2026-12-08T09:59:07.894470+00:00",
+          "observation_type": "provider_reported",
+          "reason": "okx-public request failed: <urlopen error [Errno 111] Connection refused>"
+        },
+        {
+          "component": "funding_history",
+          "available": false,
+          "source": "okx-public",
+          "status": "unavailable",
+          "event_time": null,
+          "retrieved_at": "2026-12-08T09:59:08.094592+00:00",
+          "observation_type": "provider_reported",
+          "reason": "okx-public request failed: <urlopen error [Errno 111] Connection refused>"
+        },
+        {
+          "component": "liquidations",
+          "available": false,
+          "source": "okx-public",
+          "status": "unavailable",
+          "event_time": null,
+          "retrieved_at": "2026-12-08T09:59:07.694402+00:00",
+          "observation_type": "provider_reported",
+          "reason": "okx-public request failed: <urlopen error [Errno 111] Connection refused>"
+        },
+        {
+          "component": "hyperliquid",
+          "available": false,
+          "source": "hyperliquid-public",
+          "status": "unavailable",
+          "event_time": null,
+          "retrieved_at": "2026-12-08T09:59:07.499218+00:00",
+          "observation_type": "provider_reported",
+          "reason": "hyperliquid-public request failed: <urlopen error [Errno 111] Connection refused>"
+        }
+      ],
+      "data_classes": {
+        "observed": [],
+        "derived": [],
+        "unavailable": [
+          "funding",
+          "funding_history",
+          "liquidations",
+          "hyperliquid"
+        ]
+      },
+      "sources": {
+        "funding": "okx-public",
+        "funding_history": "okx-public",
+        "liquidations": "okx-public",
+        "hyperliquid": "hyperliquid-public"
+      },
+      "data_note": "Funding, open interest and liquidation values are public REST observations, not live streams. Derived fields are named explicitly. No forecast, recommendation or execution instruction is produced.",
+      "research_only": true,
+      "predictions": [],
+      "recommendations": [],
+      "broker_execution": false,
+      "real_money": false,
+      "order_routing": false
+    }
+  },
+  "checks": {
+    "liquidity_unavailable": true,
+    "no_price": true,
+    "quote_status_unavailable": true,
+    "depth_unavailable": true,
+    "trades_unavailable": true,
+    "no_heatmap": true,
+    "derivatives_unavailable": true,
+    "funding_rate_withheld": true,
+    "open_interest_withheld": true,
+    "liquidation_events_empty": true,
+    "no_predictions": true
+  }
+}

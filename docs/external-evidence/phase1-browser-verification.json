@@ -1,0 +1,98 @@
+{
+  "verified_at": "2026-12-08T10:35:58.277Z",
+  "classic": {
+    "market_terminal": {
+      "http_status": 200,
+      "sample_labels_present": false,
+      "unavailable_present": true,
+      "live_label_present": true,
+      "binance_source_present": true,
+      "liquidity_heading_present": true,
+      "page_errors": [],
+      "console_errors": []
+    },
+    "terminal_mirror": {
+      "http_status": 200,
+      "sample_labels_present": false,
+      "unavailable_present": true,
+      "live_label_present": true,
+      "binance_source_present": true,
+      "liquidity_heading_present": true,
+      "page_errors": [],
+      "console_errors": []
+    },
+    "same_origin_production": {
+      "http_status": 200,
+      "sample_labels_present": false,
+      "unavailable_present": true,
+      "live_label_present": true,
+      "binance_source_present": true,
+      "api_requests": [
+        "http://market-mind.test:4174/api/terminal/four-market",
+        "http://market-mind.test:4174/api/research/liquidity/snapshot?symbol=BTCUSDT&market_group=crypto&depth_levels=20&heatmap_bins=12&price_tick=0.5",
+        "http://market-mind.test:4174/api/workers?limit=12",
+        "http://market-mind.test:4174/api/research/liquidity/snapshot?symbol=BTCUSDT&market_group=crypto&depth_levels=20&heatmap_bins=12&price_tick=0.5"
+      ],
+      "all_api_requests_same_origin": true,
+      "page_errors": []
+    }
+  },
+  "terminal_3d": {
+    "http_status": 200,
+    "sample_labels_present": false,
+    "unavailable_present": true,
+    "liquidity_panel": true,
+    "derivatives_panel": true,
+    "daily_panel": true,
+    "workflows_panel": true,
+    "binance_source_present": true,
+    "okx_source_present": true,
+    "historical_label_present": true,
+    "canvas_count": 0,
+    "page_errors": [],
+    "failed_responses": [
+      {
+        "url": "http://127.0.0.1:3000/api/agents?q=&focus=all&status=all&sort=name&page=1&perPage=12",
+        "status": 503
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/market",
+        "status": 503
+      },
+      {
+        "url": "http://127.0.0.1:3000/api/market",
+        "status": 503
+      }
+    ]
+  },
+  "fail_closed_3d": {
+    "api": {
+      "derivatives_http_status": 200,
+      "derivatives_status": "unavailable",
+      "funding_rate": null,
+      "open_interest_usd": null,
+      "liquidation_events": [],
+      "liquidity_http_status": 200,
+      "liquidity_status": "unavailable",
+      "depth_status": "unavailable",
+      "trades_status": "unavailable",
+      "quote_last": null,
+      "heatmap_present": false
+    },
+    "browser": {
+      "http_status": 200,
+      "sample_labels_present": false,
+      "unavailable_present": true,
+      "page_errors": []
+    }
+  },
+  "checks": {
+    "classic_market_terminal_live": true,
+    "classic_mirror_live": true,
+    "classic_same_origin_production": true,
+    "terminal_3d_panels": true,
+    "terminal_3d_real_sources": true,
+    "fail_closed_api": true,
+    "fail_closed_browser": true
+  }
+}

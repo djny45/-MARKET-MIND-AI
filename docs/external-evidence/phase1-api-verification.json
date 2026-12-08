@@ -1,0 +1,3336 @@
+{
+  "verified_at": "2026-12-08T09:56:41.265382+00:00",
+  "api": {
+    "liquidity": {
+      "http_status": 200,
+      "body": {
+        "symbol": "BTCUSDT",
+        "market_group": "crypto",
+        "generated_at": "2026-12-08T09:56:41.392137Z",
+        "status": "live",
+        "sources": {
+          "depth": "binance_spot_public_partialDepth",
+          "trades": "binance_spot_public_aggTrade",
+          "quote": "binance_spot_public_aggTrade"
+        },
+        "quote": {
+          "symbol": "BTCUSDT",
+          "last": 47591.28,
+          "timestamp": "2026-12-08T09:56:41.151Z",
+          "retrieved_at": "2026-12-08T09:56:41.186628Z",
+          "source": "binance_spot_public_aggTrade",
+          "status": "live",
+          "status_label": "LIVE",
+          "quote_type": "last_trade",
+          "change_pct": 0.02683984849461826,
+          "volume": 6.13915,
+          "vwap": 47585.36745187852,
+          "window": "current_feed_buffer"
+        },
+        "depth": {
+          "available": true,
+          "status": "live",
+          "source": "binance_spot_public_partialDepth",
+          "exchange": "Binance Spot",
+          "feed_connected": true,
+          "last_update_id": 104880112526,
+          "retrieved_at": "2026-12-08T09:56:41.379190Z",
+          "age_seconds": 0.003,
+          "freshness_threshold_seconds": 15,
+          "warning": null,
+          "bids": [
+            [
+              47591.27,
+              0.59723
+            ],
+            [
+              47591.2,
+              0.00024
+            ],
+            [
+              47591.19,
+              0.05378
+            ],
+            [
+              47591.18,
+              0.15
+            ],
+            [
+              47590.82,
+              0.00022
+            ],
+            [
+              47590.6,
+              0.00011
+            ],
+            [
+              47590.51,
+              0.00024
+            ],
+            [
+              47590.5,
+              0.01427
+            ],
+            [
+              47590.43,
+              0.00011
+            ],
+            [
+              47589.75,
+              0.00024
+            ],
+            [
+              47589.74,
+              0.01427
+            ],
+            [
+              47588.99,
+              0.00024
+            ],
+            [
+              47588.98,
+              0.01427
+            ],
+            [
+              47588.88,
+              0.00011
+            ],
+            [
+              47588.86,
+              0.06894
+            ],
+            [
+              47588.85,
+              0.20792
+            ],
+            [
+              47588.22,
+              0.02141
+            ],
+            [
+              47587.56,
+              0.08861
+            ],
+            [
+              47587.4,
+              0.02015
+            ],
+            [
+              47587.22,
+              0.00022
+            ]
+          ],
+          "asks": [
+            [
+              47591.28,
+              1.14495
+            ],
+            [
+              47591.36,
+              0.00022
+            ],
+            [
+              47592.25,
+              0.00011
+            ],
+            [
+              47592.61,
+              0.00546
+            ],
+            [
+              47593.37,
+              0.0231
+            ],
+            [
+              47593.38,
+              0.01093
+            ],
+            [
+              47593.47,
+              0.00282
+            ],
+            [
+              47593.8,
+              0.00012
+            ],
+            [
+              47594.07,
+              0.05238
+            ],
+            [
+              47594.14,
+              0.01093
+            ],
+            [
+              47594.19,
+              0.00011
+            ],
+            [
+              47594.41,
+              0.00022
+            ],
+            [
+              47594.62,
+              0.006
+            ],
+            [
+              47594.69,
+              0.00012
+            ],
+            [
+              47594.9,
+              0.01093
+            ],
+            [
+              47595.08,
+              0.32038
+            ],
+            [
+              47595.09,
+              0.57506
+            ],
+            [
+              47595.58,
+              0.04463
+            ],
+            [
+              47595.66,
+              0.0164
+            ],
+            [
+              47595.73,
+              0.00011
+            ]
+          ],
+          "metrics": {
+            "method": "level2_liquidity_metrics_v1",
+            "depth_levels": 20,
+            "best_bid": 47591.27,
+            "best_ask": 47591.28,
+            "mid_price": 47591.274999999994,
+            "spread": 0.010000000002037268,
+            "spread_bps": 0.002101225487662869,
+            "bid_depth": 1.25258,
+            "ask_depth": 2.22498,
+            "total_depth": 3.47756,
+            "imbalance": -0.2796213437007557,
+            "pressure": "ask",
+            "bid_concentration": {
+              "top_1_pct": 47.679989,
+              "top_5_pct": 88.832649,
+              "hhi": 0.28005
+            },
+            "ask_concentration": {
+              "top_1_pct": 51.45889,
+              "top_5_pct": 96.063785,
+              "hhi": 0.353541
+            },
+            "heatmap": [
+              {
+                "price_low": 47587.22,
+                "price_high": 47587.92916666667,
+                "bid_volume": 0.10898,
+                "ask_volume": 0,
+                "total_volume": 0.10898,
+                "level_count": 3
+              },
+              {
+                "price_low": 47587.92916666667,
+                "price_high": 47588.638333333336,
+                "bid_volume": 0.02141,
+                "ask_volume": 0,
+                "total_volume": 0.02141,
+                "level_count": 1
+              },
+              {
+                "price_low": 47588.638333333336,
+                "price_high": 47589.3475,
+                "bid_volume": 0.29148,
+                "ask_volume": 0,
+                "total_volume": 0.29148,
+                "level_count": 5
+              },
+              {
+                "price_low": 47589.3475,
+                "price_high": 47590.05666666667,
+                "bid_volume": 0.01451,
+                "ask_volume": 0,
+                "total_volume": 0.01451,
+                "level_count": 2
+              },
+              {
+                "price_low": 47590.05666666667,
+                "price_high": 47590.76583333334,
+                "bid_volume": 0.01473,
+                "ask_volume": 0,
+                "total_volume": 0.01473,
+                "level_count": 4
+              },
+              {
+                "price_low": 47590.76583333334,
+                "price_high": 47591.475000000006,
+                "bid_volume": 0.80147,
+                "ask_volume": 1.14517,
+                "total_volume": 1.94664,
+                "level_count": 7
+              },
+              {
+                "price_low": 47591.475000000006,
+                "price_high": 47592.18416666667,
+                "bid_volume": 0,
+                "ask_volume": 0,
+                "total_volume": 0,
+                "level_count": 0
+              },
+              {
+                "price_low": 47592.184166666666,
+                "price_high": 47592.89333333333,
+                "bid_volume": 0,
+                "ask_volume": 0.005569999999999999,
+                "total_volume": 0.005569999999999999,
+                "level_count": 2
+              },
+              {
+                "price_low": 47592.89333333333,
+                "price_high": 47593.6025,
+                "bid_volume": 0,
+                "ask_volume": 0.03685,
+                "total_volume": 0.03685,
+                "level_count": 3
+              },
+              {
+                "price_low": 47593.6025,
+                "price_high": 47594.31166666667,
+                "bid_volume": 0,
+                "ask_volume": 0.06354,
+                "total_volume": 0.06354,
+                "level_count": 4
+              },
+              {
+                "price_low": 47594.31166666667,
+                "price_high": 47595.020833333336,
+                "bid_volume": 0,
+                "ask_volume": 0.01727,
+                "total_volume": 0.01727,
+                "level_count": 4
+              },
+              {
+                "price_low": 47595.020833333336,
+                "price_high": 47595.73,
+                "bid_volume": 0,
+                "ask_volume": 0.95658,
+                "total_volume": 0.95658,
+                "level_count": 5
+              }
+            ],
+            "large_orders": [
+              {
+                "side": "bid",
+                "price": 47591.27,
+                "quantity": 0.59723,
+                "multiple_of_median": 41.852137,
+                "threshold": 0.227386,
+                "observation": "Displayed level is large relative to this snapshot only."
+              },
+              {
+                "side": "ask",
+                "price": 47591.28,
+                "quantity": 1.14495,
+                "multiple_of_median": 135.25694,
+                "threshold": 0.603555,
+                "observation": "Displayed level is large relative to this snapshot only."
+              }
+            ],
+            "large_order_thresholds": {
+              "bid": 0.227386,
+              "ask": 0.603555
+            },
+            "large_order_policy": "A displayed level is flagged only when at least five levels exist on that side and its quantity is at least both the 95th percentile and three times the median. This is relative to the current snapshot.",
+            "limitations": [
+              "Displayed depth may be cancelled and is not guaranteed executable liquidity.",
+              "Hidden liquidity, queue position and future order flow are not observable.",
+              "The heatmap aggregates actual order-book levels; it is not a price forecast."
+            ]
+          }
+        },
+        "trades": {
+          "available": true,
+          "status": "live",
+          "source": "binance_spot_public_aggTrade",
+          "exchange": "Binance Spot",
+          "feed_connected": true,
+          "last_message_at": "2026-12-08T09:56:41.186628Z",
+          "age_seconds": 0.196,
+          "freshness_threshold_seconds": 15,
+          "warning": null,
+          "summary": {
+            "method": "exchange_trade_liquidity_v1",
+            "trade_count": 500,
+            "first_timestamp": "2026-12-08T09:55:57.315Z",
+            "last_timestamp": "2026-12-08T09:56:41.151Z",
+            "first_price": 47578.51,
+            "last_price": 47591.28,
+            "price_change": 12.769999999996799,
+            "price_change_pct": 0.02683984849461826,
+            "vwap": 47585.36745187852,
+            "volume": 6.13915,
+            "buy_volume": 1.5100500000000001,
+            "sell_volume": 4.629099999999999,
+            "delta": -3.119049999999999,
+            "pressure": -0.5080589332399436,
+            "pressure_label": "sell",
+            "large_trades": [
+              {
+                "timestamp": "2026-12-08T09:55:57.832Z",
+                "price": 47578.52,
+                "quantity": 0.20013,
+                "aggressor_side": "buy",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:55:59.536Z",
+                "price": 47578.52,
+                "quantity": 0.07987,
+                "aggressor_side": "buy",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:00.841Z",
+                "price": 47580.94,
+                "quantity": 0.08619,
+                "aggressor_side": "buy",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:00.909Z",
+                "price": 47584.06,
+                "quantity": 0.2,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:01.916Z",
+                "price": 47584.06,
+                "quantity": 0.2,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:02.917Z",
+                "price": 47579.2,
+                "quantity": 0.2,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:03.308Z",
+                "price": 47579.2,
+                "quantity": 0.0724,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:06.086Z",
+                "price": 47585.23,
+                "quantity": 0.13235,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:06.086Z",
+                "price": 47585.23,
+                "quantity": 0.13235,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:06.086Z",
+                "price": 47585.23,
+                "quantity": 0.13235,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:07.106Z",
+                "price": 47586.52,
+                "quantity": 0.1,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:12.582Z",
+                "price": 47588.29,
+                "quantity": 0.07024,
+                "aggressor_side": "buy",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:17.567Z",
+                "price": 47587.64,
+                "quantity": 0.05452,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:17.794Z",
+                "price": 47587.65,
+                "quantity": 0.06744,
+                "aggressor_side": "buy",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:18.998Z",
+                "price": 47596.14,
+                "quantity": 0.13525,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:18.998Z",
+                "price": 47596.14,
+                "quantity": 0.14078,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:19.050Z",
+                "price": 47589.1,
+                "quantity": 0.0893,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:23.284Z",
+                "price": 47587.56,
+                "quantity": 0.25902,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:23.303Z",
+                "price": 47585.23,
+                "quantity": 0.20981,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:24.536Z",
+                "price": 47587.53,
+                "quantity": 0.08344,
+                "aggressor_side": "buy",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:24.626Z",
+                "price": 47582.27,
+                "quantity": 0.06094,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:27.040Z",
+                "price": 47584.39,
+                "quantity": 1.85283,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:27.302Z",
+                "price": 47584.4,
+                "quantity": 0.10508,
+                "aggressor_side": "buy",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:31.245Z",
+                "price": 47585.99,
+                "quantity": 0.10812,
+                "aggressor_side": "sell",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              },
+              {
+                "timestamp": "2026-12-08T09:56:33.735Z",
+                "price": 47588.86,
+                "quantity": 0.04486,
+                "aggressor_side": "buy",
+                "source": "binance_spot_public_aggTrade",
+                "threshold": 0.042618
+              }
+            ],
+            "buckets": [
+              {
+                "bucket_start": "2026-12-08T09:55:00Z",
+                "buy_volume": 0.29139999999999994,
+                "sell_volume": 0.06275,
+                "total_volume": 0.35414999999999996,
+                "delta": 0.22864999999999994,
+                "cumulative_delta": 0.22864999999999994,
+                "price_levels": [
+                  {
+                    "price": 47578.5,
+                    "buy_volume": 0.2907799999999999,
+                    "sell_volume": 0.06275,
+                    "total_volume": 0.3535299999999999,
+                    "delta": 0.22802999999999993,
+                    "trade_count": 10
+                  },
+                  {
+                    "price": 47579.0,
+                    "buy_volume": 0.00062,
+                    "sell_volume": 0.0,
+                    "total_volume": 0.00062,
+                    "delta": 0.00062,
+                    "trade_count": 2
+                  }
+                ]
+              },
+              {
+                "bucket_start": "2026-12-08T09:56:00Z",
+                "buy_volume": 1.21865,
+                "sell_volume": 4.566350000000001,
+                "total_volume": 5.785000000000001,
+                "delta": -3.3477000000000006,
+                "cumulative_delta": -3.1190500000000005,
+                "price_levels": [
+                  {
+                    "price": 47579.0,
+                    "buy_volume": 0.01737,
+                    "sell_volume": 0.27547999999999995,
+                    "total_volume": 0.29284999999999994,
+                    "delta": -0.25810999999999995,
+                    "trade_count": 11
+                  },
+                  {
+                    "price": 47579.5,
+                    "buy_volume": 0.02443,
+                    "sell_volume": 0.0,
+                    "total_volume": 0.02443,
+                    "delta": 0.02443,
+                    "trade_count": 6
+                  },
+                  {
+                    "price": 47580.0,
+                    "buy_volume": 0.00011,
+                    "sell_volume": 0.00033,
+                    "total_volume": 0.00044,
+                    "delta": -0.00021999999999999998,
+                    "trade_count": 3
+                  },
+                  {
+                    "price": 47580.5,
+                    "buy_volume": 0.029320000000000002,
+                    "sell_volume": 0.0007,
+                    "total_volume": 0.03002,
+                    "delta": 0.028620000000000003,
+                    "trade_count": 12
+                  },
+                  {
+                    "price": 47581.0,
+                    "buy_volume": 0.12168,
+                    "sell_volume": 0.0024,
+                    "total_volume": 0.12408,
+                    "delta": 0.11928,
+                    "trade_count": 10
+                  },
+                  {
+                    "price": 47581.5,
+                    "buy_volume": 0.0037,
+                    "sell_volume": 0.0,
+                    "total_volume": 0.0037,
+                    "delta": 0.0037,
+                    "trade_count": 5
+                  },
+                  {
+                    "price": 47582.0,
+                    "buy_volume": 0.03172,
+                    "sell_volume": 0.00468,
+                    "total_volume": 0.0364,
+                    "delta": 0.027039999999999998,
+                    "trade_count": 16
+                  },
+                  {
+                    "price": 47582.5,
+                    "buy_volume": 0.03374,
+                    "sell_volume": 0.0784,
+                    "total_volume": 0.11213999999999999,
+                    "delta": -0.04466,
+                    "trade_count": 17
+                  },
+                  {
+                    "price": 47583.0,
+                    "buy_volume": 0.00099,
+                    "sell_volume": 0.0011900000000000003,
+                    "total_volume": 0.0021800000000000005,
+                    "delta": -0.0002000000000000003,
+                    "trade_count": 8
+                  },
+                  {
+                    "price": 47583.5,
+                    "buy_volume": 0.033530000000000004,
+                    "sell_volume": 0.021159999999999998,
+                    "total_volume": 0.05469,
+                    "delta": 0.012370000000000006,
+                    "trade_count": 12
+                  },
+                  {
+                    "price": 47584.0,
+                    "buy_volume": 0.009940000000000001,
+                    "sell_volume": 0.42608,
+                    "total_volume": 0.43602,
+                    "delta": -0.41614,
+                    "trade_count": 15
+                  },
+                  {
+                    "price": 47584.5,
+                    "buy_volume": 0.16072,
+                    "sell_volume": 1.89283,
+                    "total_volume": 2.05355,
+                    "delta": -1.73211,
+                    "trade_count": 26
+                  },
+                  {
+                    "price": 47585.0,
+                    "buy_volume": 0.01458,
+                    "sell_volume": 0.6174499999999999,
+                    "total_volume": 0.63203,
+                    "delta": -0.6028699999999999,
+                    "trade_count": 18
+                  },
+                  {
+                    "price": 47585.5,
+                    "buy_volume": 0.00088,
+                    "sell_volume": 0.03007,
+                    "total_volume": 0.03095,
+                    "delta": -0.02919,
+                    "trade_count": 8
+                  },
+                  {
+                    "price": 47586.0,
+                    "buy_volume": 0.02153,
+                    "sell_volume": 0.13654,
+                    "total_volume": 0.15807,
+                    "delta": -0.11501,
+                    "trade_count": 17
+                  },
+                  {
+                    "price": 47586.5,
+                    "buy_volume": 0.018929999999999995,
+                    "sell_volume": 0.12287999999999999,
+                    "total_volume": 0.14181,
+                    "delta": -0.10394999999999999,
+                    "trade_count": 21
+                  },
+                  {
+                    "price": 47587.0,
+                    "buy_volume": 0.01891,
+                    "sell_volume": 0.02086,
+                    "total_volume": 0.03977,
+                    "delta": -0.0019500000000000003,
+                    "trade_count": 12
+                  },
+                  {
+                    "price": 47587.5,
+                    "buy_volume": 0.21536000000000002,
+                    "sell_volume": 0.33711,
+                    "total_volume": 0.55247,
+                    "delta": -0.12175,
+                    "trade_count": 42
+                  },
+                  {
+                    "price": 47588.0,
+                    "buy_volume": 0.00132,
+                    "sell_volume": 0.0030000000000000005,
+                    "total_volume": 0.004320000000000001,
+                    "delta": -0.0016800000000000005,
+                    "trade_count": 6
+                  },
+                  {
+                    "price": 47588.5,
+                    "buy_volume": 0.10702999999999999,
+                    "sell_volume": 0.01122,
+                    "total_volume": 0.11825,
+                    "delta": 0.09580999999999998,
+                    "trade_count": 21
+                  },
+                  {
+                    "price": 47589.0,
+                    "buy_volume": 0.19088,
+                    "sell_volume": 0.10962000000000002,
+                    "total_volume": 0.3005,
+                    "delta": 0.08125999999999997,
+                    "trade_count": 41
+                  },
+                  {
+                    "price": 47589.5,
+                    "buy_volume": 0.027149999999999997,
+                    "sell_volume": 0.0289,
+                    "total_volume": 0.056049999999999996,
+                    "delta": -0.0017500000000000016,
+                    "trade_count": 20
+                  },
+                  {
+                    "price": 47590.0,
+                    "buy_volume": 0.01949,
+                    "sell_volume": 0.01864,
+                    "total_volume": 0.03813,
+                    "delta": 0.0008500000000000001,
+                    "trade_count": 15
+                  },
+                  {
+                    "price": 47590.5,
+                    "buy_volume": 0.01645,
+                    "sell_volume": 0.016759999999999997,
+                    "total_volume": 0.033209999999999996,
+                    "delta": -0.0003099999999999978,
+                    "trade_count": 19
+                  },
+                  {
+                    "price": 47591.0,
+                    "buy_volume": 0.028999999999999998,
+                    "sell_volume": 0.0102,
+                    "total_volume": 0.0392,
+                    "delta": 0.018799999999999997,
+                    "trade_count": 18
+                  },
+                  {
+                    "price": 47591.5,
+                    "buy_volume": 0.03553,
+                    "sell_volume": 0.020849999999999997,
+                    "total_volume": 0.05638,
+                    "delta": 0.014680000000000002,
+                    "trade_count": 31
+                  },
+                  {
+                    "price": 47592.0,
+                    "buy_volume": 0.0062699999999999995,
+                    "sell_volume": 0.00256,
+                    "total_volume": 0.00883,
+                    "delta": 0.0037099999999999993,
+                    "trade_count": 6
+                  },
+                  {
+                    "price": 47592.5,
+                    "buy_volume": 0.00885,
+                    "sell_volume": 0.0,
+                    "total_volume": 0.00885,
+                    "delta": 0.00885,
+                    "trade_count": 5
+                  },
+                  {
+                    "price": 47593.0,
+                    "buy_volume": 0.01466,
+                    "sell_volume": 0.00448,
+                    "total_volume": 0.019139999999999997,
+                    "delta": 0.01018,
+                    "trade_count": 10
+                  },
+                  {
+                    "price": 47593.5,
+                    "buy_volume": 0.00055,
+                    "sell_volume": 0.00921,
+                    "total_volume": 0.00976,
+                    "delta": -0.00866,
+                    "trade_count": 4
+                  },
+                  {
+                    "price": 47594.0,
+                    "buy_volume": 0.0027800000000000004,
+                    "sell_volume": 0.030900000000000004,
+                    "total_volume": 0.03368,
+                    "delta": -0.028120000000000003,
+                    "trade_count": 12
+                  },
+                  {
+                    "price": 47594.5,
+                    "buy_volume": 0.00034,
+                    "sell_volume": 0.01707,
+                    "total_volume": 0.01741,
+                    "delta": -0.01673,
+                    "trade_count": 4
+                  },
+                  {
+                    "price": 47595.0,
+                    "buy_volume": 0.0,
+                    "sell_volume": 0.00011,
+                    "total_volume": 0.00011,
+                    "delta": -0.00011,
+                    "trade_count": 1
+                  },
+                  {
+                    "price": 47595.5,
+                    "buy_volume": 0.00011,
+                    "sell_volume": 0.02123,
+                    "total_volume": 0.021339999999999998,
+                    "delta": -0.02112,
+                    "trade_count": 7
+                  },
+                  {
+                    "price": 47596.0,
+                    "buy_volume": 0.0008,
+                    "sell_volume": 0.29344,
+                    "total_volume": 0.29424,
+                    "delta": -0.29263999999999996,
+                    "trade_count": 9
+                  }
+                ]
+              }
+            ],
+            "limitations": [
+              "Volume delta uses only the supplied exchange trade batch and its aggressor-side labels.",
+              "The batch is not a complete session unless the feed has run continuously.",
+              "VWAP and price change describe this batch, not a full trading day."
+            ]
+          },
+          "recent": [
+            {
+              "timestamp": "2026-12-08T09:56:32.915Z",
+              "price": 47589.95,
+              "quantity": 0.00011,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326862,
+              "source_event_timestamp": "2026-12-08T09:56:32.915Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:32.915Z",
+              "price": 47589.59,
+              "quantity": 0.00055,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326863,
+              "source_event_timestamp": "2026-12-08T09:56:32.915Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:32.915Z",
+              "price": 47589.41,
+              "quantity": 0.00036,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326864,
+              "source_event_timestamp": "2026-12-08T09:56:32.915Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:32.943Z",
+              "price": 47589.4,
+              "quantity": 0.02402,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326865,
+              "source_event_timestamp": "2026-12-08T09:56:32.944Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:32.943Z",
+              "price": 47589.03,
+              "quantity": 0.00055,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326866,
+              "source_event_timestamp": "2026-12-08T09:56:32.944Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:32.943Z",
+              "price": 47588.86,
+              "quantity": 0.00036,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326867,
+              "source_event_timestamp": "2026-12-08T09:56:32.944Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:33.658Z",
+              "price": 47588.86,
+              "quantity": 0.01699,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326868,
+              "source_event_timestamp": "2026-12-08T09:56:33.659Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:33.735Z",
+              "price": 47588.86,
+              "quantity": 0.04486,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326869,
+              "source_event_timestamp": "2026-12-08T09:56:33.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:33.735Z",
+              "price": 47589.4,
+              "quantity": 0.00036,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326870,
+              "source_event_timestamp": "2026-12-08T09:56:33.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:33.738Z",
+              "price": 47589.41,
+              "quantity": 0.00033,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326871,
+              "source_event_timestamp": "2026-12-08T09:56:33.738Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:34.295Z",
+              "price": 47589.4,
+              "quantity": 0.00273,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326872,
+              "source_event_timestamp": "2026-12-08T09:56:34.295Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:34.299Z",
+              "price": 47589.32,
+              "quantity": 0.00024,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326873,
+              "source_event_timestamp": "2026-12-08T09:56:34.300Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:34.315Z",
+              "price": 47589.32,
+              "quantity": 0.00023,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326874,
+              "source_event_timestamp": "2026-12-08T09:56:34.315Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:34.315Z",
+              "price": 47589.31,
+              "quantity": 0.00055,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326875,
+              "source_event_timestamp": "2026-12-08T09:56:34.315Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:34.315Z",
+              "price": 47588.86,
+              "quantity": 0.00036,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326876,
+              "source_event_timestamp": "2026-12-08T09:56:34.315Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:34.369Z",
+              "price": 47588.86,
+              "quantity": 0.0002,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326877,
+              "source_event_timestamp": "2026-12-08T09:56:34.369Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:34.388Z",
+              "price": 47588.86,
+              "quantity": 0.00017,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326878,
+              "source_event_timestamp": "2026-12-08T09:56:34.389Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:34.915Z",
+              "price": 47588.86,
+              "quantity": 0.00011,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326879,
+              "source_event_timestamp": "2026-12-08T09:56:34.916Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:35.583Z",
+              "price": 47588.85,
+              "quantity": 0.00225,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326880,
+              "source_event_timestamp": "2026-12-08T09:56:35.583Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:35.837Z",
+              "price": 47588.85,
+              "quantity": 0.00318,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326881,
+              "source_event_timestamp": "2026-12-08T09:56:35.837Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:36.469Z",
+              "price": 47588.85,
+              "quantity": 0.00017,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326882,
+              "source_event_timestamp": "2026-12-08T09:56:36.470Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:36.471Z",
+              "price": 47588.85,
+              "quantity": 0.0002,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326883,
+              "source_event_timestamp": "2026-12-08T09:56:36.472Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:37.086Z",
+              "price": 47588.85,
+              "quantity": 0.00021,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326884,
+              "source_event_timestamp": "2026-12-08T09:56:37.086Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:37.976Z",
+              "price": 47588.86,
+              "quantity": 0.00024,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326885,
+              "source_event_timestamp": "2026-12-08T09:56:37.976Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:37.978Z",
+              "price": 47588.85,
+              "quantity": 0.00024,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326886,
+              "source_event_timestamp": "2026-12-08T09:56:37.978Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:39.838Z",
+              "price": 47588.86,
+              "quantity": 0.0346,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326887,
+              "source_event_timestamp": "2026-12-08T09:56:39.839Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.165Z",
+              "price": 47588.86,
+              "quantity": 0.00225,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326888,
+              "source_event_timestamp": "2026-12-08T09:56:40.166Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.367Z",
+              "price": 47588.85,
+              "quantity": 0.00061,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326889,
+              "source_event_timestamp": "2026-12-08T09:56:40.367Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.370Z",
+              "price": 47588.85,
+              "quantity": 0.00615,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326890,
+              "source_event_timestamp": "2026-12-08T09:56:40.370Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.376Z",
+              "price": 47588.86,
+              "quantity": 0.00105,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326891,
+              "source_event_timestamp": "2026-12-08T09:56:40.376Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.695Z",
+              "price": 47588.86,
+              "quantity": 0.00094,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326892,
+              "source_event_timestamp": "2026-12-08T09:56:40.696Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.735Z",
+              "price": 47588.86,
+              "quantity": 0.0045,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326893,
+              "source_event_timestamp": "2026-12-08T09:56:40.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.735Z",
+              "price": 47589.62,
+              "quantity": 0.00036,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326894,
+              "source_event_timestamp": "2026-12-08T09:56:40.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.735Z",
+              "price": 47589.63,
+              "quantity": 0.00596,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326895,
+              "source_event_timestamp": "2026-12-08T09:56:40.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.735Z",
+              "price": 47589.94,
+              "quantity": 0.00011,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326896,
+              "source_event_timestamp": "2026-12-08T09:56:40.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.735Z",
+              "price": 47589.97,
+              "quantity": 0.00036,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326897,
+              "source_event_timestamp": "2026-12-08T09:56:40.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.735Z",
+              "price": 47589.98,
+              "quantity": 0.00384,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326898,
+              "source_event_timestamp": "2026-12-08T09:56:40.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.735Z",
+              "price": 47590.39,
+              "quantity": 0.00036,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326899,
+              "source_event_timestamp": "2026-12-08T09:56:40.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.735Z",
+              "price": 47590.4,
+              "quantity": 0.01193,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326900,
+              "source_event_timestamp": "2026-12-08T09:56:40.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.735Z",
+              "price": 47591.06,
+              "quantity": 0.00022,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326901,
+              "source_event_timestamp": "2026-12-08T09:56:40.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.735Z",
+              "price": 47591.12,
+              "quantity": 0.00036,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326902,
+              "source_event_timestamp": "2026-12-08T09:56:40.735Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.807Z",
+              "price": 47591.13,
+              "quantity": 0.00082,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326903,
+              "source_event_timestamp": "2026-12-08T09:56:40.807Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.807Z",
+              "price": 47591.15,
+              "quantity": 0.00036,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326904,
+              "source_event_timestamp": "2026-12-08T09:56:40.807Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.807Z",
+              "price": 47591.16,
+              "quantity": 0.01193,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326905,
+              "source_event_timestamp": "2026-12-08T09:56:40.807Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.807Z",
+              "price": 47591.27,
+              "quantity": 0.00036,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326906,
+              "source_event_timestamp": "2026-12-08T09:56:40.807Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.940Z",
+              "price": 47591.27,
+              "quantity": 0.00012,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326907,
+              "source_event_timestamp": "2026-12-08T09:56:40.941Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.941Z",
+              "price": 47591.27,
+              "quantity": 0.00012,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326908,
+              "source_event_timestamp": "2026-12-08T09:56:40.941Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:40.941Z",
+              "price": 47591.27,
+              "quantity": 0.00012,
+              "aggressor_side": "sell",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326909,
+              "source_event_timestamp": "2026-12-08T09:56:40.941Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:41.004Z",
+              "price": 47591.28,
+              "quantity": 0.00017,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326910,
+              "source_event_timestamp": "2026-12-08T09:56:41.004Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            },
+            {
+              "timestamp": "2026-12-08T09:56:41.151Z",
+              "price": 47591.28,
+              "quantity": 0.0002,
+              "aggressor_side": "buy",
+              "source": "binance_spot_public_aggTrade",
+              "source_event_type": "aggTrade",
+              "symbol": "BTCUSDT",
+              "exchange_trade_id": 4158326911,
+              "source_event_timestamp": "2026-12-08T09:56:41.151Z",
+              "timestamp_unit": "milliseconds",
+              "side_method": "binance_buyer_is_maker_flag",
+              "market_data_only": true,
+              "research_only": true,
+              "broker_execution": false
+            }
+          ]
+        },
+        "research": {
+          "agent": {
+            "department": "volume_liquidity",
+            "method": "deterministic_evidence_summary_v1",
+            "mode": "observations_only_not_predictions"
+          },
+          "observations": [
+            {
+              "kind": "observation",
+              "topic": "order_book_imbalance",
+              "statement": "BTCUSDT displayed depth is ask (-27.96% bid-minus-ask imbalance) at the observed snapshot.",
+              "evidence": {
+                "bid_depth": 1.25258,
+                "ask_depth": 2.22498,
+                "depth_status": "live",
+                "best_bid": 47591.27,
+                "best_ask": 47591.28
+              }
+            },
+            {
+              "kind": "observation",
+              "topic": "spread",
+              "statement": "The observed spread is 0.010000000002037268 (0.00 bps) around mid 47591.274999999994.",
+              "evidence": {
+                "spread": 0.010000000002037268,
+                "spread_bps": 0.002101225487662869,
+                "depth_status": "live"
+              }
+            },
+            {
+              "kind": "observation",
+              "topic": "liquidity_concentration",
+              "statement": "Displayed depth concentration: top five bid levels hold 88.83% and top five ask levels hold 96.06% of their respective visible quantities.",
+              "evidence": {
+                "bid_concentration": {
+                  "top_1_pct": 47.679989,
+                  "top_5_pct": 88.832649,
+                  "hhi": 0.28005
+                },
+                "ask_concentration": {
+                  "top_1_pct": 51.45889,
+                  "top_5_pct": 96.063785,
+                  "hhi": 0.353541
+                }
+              }
+            },
+            {
+              "kind": "observation",
+              "topic": "relative_large_levels",
+              "statement": "2 displayed level(s) meet the relative-size threshold within this snapshot; these are not predictions of execution.",
+              "evidence": {
+                "levels": [
+                  {
+                    "side": "bid",
+                    "price": 47591.27,
+                    "quantity": 0.59723,
+                    "multiple_of_median": 41.852137,
+                    "threshold": 0.227386,
+                    "observation": "Displayed level is large relative to this snapshot only."
+                  },
+                  {
+                    "side": "ask",
+                    "price": 47591.28,
+                    "quantity": 1.14495,
+                    "multiple_of_median": 135.25694,
+                    "threshold": 0.603555,
+                    "observation": "Displayed level is large relative to this snapshot only."
+                  }
+                ]
+              }
+            },
+            {
+              "kind": "observation",
+              "topic": "volume_delta",
+              "statement": "Observed trade volume is 6.13915 with delta -3.119049999999999 (sell pressure) across 500 trades.",
+              "evidence": {
+                "buy_volume": 1.5100500000000001,
+                "sell_volume": 4.629099999999999,
+                "delta": -3.119049999999999,
+                "trade_status": "live",
+                "first_timestamp": "2026-12-08T09:55:57.315Z",
+                "last_timestamp": "2026-12-08T09:56:41.151Z"
+              }
+            },
+            {
+              "kind": "observation",
+              "topic": "relative_large_trades",
+              "statement": "25 trade(s) are large relative to this batch; the threshold is derived from the batch median and 95th percentile.",
+              "evidence": {
+                "trades": [
+                  {
+                    "timestamp": "2026-12-08T09:55:57.832Z",
+                    "price": 47578.52,
+                    "quantity": 0.20013,
+                    "aggressor_side": "buy",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:55:59.536Z",
+                    "price": 47578.52,
+                    "quantity": 0.07987,
+                    "aggressor_side": "buy",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:00.841Z",
+                    "price": 47580.94,
+                    "quantity": 0.08619,
+                    "aggressor_side": "buy",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:00.909Z",
+                    "price": 47584.06,
+                    "quantity": 0.2,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:01.916Z",
+                    "price": 47584.06,
+                    "quantity": 0.2,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:02.917Z",
+                    "price": 47579.2,
+                    "quantity": 0.2,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:03.308Z",
+                    "price": 47579.2,
+                    "quantity": 0.0724,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:06.086Z",
+                    "price": 47585.23,
+                    "quantity": 0.13235,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:06.086Z",
+                    "price": 47585.23,
+                    "quantity": 0.13235,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:06.086Z",
+                    "price": 47585.23,
+                    "quantity": 0.13235,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:07.106Z",
+                    "price": 47586.52,
+                    "quantity": 0.1,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:12.582Z",
+                    "price": 47588.29,
+                    "quantity": 0.07024,
+                    "aggressor_side": "buy",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:17.567Z",
+                    "price": 47587.64,
+                    "quantity": 0.05452,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:17.794Z",
+                    "price": 47587.65,
+                    "quantity": 0.06744,
+                    "aggressor_side": "buy",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:18.998Z",
+                    "price": 47596.14,
+                    "quantity": 0.13525,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:18.998Z",
+                    "price": 47596.14,
+                    "quantity": 0.14078,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:19.050Z",
+                    "price": 47589.1,
+                    "quantity": 0.0893,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:23.284Z",
+                    "price": 47587.56,
+                    "quantity": 0.25902,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:23.303Z",
+                    "price": 47585.23,
+                    "quantity": 0.20981,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:24.536Z",
+                    "price": 47587.53,
+                    "quantity": 0.08344,
+                    "aggressor_side": "buy",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:24.626Z",
+                    "price": 47582.27,
+                    "quantity": 0.06094,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:27.040Z",
+                    "price": 47584.39,
+                    "quantity": 1.85283,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:27.302Z",
+                    "price": 47584.4,
+                    "quantity": 0.10508,
+                    "aggressor_side": "buy",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:31.245Z",
+                    "price": 47585.99,
+                    "quantity": 0.10812,
+                    "aggressor_side": "sell",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  },
+                  {
+                    "timestamp": "2026-12-08T09:56:33.735Z",
+                    "price": 47588.86,
+                    "quantity": 0.04486,
+                    "aggressor_side": "buy",
+                    "source": "binance_spot_public_aggTrade",
+                    "threshold": 0.042618
+                  }
+                ]
+              }
+            }
+          ],
+          "predictions": [],
+          "recommendations": [],
+          "limitations": [
+            "Statements describe only the supplied observations and their labelled freshness.",
+            "No BUY/SELL recommendation, forecast or execution instruction is produced."
+          ]
+        },
+        "data_note": "All values are derived from the named provider observations. No synthetic liquidity, price, volume or signal is generated.",
+        "research_only": true,
+        "broker_execution": false,
+        "real_money": false,
+        "order_routing": false
+      }
+    },
+    "derivatives": {
+      "http_status": 200,
+      "body": {
+        "symbol": "BTC-USDT-SWAP",
+        "generated_at": "2026-12-08T09:56:42.111719Z",
+        "status": "historical",
+        "status_label": "HISTORICAL",
+        "funding": {
+          "available": true,
+          "status": "historical",
+          "source": "okx-public",
+          "symbol": "BTC-USDT-SWAP",
+          "funding_rate": 8.6895156108e-06,
+          "funding_time": "2026-12-08T16:00:00+00:00",
+          "open_interest_usd": 1603799334.016106,
+          "open_interest_time": "2026-12-08T09:56:41.670000+00:00",
+          "retrieved_at": "2026-12-08T09:56:41.708650+00:00",
+          "observation_type": "provider_reported",
+          "reason": null
+        },
+        "funding_history": {
+          "available": true,
+          "status": "historical",
+          "source": "okx-public",
+          "symbol": "BTC-USDT-SWAP",
+          "observations": [
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": -1.35759321178e-05,
+              "funding_time": "2026-12-08T08:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 1.27490910108e-05,
+              "funding_time": "2026-12-08T00:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 3.315042228e-07,
+              "funding_time": "2026-12-07T16:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": -0.0001071829808715,
+              "funding_time": "2026-12-07T08:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 1.57136352002e-05,
+              "funding_time": "2026-12-07T00:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": -5.46715101211e-05,
+              "funding_time": "2026-12-06T16:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 1.29728568923e-05,
+              "funding_time": "2026-12-06T08:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 1.49201324141e-05,
+              "funding_time": "2026-12-06T00:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 2.91336015472e-05,
+              "funding_time": "2026-12-05T16:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": -2.56181124781e-05,
+              "funding_time": "2026-12-05T08:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": -1.18295508684e-05,
+              "funding_time": "2026-12-05T00:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 7.46705166717e-05,
+              "funding_time": "2026-12-04T16:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 3.59821066954e-05,
+              "funding_time": "2026-12-04T08:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 6.34917504027e-05,
+              "funding_time": "2026-12-04T00:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 4.3907381158e-06,
+              "funding_time": "2026-12-03T16:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 8.6525980923e-06,
+              "funding_time": "2026-12-03T08:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 2.4951995154e-05,
+              "funding_time": "2026-12-03T00:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 6.64988835483e-05,
+              "funding_time": "2026-12-02T16:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 4.77229612836e-05,
+              "funding_time": "2026-12-02T08:00:00+00:00",
+              "method": "current_period"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "funding_rate": 8.38347577787e-05,
+              "funding_time": "2026-12-02T00:00:00+00:00",
+              "method": "current_period"
+            }
+          ],
+          "count": 20,
+          "retrieved_at": "2026-12-08T09:56:42.111113+00:00",
+          "observation_type": "provider_reported",
+          "reason": null
+        },
+        "liquidations": {
+          "available": true,
+          "status": "historical",
+          "source": "okx-public",
+          "inst_family": "BTC-USDT",
+          "events": [
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47511.3,
+              "size": 0.15,
+              "notional": 7126.695,
+              "event_time": "2026-12-08T09:55:11.083000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47512.8,
+              "size": 0.51,
+              "notional": 24231.528,
+              "event_time": "2026-12-08T09:55:04.834000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47512.8,
+              "size": 1.27,
+              "notional": 60341.256,
+              "event_time": "2026-12-08T09:55:04.823000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47515.9,
+              "size": 0.42,
+              "notional": 19956.678,
+              "event_time": "2026-12-08T09:55:04.611000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47517.7,
+              "size": 1.52,
+              "notional": 72226.904,
+              "event_time": "2026-12-08T09:55:04.257000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47518.2,
+              "size": 0.11,
+              "notional": 5227.002,
+              "event_time": "2026-12-08T09:55:02.621000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47518.2,
+              "size": 0.23,
+              "notional": 10929.186,
+              "event_time": "2026-12-08T09:55:02.619000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47518.2,
+              "size": 0.23,
+              "notional": 10929.186,
+              "event_time": "2026-12-08T09:55:02.619000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47520.7,
+              "size": 1.16,
+              "notional": 55124.012,
+              "event_time": "2026-12-08T09:55:01.824000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47520.7,
+              "size": 2.91,
+              "notional": 138285.237,
+              "event_time": "2026-12-08T09:55:01.817000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47520.7,
+              "size": 0.78,
+              "notional": 37066.146,
+              "event_time": "2026-12-08T09:55:01.809000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47520.7,
+              "size": 59.09,
+              "notional": 2807998.163,
+              "event_time": "2026-12-08T09:55:01.802000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47526.5,
+              "size": 7.0,
+              "notional": 332685.5,
+              "event_time": "2026-12-08T09:54:59.946000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47528.4,
+              "size": 0.06,
+              "notional": 2851.704,
+              "event_time": "2026-12-08T09:54:59.767000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47528.4,
+              "size": 1.01,
+              "notional": 48003.684,
+              "event_time": "2026-12-08T09:54:59.751000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47528.4,
+              "size": 1.24,
+              "notional": 58935.216,
+              "event_time": "2026-12-08T09:54:59.750000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47528.4,
+              "size": 10.46,
+              "notional": 497147.064,
+              "event_time": "2026-12-08T09:54:59.746000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47528.4,
+              "size": 1.08,
+              "notional": 51330.672,
+              "event_time": "2026-12-08T09:54:59.745000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47528.4,
+              "size": 1.04,
+              "notional": 49429.536,
+              "event_time": "2026-12-08T09:54:59.735000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            },
+            {
+              "symbol": "BTC-USDT-SWAP",
+              "side": "long",
+              "price": 47535.1,
+              "size": 2.39,
+              "notional": 113608.889,
+              "event_time": "2026-12-08T09:54:58.477000+00:00",
+              "source": "okx-public",
+              "status": "historical",
+              "retrieved_at": "2026-12-08T09:56:41.988341+00:00"
+            }
+          ],
+          "count": 20,
+          "retrieved_at": "2026-12-08T09:56:41.988341+00:00",
+          "observation_type": "provider_reported",
+          "reason": null,
+          "derived_summary": {
+            "observation_type": "derived_from_provider_events",
+            "total_notional": 4403434.258,
+            "by_side": {
+              "long": {
+                "count": 20,
+                "notional": 4403434.258000001
+              }
+            }
+          }
+        },
+        "hyperliquid": {
+          "available": true,
+          "status": "historical",
+          "source": "hyperliquid-public",
+          "symbol": "BTC",
+          "funding_rate": 1.25e-05,
+          "open_interest_base": 46347.49012,
+          "open_interest_usd": 2205167232.41948,
+          "mark_price": 47579.0,
+          "event_time": null,
+          "retrieved_at": "2026-12-08T09:56:41.414756+00:00",
+          "reason": null,
+          "observation_type": "provider_reported_with_derived_usd",
+          "derived_fields": [
+            "open_interest_usd"
+          ]
+        },
+        "quality": [
+          {
+            "component": "funding",
+            "available": true,
+            "source": "okx-public",
+            "status": "historical",
+            "event_time": "2026-12-08T16:00:00+00:00",
+            "retrieved_at": "2026-12-08T09:56:41.708650+00:00",
+            "observation_type": "provider_reported",
+            "reason": null
+          },
+          {
+            "component": "open_interest",
+            "available": true,
+            "source": "okx-public",
+            "status": "historical",
+            "event_time": "2026-12-08T09:56:41.670000+00:00",
+            "retrieved_at": "2026-12-08T09:56:41.708650+00:00",
+            "observation_type": "provider_reported",
+            "reason": null
+          },
+          {
+            "component": "funding_history",
+            "available": true,
+            "source": "okx-public",
+            "status": "historical",
+            "event_time": null,
+            "retrieved_at": "2026-12-08T09:56:42.111113+00:00",
+            "observation_type": "provider_reported",
+            "reason": null
+          },
+          {
+            "component": "liquidations",
+            "available": true,
+            "source": "okx-public",
+            "status": "historical",
+            "event_time": null,
+            "retrieved_at": "2026-12-08T09:56:41.988341+00:00",
+            "observation_type": "provider_reported",
+            "reason": null
+          },
+          {
+            "component": "hyperliquid",
+            "available": true,
+            "source": "hyperliquid-public",
+            "status": "historical",
+            "event_time": null,
+            "retrieved_at": "2026-12-08T09:56:41.414756+00:00",
+            "observation_type": "provider_reported",
+            "reason": null
+          }
+        ],
+        "data_classes": {
+          "observed": [
+            "funding",
+            "funding_history",
+            "liquidations",
+            "hyperliquid"
+          ],
+          "derived": [
+            "liquidations.derived_summary",
+            "hyperliquid.open_interest_usd"
+          ],
+          "unavailable": []
+        },
+        "sources": {
+          "funding": "okx-public",
+          "funding_history": "okx-public",
+          "liquidations": "okx-public",
+          "hyperliquid": "hyperliquid-public"
+        },
+        "data_note": "Funding, open interest and liquidation values are public REST observations, not live streams. Derived fields are named explicitly. No forecast, recommendation or execution instruction is produced.",
+        "research_only": true,
+        "predictions": [],
+        "recommendations": [],
+        "broker_execution": false,
+        "real_money": false,
+        "order_routing": false
+      }
+    },
+    "providers": {
+      "http_status": 200,
+      "body": {
+        "providers": {
+          "mode": "multi_market_normalized_adapters",
+          "market_groups": [
+            "us",
+            "india",
+            "forex",
+            "crypto",
+            "commodities"
+          ],
+          "adapters": [
+            {
+              "name": "yahoo-us-equities",
+              "market_group": "us",
+              "asset_classes": [
+                "equities",
+                "funds",
+                "indices"
+              ],
+              "native_granularity": "1d",
+              "preferred_status": "historical",
+              "requires_attestation": false,
+              "licensing_note": "Community-facing Yahoo chart endpoint. Best-effort and unofficial; historical closes only, with no redistribution licence assertion.",
+              "limitations": [
+                "Daily close/history only; not an intraday or live quote.",
+                "Unofficial endpoint; upstream availability and terms can change.",
+                "Not execution-grade and not a licensed real-time feed."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "historical_daily_ohlcv",
+                "previous_close"
+              ],
+              "access_mode": "unofficial_public_http",
+              "documentation_url": null
+            },
+            {
+              "name": "yahoo-india-nse-bse",
+              "market_group": "india",
+              "asset_classes": [
+                "equities",
+                "indices"
+              ],
+              "native_granularity": "1d",
+              "preferred_status": "historical",
+              "requires_attestation": false,
+              "licensing_note": "NSE and BSE publish distinct real-time, snapshot, end-of-day and historical products under their own data policy. A public webpage or an unofficial endpoint is not redistribution permission; daily close/history only; it must not be presented as an intraday quote.",
+              "limitations": [
+                "Yahoo coverage of Indian symbols is incomplete and unofficial.",
+                "This chart adapter returns historical daily closes only, not a live quote.",
+                "NSE/BSE session, holiday and corporate-action handling is not applied.",
+                "Symbol suffixes are a provider convention, not an exchange identity."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "historical_daily_ohlcv",
+                "previous_close"
+              ],
+              "access_mode": "unofficial_public_http",
+              "documentation_url": null
+            },
+            {
+              "name": "ecb-reference-rates",
+              "market_group": "forex",
+              "asset_classes": [
+                "fx"
+              ],
+              "native_granularity": "1d",
+              "preferred_status": "historical",
+              "requires_attestation": false,
+              "licensing_note": "ECB reference rates are published for information and are not executable prices. OTC FX has no consolidated tape; this adapter never claims a tradable bid/ask.",
+              "limitations": [
+                "One fixing per business day; no intraday observation.",
+                "Quoted against EUR, so cross rates are derived by division.",
+                "Not a dealer quote and not suitable for execution."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "daily_reference_rate"
+              ],
+              "access_mode": "official_public_sdmx",
+              "documentation_url": "https://data.ecb.europa.eu/help/api/overview"
+            },
+            {
+              "name": "binance-public-crypto",
+              "market_group": "crypto",
+              "asset_classes": [
+                "digital_assets"
+              ],
+              "native_granularity": "spot_price_snapshot",
+              "preferred_status": "historical",
+              "requires_attestation": false,
+              "licensing_note": "Public Binance Spot market-data endpoint only. Display and redistribution terms require separate review.",
+              "limitations": [
+                "Spot symbols only; no futures, account, order or signing endpoints.",
+                "USD aliases resolve to USDT markets; USDT is not literal USD.",
+                "REST price snapshot has no exchange event timestamp; reported as HISTORICAL.",
+                "WebSocket trade/depth are separate feed modules, not this REST snapshot."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "spot_price_snapshot"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api"
+            },
+            {
+              "name": "coingecko-public",
+              "market_group": "crypto",
+              "asset_classes": [
+                "digital_assets"
+              ],
+              "native_granularity": "snapshot",
+              "preferred_status": "delayed",
+              "requires_attestation": true,
+              "licensing_note": "CoinGecko public API with rate limits and terms that vary by plan. Aggregated across venues, not a single-venue order book.",
+              "limitations": [
+                "Aggregated cross-venue reference price; not one exchange's tape.",
+                "No bid/ask, depth or trade classification is provided.",
+                "Public rate limits apply; repeated polling may be throttled."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "aggregated_spot_reference"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://docs.coingecko.com/"
+            },
+            {
+              "name": "siftingio-commodities",
+              "market_group": "commodities",
+              "asset_classes": [
+                "commodities"
+              ],
+              "native_granularity": "timestamped_top_of_book_snapshot",
+              "preferred_status": "live",
+              "requires_attestation": true,
+              "licensing_note": "SiftingIO API data is accessed with a server-side key. Free-tier use is limited to internal, non-commercial projects; display and redistribution rights depend on the subscription terms.",
+              "limitations": [
+                "REST quote snapshots only; no MCX or expiry-specific futures mapping.",
+                "WTI and Brent are reference series, not exchange-traded futures contracts.",
+                "LIVE status requires explicit operator attestation and a fresh provider timestamp."
+              ],
+              "credentials_required": true,
+              "observations": [
+                "timestamped_top_of_book_quote"
+              ],
+              "access_mode": "authenticated_official_rest",
+              "documentation_url": "https://sifting.io/docs"
+            }
+          ],
+          "credentials_required": true,
+          "credentials_exposed": false,
+          "live_claims_require_attestation": true,
+          "note": "SiftingIO commodities requires the server-side SIFTING_API_KEY. A source may only claim LIVE or DELAYED when the operator attests its exact adapter name; otherwise the same observation is labelled HISTORICAL. Failed fetches return UNAVAILABLE with a reason, never a price."
+        },
+        "quality": {
+          "mode": "provider_capability_quality",
+          "generated_at": "2026-12-08T09:56:42.121747+00:00",
+          "providers": [
+            {
+              "name": "yahoo-us-equities",
+              "market_group": "us",
+              "asset_classes": [
+                "equities",
+                "funds",
+                "indices"
+              ],
+              "native_granularity": "1d",
+              "preferred_status": "historical",
+              "requires_attestation": false,
+              "licensing_note": "Community-facing Yahoo chart endpoint. Best-effort and unofficial; historical closes only, with no redistribution licence assertion.",
+              "limitations": [
+                "Daily close/history only; not an intraday or live quote.",
+                "Unofficial endpoint; upstream availability and terms can change.",
+                "Not execution-grade and not a licensed real-time feed."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "historical_daily_ohlcv",
+                "previous_close"
+              ],
+              "access_mode": "unofficial_public_http",
+              "documentation_url": null,
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "yahoo-india-nse-bse",
+              "market_group": "india",
+              "asset_classes": [
+                "equities",
+                "indices"
+              ],
+              "native_granularity": "1d",
+              "preferred_status": "historical",
+              "requires_attestation": false,
+              "licensing_note": "NSE and BSE publish distinct real-time, snapshot, end-of-day and historical products under their own data policy. A public webpage or an unofficial endpoint is not redistribution permission; daily close/history only; it must not be presented as an intraday quote.",
+              "limitations": [
+                "Yahoo coverage of Indian symbols is incomplete and unofficial.",
+                "This chart adapter returns historical daily closes only, not a live quote.",
+                "NSE/BSE session, holiday and corporate-action handling is not applied.",
+                "Symbol suffixes are a provider convention, not an exchange identity."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "historical_daily_ohlcv",
+                "previous_close"
+              ],
+              "access_mode": "unofficial_public_http",
+              "documentation_url": null,
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "ecb-reference-rates",
+              "market_group": "forex",
+              "asset_classes": [
+                "fx"
+              ],
+              "native_granularity": "1d",
+              "preferred_status": "historical",
+              "requires_attestation": false,
+              "licensing_note": "ECB reference rates are published for information and are not executable prices. OTC FX has no consolidated tape; this adapter never claims a tradable bid/ask.",
+              "limitations": [
+                "One fixing per business day; no intraday observation.",
+                "Quoted against EUR, so cross rates are derived by division.",
+                "Not a dealer quote and not suitable for execution."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "daily_reference_rate"
+              ],
+              "access_mode": "official_public_sdmx",
+              "documentation_url": "https://data.ecb.europa.eu/help/api/overview",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "binance-public-crypto",
+              "market_group": "crypto",
+              "asset_classes": [
+                "digital_assets"
+              ],
+              "native_granularity": "spot_price_snapshot",
+              "preferred_status": "historical",
+              "requires_attestation": false,
+              "licensing_note": "Public Binance Spot market-data endpoint only. Display and redistribution terms require separate review.",
+              "limitations": [
+                "Spot symbols only; no futures, account, order or signing endpoints.",
+                "USD aliases resolve to USDT markets; USDT is not literal USD.",
+                "REST price snapshot has no exchange event timestamp; reported as HISTORICAL.",
+                "WebSocket trade/depth are separate feed modules, not this REST snapshot."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "spot_price_snapshot"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://developers.binance.com/docs/binance-spot-api-docs/rest-api",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "coingecko-public",
+              "market_group": "crypto",
+              "asset_classes": [
+                "digital_assets"
+              ],
+              "native_granularity": "snapshot",
+              "preferred_status": "delayed",
+              "requires_attestation": true,
+              "licensing_note": "CoinGecko public API with rate limits and terms that vary by plan. Aggregated across venues, not a single-venue order book.",
+              "limitations": [
+                "Aggregated cross-venue reference price; not one exchange's tape.",
+                "No bid/ask, depth or trade classification is provided.",
+                "Public rate limits apply; repeated polling may be throttled."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "aggregated_spot_reference"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://docs.coingecko.com/",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "siftingio-commodities",
+              "market_group": "commodities",
+              "asset_classes": [
+                "commodities"
+              ],
+              "native_granularity": "timestamped_top_of_book_snapshot",
+              "preferred_status": "live",
+              "requires_attestation": true,
+              "licensing_note": "SiftingIO API data is accessed with a server-side key. Free-tier use is limited to internal, non-commercial projects; display and redistribution rights depend on the subscription terms.",
+              "limitations": [
+                "REST quote snapshots only; no MCX or expiry-specific futures mapping.",
+                "WTI and Brent are reference series, not exchange-traded futures contracts.",
+                "LIVE status requires explicit operator attestation and a fresh provider timestamp."
+              ],
+              "credentials_required": true,
+              "observations": [
+                "timestamped_top_of_book_quote"
+              ],
+              "access_mode": "authenticated_official_rest",
+              "documentation_url": "https://sifting.io/docs",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            }
+          ],
+          "exchange_intelligence": [
+            {
+              "name": "okx-public",
+              "market_group": "crypto",
+              "asset_classes": [
+                "spot",
+                "perpetual",
+                "options"
+              ],
+              "native_granularity": "snapshot",
+              "preferred_status": "delayed",
+              "requires_attestation": true,
+              "licensing_note": "Official OKX public V5 REST endpoints; rate limits and terms apply.",
+              "limitations": [
+                "Public REST snapshot; not a full order-book stream."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "quotes",
+                "depth",
+                "funding",
+                "open_interest",
+                "liquidations",
+                "mark_price",
+                "candles"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://www.okx.com/docs-v5/en/",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "coinbase-public",
+              "market_group": "crypto",
+              "asset_classes": [
+                "spot",
+                "reference_rate"
+              ],
+              "native_granularity": "snapshot",
+              "preferred_status": "delayed",
+              "requires_attestation": true,
+              "licensing_note": "Official Coinbase public endpoints; reference rates are informational.",
+              "limitations": [
+                "A USD/INR reference rate is not an executable forex quote."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "spot_reference",
+                "reference_rate",
+                "recent_trades"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://docs.cdp.coinbase.com/exchange/reference/",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "bybit-public",
+              "market_group": "crypto",
+              "asset_classes": [
+                "spot",
+                "derivatives"
+              ],
+              "native_granularity": "snapshot",
+              "preferred_status": "delayed",
+              "requires_attestation": true,
+              "licensing_note": "Official Bybit public V5 endpoints; terms and rate limits apply.",
+              "limitations": [
+                "Public snapshot; liquidation feeds may require a licensed stream."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "spot_ticker"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://bybit-exchange.github.io/docs/v5/intro",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "kraken-public",
+              "market_group": "crypto",
+              "asset_classes": [
+                "spot"
+              ],
+              "native_granularity": "snapshot",
+              "preferred_status": "delayed",
+              "requires_attestation": true,
+              "licensing_note": "Official Kraken public endpoints; terms and rate limits apply.",
+              "limitations": [
+                "Public snapshot; no liquidation stream in the public REST API."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "spot_ticker"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://docs.kraken.com/api/",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "deribit-public",
+              "market_group": "crypto",
+              "asset_classes": [
+                "options",
+                "index"
+              ],
+              "native_granularity": "snapshot",
+              "preferred_status": "delayed",
+              "requires_attestation": true,
+              "licensing_note": "Official Deribit public API; options data terms apply.",
+              "limitations": [
+                "Index price only unless an options chain is separately attested."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "index_reference",
+                "options_chain",
+                "volatility_index",
+                "perpetual_summary"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://docs.deribit.com/",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "hyperliquid-public",
+              "market_group": "crypto",
+              "asset_classes": [
+                "spot",
+                "perpetual"
+              ],
+              "native_granularity": "snapshot",
+              "preferred_status": "delayed",
+              "requires_attestation": true,
+              "licensing_note": "Official Hyperliquid public info endpoint.",
+              "limitations": [
+                "Public information only; no authenticated account data."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "mid_prices",
+                "funding",
+                "open_interest"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "alternative-sentiment",
+              "market_group": "crypto",
+              "asset_classes": [
+                "sentiment"
+              ],
+              "native_granularity": "daily",
+              "preferred_status": "historical",
+              "requires_attestation": false,
+              "licensing_note": "Alternative.me public Fear & Greed Index; attribution required.",
+              "limitations": [
+                "Daily sentiment indicator; not a price or trading signal."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "daily_sentiment"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://alternative.me/crypto/api/",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            },
+            {
+              "name": "coingecko-gold-token",
+              "market_group": "crypto",
+              "asset_classes": [
+                "tokenized_gold"
+              ],
+              "native_granularity": "snapshot",
+              "preferred_status": "delayed",
+              "requires_attestation": true,
+              "licensing_note": "PAX Gold via CoinGecko public API; tokenized gold, not spot or futures.",
+              "limitations": [
+                "An exchange-traded token, not interchangeable with spot/futures gold."
+              ],
+              "credentials_required": false,
+              "observations": [
+                "tokenized_gold_reference"
+              ],
+              "access_mode": "official_public_rest",
+              "documentation_url": "https://docs.coingecko.com/",
+              "runtime_health": "not_observed",
+              "runtime_freshness": "unknown",
+              "runtime_observations": 0,
+              "last_success_at": null,
+              "last_error": null
+            }
+          ],
+          "external_integrations": [
+            {
+              "name": "exocharts",
+              "label": "Exocharts",
+              "env_vars": [
+                "EXOCHART_API_KEY",
+                "EXOCHARTS_API_KEY"
+              ],
+              "purpose": "Optional reference to an Exocharts orderflow research workspace.",
+              "boundary": "Official Exocharts help pages document exchange/data-account connections inside Desktop Pro, not a public Exocharts server market-data API. The EULA prohibits reverse engineering. This flag records credential presence only; no Exocharts endpoint is called and no live claim is made.",
+              "credential_configured": false,
+              "status": "not_configured",
+              "connection_verified": false
+            },
+            {
+              "name": "marketlab",
+              "label": "Market Lab",
+              "env_vars": [
+                "MARKETLAB_API_KEY",
+                "MARKET_LAB_API_KEY",
+                "MARKETLAB_MMT_API_KEY"
+              ],
+              "purpose": "Optional Market Lab / MMT market-data access for research.",
+              "boundary": "Standalone Binance, BULK and Hyperliquid data needs no credential. An MMT key is provider-side and stays on the backend; presence does not prove entitlement or connectivity.",
+              "credential_configured": false,
+              "status": "not_configured",
+              "connection_verified": false
+            }
+          ],
+          "runtime": {
+            "providers": [],
+            "research_only": true,
+            "broker_execution": false,
+            "live_provider_activation": "requires_license_review_and_operator_approval",
+            "note": "Statuses describe local observations only. Synthetic fixtures are not live, delayed, or historical market prices."
+          },
+          "provider_policy": {
+            "policies": [
+              {
+                "provider": "alternative-sentiment",
+                "min_interval_seconds": 2.0,
+                "burst": 1,
+                "cache_ttl_seconds": 3600.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "binance-public-crypto",
+                "min_interval_seconds": 0.5,
+                "burst": 2,
+                "cache_ttl_seconds": 2.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "bybit-public",
+                "min_interval_seconds": 0.5,
+                "burst": 2,
+                "cache_ttl_seconds": 30.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "coinbase-public",
+                "min_interval_seconds": 1.0,
+                "burst": 2,
+                "cache_ttl_seconds": 30.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "coingecko-gold-token",
+                "min_interval_seconds": 35.0,
+                "burst": 1,
+                "cache_ttl_seconds": 60.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "coingecko-public",
+                "min_interval_seconds": 35.0,
+                "burst": 1,
+                "cache_ttl_seconds": 60.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "deribit-public",
+                "min_interval_seconds": 0.5,
+                "burst": 2,
+                "cache_ttl_seconds": 60.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "ecb-reference-rates",
+                "min_interval_seconds": 1.0,
+                "burst": 2,
+                "cache_ttl_seconds": 3600.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "hyperliquid-public",
+                "min_interval_seconds": 1.0,
+                "burst": 2,
+                "cache_ttl_seconds": 60.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "kraken-public",
+                "min_interval_seconds": 0.5,
+                "burst": 2,
+                "cache_ttl_seconds": 30.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "okx-public",
+                "min_interval_seconds": 0.2,
+                "burst": 4,
+                "cache_ttl_seconds": 30.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "siftingio-commodities",
+                "min_interval_seconds": 1.0,
+                "burst": 1,
+                "cache_ttl_seconds": 15.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "yahoo-india-nse-bse",
+                "min_interval_seconds": 0.25,
+                "burst": 4,
+                "cache_ttl_seconds": 30.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              },
+              {
+                "provider": "yahoo-us-equities",
+                "min_interval_seconds": 0.25,
+                "burst": 4,
+                "cache_ttl_seconds": 30.0,
+                "max_backoff_seconds": 60.0,
+                "max_retries": 2,
+                "bypasses_limits": false
+              }
+            ],
+            "cooldown_remaining_seconds": {},
+            "last_provider_error": {},
+            "cached_entries": 5,
+            "bypasses_provider_limits": false
+          },
+          "summary": {
+            "declared_capabilities": 14,
+            "runtime_observed_capabilities": 0,
+            "external_integrations": 2,
+            "external_connections_verified": 0
+          },
+          "notes": {
+            "capability_vs_connectivity": "Declared capability is not a connectivity claim. runtime_health starts as not_observed and changes only after a validated in-process adapter observation.",
+            "tredye": "Tredye-owned observed endpoints are unauthorized and are never called. Tredye research reuses official public exchange adapters.",
+            "exocharts": "No authorized Exocharts server market-data API has been established. Credential presence is not connectivity; no Exocharts endpoint is called."
+          },
+          "research_only": true,
+          "broker_execution": false,
+          "real_money": false
+        },
+        "legend": {
+          "labels": [
+            {
+              "status": "live",
+              "label": "LIVE",
+              "max_age_seconds": 60,
+              "meaning": "Operator-attested near-real-time observation."
+            },
+            {
+              "status": "delayed",
+              "label": "DELAYED",
+              "max_age_seconds": 900,
+              "meaning": "Operator-attested feed with a known publication delay."
+            },
+            {
+              "status": "historical",
+              "label": "HISTORICAL",
+              "max_age_seconds": 604800,
+              "meaning": "Archived or end-of-day observation; not a current price."
+            },
+            {
+              "status": "synthetic",
+              "label": "SYNTHETIC",
+              "max_age_seconds": 3600,
+              "meaning": "Development fixture. Not a market observation."
+            },
+            {
+              "status": "unavailable",
+              "label": "UNAVAILABLE",
+              "max_age_seconds": null,
+              "meaning": "No usable observation. No price is implied."
+            }
+          ],
+          "stale_rule": "A quote is stale when its event age exceeds the status threshold. UNAVAILABLE quotes are never described as stale because there is nothing to age."
+        },
+        "market_groups": [
+          "india",
+          "us",
+          "crypto",
+          "forex",
+          "commodities"
+        ],
+        "attested_sources": [],
+        "credentials_required": true,
+        "execution": {
+          "paper_trading": false,
+          "broker_execution": false,
+          "real_money": false
+        }
+      }
+    },
+    "intelligence": {
+      "http_status": 200,
+      "body": {
+        "mode": "existing_agent_ecosystem_extension",
+        "agent_registry": "existing_550_workers",
+        "skill_catalog": "existing_300_pack_plus_allowlisted_skills",
+        "topics": [
+          "cross_market",
+          "crypto_order_flow",
+          "fear_greed",
+          "gold_activity",
+          "indian_derivatives",
+          "liquidations",
+          "open_interest",
+          "options_volatility"
+        ],
+        "new_agents_created": false,
+        "new_skills_created": false,
+        "new_memory_system_created": false,
+        "credential_isolation": {
+          "broker_credentials_sent_to_agents": false,
+          "broker_credentials_logged": false,
+          "broker_credentials_in_shared_memory": false
+        }
+      }
+    }
+  },
+  "checks": {
+    "liquidity_http_200": true,
+    "liquidity_has_real_source": true,
+    "liquidity_provenance": true,
+    "liquidity_timestamps": true,
+    "derivatives_http_200": true,
+    "derivatives_sources": true,
+    "derivatives_timestamps": true,
+    "derivatives_no_predictions": true
+  }
+}

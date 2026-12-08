@@ -41,6 +41,25 @@ test("normalizes API base to an HTTP origin", () => {
   assert.equal(normalizeApiBase(""), "http://127.0.0.1:8000");
 });
 
+test("uses the serving origin as the API base outside loopback", async () => {
+  const previous = globalThis.window;
+  globalThis.window = {
+    location: {
+      protocol: "https:",
+      hostname: "terminal.example.com",
+      origin: "https://terminal.example.com",
+    },
+  };
+  try {
+    const module = await import(`../public/liquidity-terminal.js?prod=${Date.now()}`);
+    assert.equal(module.DEFAULT_API, "https://terminal.example.com");
+    assert.equal(module.normalizeApiBase(""), "https://terminal.example.com");
+  } finally {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  }
+});
+
 test("formats unavailable values without inventing numbers", () => {
   assert.equal(formatPrice(null), "—");
   assert.equal(formatPrice(undefined), "—");

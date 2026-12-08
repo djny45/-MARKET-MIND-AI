@@ -5,7 +5,17 @@
  * random walks, mock books, synthetic heatmap values, or trading signals.
  */
 
-export const DEFAULT_API = "http://127.0.0.1:8000";
+export const DEFAULT_API = (() => {
+  // Production is served through the frontend's same-origin /api proxy.
+  // Loopback development keeps the convenient local FastAPI default.
+  if (typeof window !== "undefined" && window.location?.protocol?.startsWith("http")) {
+    const host = window.location.hostname;
+    if (host !== "localhost" && host !== "127.0.0.1" && host !== "::1") {
+      return window.location.origin;
+    }
+  }
+  return "http://127.0.0.1:8000";
+})();
 export const POLL_MS = 5000;
 
 export function normalizeApiBase(value) {
@@ -588,6 +598,8 @@ async function init() {
       if (input) input.value = state.api;
     }
   } catch {}
+  const input = $("apiBase");
+  if (input) input.value = state.api;
   syncAssetOptions();
   bind();
   startClock();

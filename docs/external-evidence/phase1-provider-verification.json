@@ -1,0 +1,158 @@
+{
+  "verified_at": "2026-12-08T09:48:45.901368+00:00",
+  "branch": "feat/real-liquidity-terminal",
+  "commit": "aa45451fe9984adf82b4d1364c01decc1d8913a1",
+  "binance": {
+    "trade_feed": {
+      "status": "live",
+      "feed_connected": true,
+      "source": "binance_spot_public_aggTrade",
+      "last_message_at": "2026-12-08T09:48:34.268917Z",
+      "age_seconds": 0.019,
+      "trade_count": 5,
+      "latest_trade": {
+        "timestamp": "2026-12-08T09:48:34.229Z",
+        "price": 47784.31,
+        "quantity": 0.00033,
+        "aggressor_side": "sell",
+        "source": "binance_spot_public_aggTrade",
+        "source_event_type": "aggTrade",
+        "symbol": "BTCUSDT",
+        "exchange_trade_id": 4158319622,
+        "source_event_timestamp": "2026-12-08T09:48:34.229Z",
+        "timestamp_unit": "milliseconds",
+        "side_method": "binance_buyer_is_maker_flag",
+        "market_data_only": true,
+        "research_only": true,
+        "broker_execution": false
+      },
+      "status_endpoint": {
+        "enabled": true,
+        "connected": true,
+        "symbols": [
+          "BTCUSDT"
+        ],
+        "source": "binance_spot_public_aggTrade",
+        "last_message_at": "2026-12-08T09:48:34.268917Z",
+        "age_seconds": 0.019,
+        "reconnect_count": 0,
+        "last_error_type": null,
+        "research_only": true,
+        "broker_execution": false
+      }
+    },
+    "depth_feed": {
+      "status": "live",
+      "feed_connected": true,
+      "source": "binance_spot_public_partialDepth",
+      "last_message_at": "2026-12-08T09:48:34.249443Z",
+      "age_seconds": 0.039,
+      "last_update_id": 104879693046,
+      "bid_levels": 5,
+      "ask_levels": 5,
+      "best_bid": 47785.89,
+      "best_ask": 47785.9,
+      "status_endpoint": {
+        "enabled": true,
+        "connected": true,
+        "symbols": [
+          "BTCUSDT"
+        ],
+        "levels": 20,
+        "source": "binance_spot_public_partialDepth",
+        "last_message_at": "2026-12-08T09:48:34.249443Z",
+        "age_seconds": 0.039,
+        "reconnect_count": 0,
+        "last_error_type": null,
+        "research_only": true,
+        "broker_execution": false
+      }
+    }
+  },
+  "okx": {
+    "funding_btc": {
+      "source": "okx-public",
+      "symbol": "BTC-USDT-SWAP",
+      "funding_rate": 6.3058943791e-06,
+      "funding_time": "2026-12-08T16:00:00+00:00",
+      "open_interest_usd": 1614809620.837306,
+      "open_interest_time": "2026-12-08T09:48:44.555000+00:00",
+      "retrieved_at": "2026-12-08T09:48:44.596824+00:00",
+      "status": "historical",
+      "status_label": "HISTORICAL",
+      "observation_type": "provider_reported",
+      "note": "Public REST snapshots. No executable price or future-direction claim."
+    },
+    "funding_eth_symbol_check": {
+      "requested": "ETH-USDT-SWAP",
+      "returned": "ETH-USDT-SWAP",
+      "status": "historical",
+      "source": "okx-public",
+      "funding_time": "2026-12-08T16:00:00+00:00",
+      "open_interest_time": "2026-12-08T09:48:44.952000+00:00",
+      "retrieved_at": "2026-12-08T09:48:44.999270+00:00"
+    },
+    "funding_history": {
+      "status": "historical",
+      "source": "okx-public",
+      "symbol": "BTC-USDT-SWAP",
+      "count": 20,
+      "retrieved_at": "2026-12-08T09:48:45.196669+00:00",
+      "first": {
+        "symbol": "BTC-USDT-SWAP",
+        "funding_rate": -1.35759321178e-05,
+        "funding_time": "2026-12-08T08:00:00+00:00",
+        "method": "current_period"
+      }
+    },
+    "liquidations": {
+      "status": "historical",
+      "source": "okx-public",
+      "inst_family": "BTC-USDT",
+      "count": 20,
+      "retrieved_at": "2026-12-08T09:48:45.469929+00:00",
+      "first_event": {
+        "symbol": "BTC-USDT-SWAP",
+        "side": "short",
+        "price": 48008.3,
+        "size": 48.68,
+        "notional": 2337044.044,
+        "event_time": "2026-12-08T09:26:48.937000+00:00",
+        "source": "okx-public",
+        "status": "historical",
+        "retrieved_at": "2026-12-08T09:48:45.469929+00:00"
+      }
+    },
+    "depth": {
+      "status": "historical",
+      "source": "okx-public",
+      "symbol": "BTC-USDT",
+      "retrieved_at": "2026-12-08T09:48:45.470137+00:00",
+      "bid_levels": 5,
+      "ask_levels": 5
+    }
+  },
+  "hyperliquid": {
+    "status": "historical",
+    "source": "hyperliquid-public",
+    "symbol": "BTC",
+    "funding_rate": 1.25e-05,
+    "open_interest_base": 46241.53548,
+    "open_interest_usd": 2208810176.966064,
+    "event_time": null,
+    "retrieved_at": "2026-12-08T09:48:45.660591+00:00"
+  },
+  "checks": {
+    "binance_trade_live": true,
+    "binance_depth_live": true,
+    "binance_trade_provenance": true,
+    "binance_depth_provenance": true,
+    "okx_funding_historical": true,
+    "okx_symbol_routing": true,
+    "okx_funding_timestamps": true,
+    "okx_history_historical": true,
+    "okx_liquidations_historical": true,
+    "okx_depth_historical": true,
+    "hyperliquid_historical": true
+  }
+}

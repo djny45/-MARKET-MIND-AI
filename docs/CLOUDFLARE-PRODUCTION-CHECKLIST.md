@@ -182,8 +182,7 @@ the `wrangler d1 execute` command above.
 The following were run without production authorization:
 
 - `wrangler whoami`: unauthenticated, so no deployment was attempted.
-- `wrangler deploy --dry-run`: pass; `RESEARCH_DB` binding shown; placeholder ID
-  accepted only in the dry-run configuration.
+- `wrangler deploy --dry-run`: pass; `RESEARCH_DB` binding shown for `marketmindai`.
 - Local D1 migration: `0001_research_ohlcv_bars.sql` applied to a temporary
   local state directory.
 - `wrangler dev --local` with workerd: initially failed because the Worker entry
@@ -206,3 +205,116 @@ deployment or persistence evidence.
 - No production database write except the approved verification fixture.
 - No production persistence claim until POST and GET read-back are demonstrated.
 - No broker execution, wallet signing or order routing is introduced.
+
+## 10. Phase 6 release sequence and rollback (approval required)
+
+Current intended targets:
+
+- Vercel project: `djny45s-projects/motion-ai-3d-terminal`
+- Worker name: `market-mind-research-api`
+- Worker host: `https://market-mind-research-api.market-mind-research.workers.dev`
+- D1 binding: `RESEARCH_DB`
+- D1 database: `marketmindai` (`af320e4a-4142-419e-aa26-bd988c8077b0`)
+- Worker secret: `API_TOKEN`
+- Vercel history variables: `MARKET_MIND_HISTORY_API_URL`,
+  `MARKET_MIND_HISTORY_API_TOKEN`, `MARKET_MIND_INGEST_TOKEN`
+
+Do not run the production-changing steps below without explicit approval for
+each stage.
+
+### Preflight (read-only)
+
+```bash
+cd worker/research-history
+npm ci --ignore-scripts
+npm test
+npm run typecheck
+npx --no-install wrangler whoami
+npx --no-install wrangler d1 list --json
+npx --no-install wrangler d1 info marketmindai --json
+npx --no-install wrangler d1 migrations list RESEARCH_DB --remote
+```
+
+Confirm the account identity from `wrangler whoami` separately from the D1
+database UUID. Do not print any token value.
+
+### Migration (approval required)
+
+```bash
+npx --no-install wrangler d1 migrations apply RESEARCH_DB --remote
+npx --no-install wrangler d1 execute RESEARCH_DB --remote \
+  --command "SELECT name, sql FROM sqlite_master WHERE type='table' AND name='research_ohlcv_bars';" --json
+npx --no-install wrangler d1 execute RESEARCH_DB --remote \
+  --command "SELECT name, sql FROM sqlite_master WHERE type='index' AND tbl_name='research_ohlcv_bars';" --json
+npx --no-install wrangler d1 execute RESEARCH_DB --remote \
+  --command "SELECT COUNT(*) AS total_rows FROM research_ohlcv_bars;" --json
+```
+
+### Worker secret and deployment (approval required)
+
+```bash
+npx --no-install wrangler secret put API_TOKEN
+npx --no-install wrangler deploy --config wrangler.toml
+```
+
+Record the deployed Worker version ID returned by Wrangler. Do not overwrite
+existing secrets silently; rotate only under an explicit approval.
+
+### Vercel configuration and promotion (approval required)
+
+In the existing Vercel project, confirm or set only these names in the intended
+targets:
+
+```text
+MARKET_MIND_HISTORY_API_URL=https://market-mind-research-api.market-mind-research.workers.dev
+MARKET_MIND_HISTORY_API_TOKEN=<existing Worker API_TOKEN, server-side only>
+MARKET_MIND_INGEST_TOKEN=<existing separate operator token, server-side only>
+```
+
+Then promote/redeploy the explicitly approved commit. Verify production
+`/api/research-bars` no longer returns the obsolete
+`backend-historical-research` origin.
+
+### Authenticated verification (approval required for writes)
+
+```bash
+npm run verify:production
+npm run verify:production -- --write
+```
+
+Success requires unauthenticated rejection, authenticated POST, authenticated
+GET read-back of the same record, canonical UTC timestamps, provenance,
+OHLCV validation and duplicate-upsert behavior. Do not claim persistence from
+HTTP 200 alone.
+
+### Rollback
+
+Worker rollback:
+
+1. In Cloudflare, redeploy the previously known-good Worker version ID
+   recorded before deployment, or revert the Worker configuration commit and
+   redeploy the prior source after approval.
+2. Re-run unauthenticated and authenticated GET checks.
+3. Do not delete D1 data as a rollback step unless a separate destructive
+   approval is given.
+
+D1 rollback:
+
+- The migration is additive (`CREATE TABLE/INDEX IF NOT EXISTS`) and contains
+  no destructive SQL. Preferred rollback is to leave the empty table/index in
+  place and redeploy the prior Worker/Vercel build.
+- Do not drop `research_ohlcv_bars` or delete rows without explicit destructive
+  approval and a backup/row-count record.
+
+Vercel rollback:
+
+1. Promote the previous production deployment ID in Vercel.
+2. Remove or restore only the history variables changed for this release.
+3. Re-test `/api/health` and `/api/research-bars` and record the deployment ID
+   and commit SHA.
+
+Secret rollback:
+
+- Restore the previous Worker `API_TOKEN` only through the approved secret
+  procedure; never print or commit either value.
+- Rotate the Vercel-side history token to match if it was changed.

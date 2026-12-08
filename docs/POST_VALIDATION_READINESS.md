@@ -91,8 +91,9 @@ Interpretation:
    - HTTP 400: missing/multiple/invalid `symbols`, unsupported `interval`,
      malformed JSON, or a missing `bars` array.
    - HTTP 401: missing or mismatched `x-market-mind-ingest-token` at the
-     Next.js route, or a rejected Worker bearer token.
-   - HTTP 502: a Worker request or response failure; no success is implied.
+     Next.js route.
+   - HTTP 502: a Worker request or response failure, including a rejected
+     Worker bearer token; no success is implied.
 4. Query the D1 row count through the Worker or Cloudflare console.
 5. Repeat the GET and verify matching source, timestamps and row count.
 6. Record operator identity, request ID and outcome; never record token values.

@@ -1,0 +1,56 @@
+{
+  "verified_at": "2026-12-08T20:30:00Z",
+  "branch": "feat/real-liquidity-terminal",
+  "commit": "63ce2e70880a5e0dc548fabd9fd15cd7e7fb5459",
+  "service_origin": {
+    "intended_worker_host": "market-mind-research-api.market-mind-research.workers.dev",
+    "source": "landing-pages/motion-ai-3d-terminal/src/lib/researchBars.ts",
+    "env_name": "MARKET_MIND_HISTORY_API_URL",
+    "auth_env_name": "MARKET_MIND_HISTORY_API_TOKEN",
+    "endpoint": "/api/terminal/research-bars",
+    "data_origin": "cloudflare-d1-historical-research",
+    "invented_url": false
+  },
+  "production_observation": {
+    "url": "https://motion-ai-3d-terminal.vercel.app/api/research-bars?symbols=BTCUSD&interval=4h",
+    "http_status": 200,
+    "available": false,
+    "data_origin": "backend-historical-research",
+    "detail": "MARKET_MIND_HISTORY_API_URL is not configured",
+    "interpretation": "The reachable deployment is stale relative to the current branch; it is not the current Cloudflare D1 bridge."
+  },
+  "current_code_behavior": {
+    "uses_configured_historical_service": true,
+    "silent_fallback_to_backend": false,
+    "explicit_unavailable_when_unconfigured": true,
+    "no_synthetic_candles": true,
+    "provider_status_historical": true,
+    "approved_host_enforced": true,
+    "worker_bearer_separate_from_fastapi_token": true,
+    "operator_ingest_token_separate": true
+  },
+  "minimal_configuration_correction": {
+    "type": "vercel_environment_configuration",
+    "variable": "MARKET_MIND_HISTORY_API_URL",
+    "value": "https://market-mind-research-api.market-mind-research.workers.dev",
+    "requires_owner_approval": true,
+    "note": "Set in the existing Vercel project for Production/Preview as intended; do not duplicate credentials and do not modify production secrets without approval."
+  },
+  "vercel_connector": {
+    "github_integration_connected": true,
+    "local_cli_session": "logged out",
+    "mcp_connector": "none available",
+    "environment_names_and_targets_inspected": false,
+    "reason": "No authorized local Vercel session/connector in this environment."
+  },
+  "cloudflare_connector": {
+    "api_token_present": false,
+    "account_id_present": false,
+    "remote_d1_verified": false
+  },
+  "tests_added": [
+    "missing MARKET_MIND_HISTORY_API_URL returns explicit unavailable with no fetch",
+    "stale backend origin is rejected with no fallback",
+    "Worker authentication rejection fails closed with no fabricated bars"
+  ]
+}

@@ -83,6 +83,46 @@ describe("Cloudflare D1 historical bars contract", () => {
     );
   });
 
+  it("returns explicit unavailable state when the history service URL is missing", async () => {
+    delete process.env.MARKET_MIND_HISTORY_API_URL;
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return workerResponse("BTCUSD"); };
+    const response = await getResearchBars(
+      new Request("http://localhost/api/research-bars?symbols=BTCUSD&interval=4h"),
+    );
+    const payload = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(calls, 0);
+    assert.equal(payload.available, false);
+    assert.equal(payload.enabled, false);
+    assert.deepEqual(payload.bars, []);
+    assert.equal(payload.dataOrigin, "cloudflare-d1-historical-research");
+    assert.match(payload.detail, /MARKET_MIND_HISTORY_API_URL is not configured/);
+  });
+
+  it("rejects a stale backend origin instead of falling back to it", async () => {
+    process.env.MARKET_MIND_HISTORY_API_URL = "https://api.example.test";
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return workerResponse("BTCUSD"); };
+    const result = await readResearchBars(["BTCUSD"], "4h");
+    assert.equal(calls, 0);
+    assert.equal(result.available, false);
+    assert.deepEqual(result.bars, []);
+    assert.match(result.detail, /approved Cloudflare research Worker/);
+  });
+
+  it("fails closed on Worker authentication rejection", async () => {
+    globalThis.fetch = async () => Response.json(
+      { detail: "Unauthorized", bars: [] },
+      { status: 401 },
+    );
+    const result = await readResearchBars(["BTCUSD"], "4h");
+    assert.equal(result.available, false);
+    assert.equal(result.upstreamFailure, true);
+    assert.deepEqual(result.bars, []);
+    assert.match(result.detail, /Unauthorized/);
+  });
+
   it("reads slash-form symbols from the D1 endpoint", async () => {
     let symbol: string | null = null;
     globalThis.fetch = async (input) => {

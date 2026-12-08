@@ -32,7 +32,9 @@ The 3D terminal reads Market Structure inputs from the server-side
 approved Cloudflare Worker at `MARKET_MIND_HISTORY_API_URL`; `GET` is a
 read-only D1 read and `POST` is an explicit operator-authorized ingestion call.
 The terminal does **not** call a FastAPI history route and does **not** read a
-Vercel-local SQLite file. `MARKET_MIND_API_TOKEN` remains the FastAPI backend
+Vercel-local SQLite file. `POST /api/research-bars` accepts a JSON `bars` array
+and forwards it to the Worker; ordinary page loads never call it. A Worker POST
+without a `bars` array is rejected with HTTP 400. `MARKET_MIND_API_TOKEN` remains the FastAPI backend
 credential for `/api/backend`, `/api/five-market`, `/api/skills` and
 `/api/research/market-structure`; D1 reads use the separate
 `MARKET_MIND_HISTORY_API_TOKEN`.

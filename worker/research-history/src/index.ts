@@ -52,6 +52,7 @@ type D1PreparedStatement = {
 
 type D1Database = {
   prepare(query: string): D1PreparedStatement;
+  batch<T = D1RunResult>(statements: D1PreparedStatement[]): Promise<T[]>;
 };
 
 export type Env = {
@@ -134,30 +135,46 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-/** Validate unknown JSON values before any field access or persistence. */
-function isValidBar(value: unknown): value is ResearchBar {
-  if (typeof value !== "object" || value === null) return false;
-  const bar = value as Record<string, unknown>;
-  if (typeof bar.timestamp !== "string" || typeof bar.retrieved_at !== "string") return false;
+/** Normalize a timestamp to canonical UTC ISO form so keys sort and dedupe correctly. */
+function canonicalTimestamp(value: unknown): string | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const milliseconds = Date.parse(value);
+  if (!Number.isFinite(milliseconds)) return null;
+  return new Date(milliseconds).toISOString();
+}
 
-  const eventMs = Date.parse(bar.timestamp);
-  const retrievalMs = Date.parse(bar.retrieved_at);
-  if (!Number.isFinite(eventMs) || !Number.isFinite(retrievalMs) || retrievalMs < eventMs) {
-    return false;
-  }
+/** Validate and normalize unknown JSON values before any persistence. */
+function normalizeBar(value: unknown): ResearchBar | null {
+  if (typeof value !== "object" || value === null) return null;
+  const bar = value as Record<string, unknown>;
+  const timestamp = canonicalTimestamp(bar.timestamp);
+  const retrievedAt = canonicalTimestamp(bar.retrieved_at);
+  if (!timestamp || !retrievedAt) return null;
+  if (Date.parse(retrievedAt) < Date.parse(timestamp)) return null;
 
   const values = [bar.open, bar.high, bar.low, bar.close, bar.volume];
-  if (!values.every(isFiniteNumber)) return false;
+  if (!values.every(isFiniteNumber)) return null;
   const [open, high, low, close, volume] = values;
-  if (low <= 0 || volume < 0) return false;
-  if (high < Math.max(open, low, close)) return false;
-  if (low > Math.min(open, high, close)) return false;
-  if (typeof bar.source !== "string" || !bar.source.trim()) return false;
-  return bar.status === "historical";
+  if (low <= 0 || volume < 0) return null;
+  if (high < Math.max(open, low, close)) return null;
+  if (low > Math.min(open, high, close)) return null;
+  if (typeof bar.source !== "string" || !bar.source.trim()) return null;
+  if (bar.status !== "historical") return null;
+  return {
+    timestamp,
+    retrieved_at: retrievedAt,
+    open,
+    high,
+    low,
+    close,
+    volume,
+    source: bar.source.trim(),
+    status: "historical",
+  };
 }
 
 function toBar(row: D1Row): ResearchBar | null {
-  const candidate: Record<string, unknown> = {
+  return normalizeBar({
     timestamp: row.timestamp,
     retrieved_at: row.retrieved_at,
     open: row.open,
@@ -167,8 +184,7 @@ function toBar(row: D1Row): ResearchBar | null {
     volume: row.volume,
     source: row.source,
     status: row.status,
-  };
-  return isValidBar(candidate) ? candidate : null;
+  });
 }
 
 async function readBars(
@@ -257,41 +273,45 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
   if (rawBars.length > MAX_ROWS_PER_SYMBOL) {
     return badRequest(`bars must contain at most ${MAX_ROWS_PER_SYMBOL} observations`);
   }
-  if (!rawBars.every(isValidBar)) {
-    return badRequest("All bars must carry valid UTC timestamps, OHLCV, source and historical status");
+
+  const bars: ResearchBar[] = [];
+  for (const raw of rawBars) {
+    const bar = normalizeBar(raw);
+    if (!bar) {
+      return badRequest("All bars must carry valid timestamps, OHLCV, source and historical status");
+    }
+    bars.push(bar);
   }
 
-  let warning: string | undefined;
   try {
-    for (const bar of rawBars) {
-      await env.RESEARCH_DB.prepare(`
-        INSERT INTO research_ohlcv_bars (
-          symbol, interval, timestamp, retrieved_at,
-          open, high, low, close, volume, source, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'historical')
-        ON CONFLICT(symbol, interval, timestamp, source) DO UPDATE SET
-          retrieved_at = excluded.retrieved_at,
-          open = excluded.open,
-          high = excluded.high,
-          low = excluded.low,
-          close = excluded.close,
-          volume = excluded.volume,
-          status = 'historical'
-      `)
-        .bind(
-          parsed.symbol,
-          parsed.interval,
-          bar.timestamp,
-          bar.retrieved_at,
-          bar.open,
-          bar.high,
-          bar.low,
-          bar.close,
-          bar.volume,
-          bar.source,
-        )
-        .run();
-    }
+    const statements = bars.map((bar) => env.RESEARCH_DB.prepare(`
+      INSERT INTO research_ohlcv_bars (
+        symbol, interval, timestamp, retrieved_at,
+        open, high, low, close, volume, source, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'historical')
+      ON CONFLICT(symbol, interval, timestamp) DO UPDATE SET
+        retrieved_at = excluded.retrieved_at,
+        open = excluded.open,
+        high = excluded.high,
+        low = excluded.low,
+        close = excluded.close,
+        volume = excluded.volume,
+        source = excluded.source,
+        status = 'historical'
+    `).bind(
+      parsed.symbol,
+      parsed.interval,
+      bar.timestamp,
+      bar.retrieved_at,
+      bar.open,
+      bar.high,
+      bar.low,
+      bar.close,
+      bar.volume,
+      bar.source,
+    ));
+    // D1 batches are transactional: all writes commit or none do.
+    await env.RESEARCH_DB.batch(statements);
   } catch (error) {
     const detail = error instanceof Error ? error.message : "D1 write failed";
     return upstreamFailure(`Historical Worker ingestion failed: ${detail}`);
@@ -299,8 +319,7 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
 
   try {
     const stored = await readBars(env, parsed);
-    warning = warning ?? stored.warning;
-    return json(buildPayload(parsed, stored.bars, warning));
+    return json(buildPayload(parsed, stored.bars, stored.warning));
   } catch (error) {
     const detail = error instanceof Error ? error.message : "D1 read-back failed";
     return upstreamFailure(`Historical Worker read-back failed: ${detail}`);

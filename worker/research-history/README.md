@@ -14,7 +14,8 @@ for the PR #180 terminal history contract. It is research-only:
 Query parameters for both methods:
 
 - `symbol`: uppercase ticker or slash pair, e.g. `BTCUSD` or `EUR/USD`
-- `interval`: one of `15m`, `1h`, `4h`, `1d`
+- `interval`: one of `15m`, `1h`, `4h`, `1d`; defaults to `4h` when omitted
+  (this also determines the series written by POST)
 - `limit`: 1–500, default 500
 
 All requests require:
@@ -44,8 +45,14 @@ Authorization: Bearer <Worker API_TOKEN>
 ```
 
 The example values above document the shape only; they are not market data.
+Timestamps are normalized to canonical UTC (`toISOString()`), and one source is
+stored per `(symbol, interval, timestamp)`. Re-ingesting the same candle updates
+that row; different providers cannot create duplicate candles. Each POST batch
+is executed as one D1 transaction.
 
 ## Local validation
+
+Requires Node.js 22.13 or newer (for the unflagged `node:sqlite` test harness).
 
 ```bash
 npm ci
@@ -55,14 +62,19 @@ npm run typecheck
 
 The test suite uses an in-memory SQLite D1 stub. It verifies:
 
-- migration columns
+- migration columns and CHECK constraints
 - approved intervals and symbol pattern
 - bearer-token rejection before any D1 access
 - parameter validation
-- empty reads
+- explicit empty reads
 - POST write followed by GET read-back
+- canonical UTC timestamp normalization
+- one-row-per-candle upsert behavior
 - malformed-bar rejection with no rows written
+- direct D1 rows that fail provenance validation are withheld
+- atomic batch rollback on a failed write
 - missing/oversized payload rejection
+- default 4h interval
 - wrong path and method handling
 
 ## Owner deployment steps
@@ -83,11 +95,11 @@ The test suite uses an in-memory SQLite D1 stub. It verifies:
    npx wrangler d1 migrations apply RESEARCH_DB --local
    ```
 
-4. Deploy after owner approval:
+4. Deploy after owner approval (the lockfile-pinned `wrangler` is used):
 
    ```bash
-   npx wrangler d1 migrations apply RESEARCH_DB --remote
-   npx wrangler deploy --config wrangler.toml
+   npx --no-install wrangler d1 migrations apply RESEARCH_DB --remote
+   npx --no-install wrangler deploy --config wrangler.toml
    ```
 
 5. Verify an authenticated GET and then perform one authorized POST followed by

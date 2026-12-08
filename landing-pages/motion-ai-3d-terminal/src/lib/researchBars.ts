@@ -157,18 +157,25 @@ async function requestWorker(
   headers: Record<string, string>,
   signal: AbortSignal,
   method: "GET" | "POST",
+  bars?: unknown[],
 ): Promise<WorkerHistory> {
   const query = new URLSearchParams({
     symbol,
     interval,
     limit: String(MAX_ROWS_PER_SYMBOL),
   });
-  const response = await fetch(`${base}/api/terminal/research-bars?${query.toString()}`, {
+  const requestHeaders: Record<string, string> = { ...headers };
+  const init: RequestInit = {
     method,
-    headers,
+    headers: requestHeaders,
     cache: "no-store",
     signal,
-  });
+  };
+  if (method === "POST") {
+    requestHeaders["Content-Type"] = "application/json";
+    init.body = JSON.stringify({ bars: bars ?? [] });
+  }
+  const response = await fetch(`${base}/api/terminal/research-bars?${query.toString()}`, init);
   const raw = await response.text();
   let parsed: unknown = null;
   if (raw) {
@@ -202,6 +209,7 @@ async function loadBars(
   requestedSymbols: string[],
   interval: string,
   method: "GET" | "POST",
+  bars?: unknown[],
 ): Promise<ResearchBarsResult> {
   const config = workerConfig();
   if ("error" in config) return unavailable(config.error);
@@ -217,7 +225,7 @@ async function loadBars(
     // turning a successful empty D1 result into a provider failure.
     const results = await Promise.all(symbols.map(async (symbol) => {
       try {
-        const payload = await requestWorker(config.base, symbol, interval, config.headers, controller.signal, method);
+        const payload = await requestWorker(config.base, symbol, interval, config.headers, controller.signal, method, bars);
         return { symbol, payload, error: null };
       } catch (error) {
         const detail = error instanceof Error && error.name === "AbortError"
@@ -227,7 +235,7 @@ async function loadBars(
       }
     }));
 
-    const bars: ResearchBar[] = [];
+    const collected: ResearchBar[] = [];
     const errors: string[] = [];
     const warnings: string[] = [];
     for (const result of results) {
@@ -240,7 +248,7 @@ async function loadBars(
       const bounded = (payload.bars as unknown[]).slice(0, MAX_ROWS_PER_SYMBOL);
       for (const candidate of bounded) {
         if (!validBar(candidate)) continue;
-        bars.push({
+        collected.push({
           symbol: result.symbol,
           interval,
           timestamp: candidate.timestamp,
@@ -259,7 +267,7 @@ async function loadBars(
       }
     }
 
-    if (!bars.length) {
+    if (!collected.length) {
       const detail = errors[0] ?? warnings[0]
         ?? "No historical OHLCV rows are stored in Cloudflare D1 for the requested symbols and interval.";
       return {
@@ -268,7 +276,7 @@ async function loadBars(
       };
     }
 
-    const sorted = bars.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+    const sorted = collected.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
     const newest = sorted.reduce((current, bar) =>
       Date.parse(bar.retrievedAt) > Date.parse(current.retrievedAt) ? bar : current
     );
@@ -307,6 +315,15 @@ export function readResearchBars(
 export function ingestResearchBars(
   requestedSymbols: string[],
   interval = DEFAULT_INTERVAL,
+  bars?: unknown[],
 ): Promise<ResearchBarsResult> {
-  return loadBars(requestedSymbols, interval, "POST");
+  if (!Array.isArray(bars)) {
+    return Promise.resolve(unavailable("Ingestion requires a bars array.", false));
+  }
+  if (bars.length > MAX_ROWS_PER_SYMBOL) {
+    return Promise.resolve(
+      unavailable(`Ingestion accepts at most ${MAX_ROWS_PER_SYMBOL} bars.`, false),
+    );
+  }
+  return loadBars(requestedSymbols, interval, "POST", bars);
 }

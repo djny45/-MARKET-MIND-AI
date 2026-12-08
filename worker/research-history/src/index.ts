@@ -99,12 +99,18 @@ function constantTimeEqual(left: Uint8Array, right: Uint8Array): boolean {
 }
 
 async function isAuthorized(request: Request, env: Env): Promise<boolean> {
+  const expected = typeof env.API_TOKEN === "string" ? env.API_TOKEN.trim() : "";
+  if (!expected) return false;
+
   const header = request.headers.get("authorization") ?? "";
-  if (!header.startsWith("Bearer ")) return false;
-  const supplied = header.slice("Bearer ".length).trim();
-  const expected = env.API_TOKEN?.trim();
-  if (!expected || !supplied) return false;
-  return constantTimeEqual(await digest(expected), await digest(supplied));
+  const match = /^Bearer[ \t]+(\S+)$/i.exec(header.trim());
+  if (!match) return false;
+
+  try {
+    return constantTimeEqual(await digest(expected), await digest(match[1]));
+  } catch {
+    return false;
+  }
 }
 
 type RequestParams = {

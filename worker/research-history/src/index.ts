@@ -8,6 +8,8 @@
  * - Every bar keeps provider source, event time, retrieval time and status.
  */
 
+import { ALLOWED_INTERVALS, MAX_ROWS_PER_SYMBOL, SYMBOL_PATTERN } from "./constants.ts";
+
 export type ResearchBar = {
   timestamp: string;
   retrieved_at: string;
@@ -60,10 +62,6 @@ export type Env = {
   RESEARCH_DB: D1Database;
 };
 
-export const ALLOWED_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
-export const SYMBOL_PATTERN = /^[A-Z0-9]{2,10}(?:\/[A-Z0-9]{2,10})?$/;
-export const MAX_ROWS_PER_SYMBOL = 500;
-
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
@@ -101,12 +99,18 @@ function constantTimeEqual(left: Uint8Array, right: Uint8Array): boolean {
 }
 
 async function isAuthorized(request: Request, env: Env): Promise<boolean> {
+  const expected = typeof env.API_TOKEN === "string" ? env.API_TOKEN.trim() : "";
+  if (!expected) return false;
+
   const header = request.headers.get("authorization") ?? "";
-  if (!header.startsWith("Bearer ")) return false;
-  const supplied = header.slice("Bearer ".length).trim();
-  const expected = env.API_TOKEN?.trim();
-  if (!expected || !supplied) return false;
-  return constantTimeEqual(await digest(expected), await digest(supplied));
+  const match = /^Bearer[ \t]+(\S+)$/i.exec(header.trim());
+  if (!match) return false;
+
+  try {
+    return constantTimeEqual(await digest(expected), await digest(match[1]));
+  } catch {
+    return false;
+  }
 }
 
 type RequestParams = {

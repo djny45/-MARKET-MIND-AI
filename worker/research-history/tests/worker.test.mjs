@@ -2,11 +2,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
-import worker, {
+import worker from "../src/index.ts";
+import {
   ALLOWED_INTERVALS,
   MAX_ROWS_PER_SYMBOL,
   SYMBOL_PATTERN,
-} from "../src/index.ts";
+} from "../src/constants.ts";
 
 const migrationSql = await readFile(
   new URL("../migrations/0001_research_ohlcv_bars.sql", import.meta.url),
@@ -159,6 +160,74 @@ describe("Cloudflare historical research Worker", () => {
       assert.equal(write.status, 401);
       assert.equal(stats.calls, 0);
     }
+  });
+
+  it("fails closed when the configured API token is missing or blank", async () => {
+    for (const configured of [undefined, "", "   "]) {
+      const { env, stats } = makeEnv();
+      env.API_TOKEN = configured;
+      for (const method of ["GET", "POST"]) {
+        const response = await worker.fetch(new Request(
+          "https://example.workers.dev/api/terminal/research-bars?symbol=BTCUSD&interval=4h",
+          {
+            method,
+            headers: { authorization: "Bearer worker-secret" },
+            body: method === "POST" ? JSON.stringify({ bars: [fixture] }) : undefined,
+          },
+        ), env);
+        assert.equal(response.status, 401, `${String(configured)} ${method}`);
+        assert.deepEqual(await response.json(), { detail: "Unauthorized", bars: [] });
+      }
+      assert.equal(stats.calls, 0);
+    }
+  });
+
+  it("rejects malformed authorization headers before touching D1", async () => {
+    const malformed = [
+      null,
+      "",
+      "Bearer",
+      "Bearer ",
+      "Bearer    ",
+      "Token worker-secret",
+      "Basic worker-secret",
+      "Bearer wrong-secret",
+      "Bearer worker-secret extra",
+      "worker-secret",
+    ];
+    for (const authorization of malformed) {
+      const { env, stats } = makeEnv();
+      for (const method of ["GET", "POST"]) {
+        const headers = {};
+        if (authorization !== null) headers.authorization = authorization;
+        const response = await worker.fetch(new Request(
+          "https://example.workers.dev/api/terminal/research-bars?symbol=BTCUSD&interval=4h",
+          {
+            method,
+            headers,
+            body: method === "POST" ? JSON.stringify({ bars: [fixture] }) : undefined,
+          },
+        ), env);
+        assert.equal(response.status, 401, `${String(authorization)} ${method}`);
+      }
+      assert.equal(stats.calls, 0);
+    }
+  });
+
+  it("accepts a valid bearer token on reads and writes", async () => {
+    const { env } = makeEnv();
+    const read = await call(
+      "/api/terminal/research-bars?symbol=BTCUSD&interval=4h",
+      {},
+      "worker-secret",
+      env,
+    );
+    assert.equal(read.status, 200);
+    const write = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {
+      method: "POST",
+      body: JSON.stringify({ bars: [fixture] }),
+    }, "worker-secret", env);
+    assert.equal(write.status, 200);
   });
 
   it("validates symbol, interval and limit", async () => {

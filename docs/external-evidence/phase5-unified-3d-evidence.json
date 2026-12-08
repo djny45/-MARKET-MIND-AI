@@ -1,0 +1,257 @@
+{
+  "checked_at": "2026-12-08T07:31:15.085Z",
+  "base_url": "http://127.0.0.1:3000",
+  "api": {
+    "liquidity": {
+      "http_status": 200,
+      "status": "live",
+      "sources": {
+        "depth": "binance_spot_public_partialDepth",
+        "trades": "binance_spot_public_aggTrade",
+        "quote": "binance_spot_public_aggTrade"
+      },
+      "symbol": "BTCUSDT",
+      "funding_source": null,
+      "liquidation_source": null,
+      "archived_cycles": null,
+      "topics": null,
+      "declared_capabilities": null,
+      "runtime_observed": null,
+      "external_connections_verified": null,
+      "has_quality_context": false
+    },
+    "derivatives": {
+      "http_status": 200,
+      "status": "historical",
+      "sources": {
+        "funding": "okx-public",
+        "funding_history": "okx-public",
+        "liquidations": "okx-public",
+        "hyperliquid": "hyperliquid-public"
+      },
+      "symbol": "BTC-USDT-SWAP",
+      "funding_source": "okx-public",
+      "liquidation_source": "okx-public",
+      "archived_cycles": null,
+      "topics": null,
+      "declared_capabilities": null,
+      "runtime_observed": null,
+      "external_connections_verified": null,
+      "has_quality_context": false
+    },
+    "daily": {
+      "http_status": 200,
+      "status": {
+        "mode": "daily_intelligence_research_cycle",
+        "cycle_version": "1.0.0",
+        "archived_cycles": 1,
+        "latest_cycles": [
+          {
+            "cycle_id": "daily-2026-12-08",
+            "revision": 1,
+            "archive_id": "d70ba7f140493b52fc06724948c2814d",
+            "cycle_date": "2026-12-08",
+            "market_group": "us",
+            "content_sha256": "5d5c27f6b44bf8f5c8244581f75020734c8d222d6aeff7f7c767ab9bdb0894d8",
+            "parent_sha256": null,
+            "created_at": "2026-12-08T07:30:47.856683+00:00"
+          },
+          {
+            "cycle_id": "daily-2026-12-08",
+            "revision": 1,
+            "archive_id": "0e00d16a3ac0243b96f3b233d51402a2",
+            "cycle_date": "2026-12-08",
+            "market_group": "india",
+            "content_sha256": "cf602d66091f5540f660ad8f711acc963abe578926cbb9c2c315ac96998df68a",
+            "parent_sha256": null,
+            "created_at": "2026-12-08T07:30:47.856683+00:00"
+          },
+          {
+            "cycle_id": "daily-2026-12-08",
+            "revision": 1,
+            "archive_id": "fe3b6509f8fe5348aa96ffd743b8058c",
+            "cycle_date": "2026-12-08",
+            "market_group": "gold",
+            "content_sha256": "cfbfb8d0a241d014d58ca7891c46a2646744dec6a5c78668301bba1553e3e822",
+            "parent_sha256": null,
+            "created_at": "2026-12-08T07:30:47.856683+00:00"
+          },
+          {
+            "cycle_id": "daily-2026-12-08",
+            "revision": 1,
+            "archive_id": "d2be58f20d3ed102c4f3a5849929029b",
+            "cycle_date": "2026-12-08",
+            "market_group": "forex",
+            "content_sha256": "4f4e4713b9782059870eb43c9e754c21fb632b86803a66202859dac46135476f",
+            "parent_sha256": null,
+            "created_at": "2026-12-08T07:30:47.856683+00:00"
+          },
+          {
+            "cycle_id": "daily-2026-12-08",
+            "revision": 1,
+            "archive_id": "dfa239cf1c488e31b853afd6a8c9eaab",
+            "cycle_date": "2026-12-08",
+            "market_group": "crypto",
+            "content_sha256": "06741ab6c00dcb461baaab773abfdb9452c8b3279e4a25e9e258bae4d0ca7a54",
+            "parent_sha256": null,
+            "created_at": "2026-12-08T07:30:47.856683+00:00"
+          },
+          {
+            "cycle_id": "daily-2026-12-08",
+            "revision": 1,
+            "archive_id": "e8067035b2b081949e76648ea06df8fc",
+            "cycle_date": "2026-12-08",
+            "market_group": "commodities",
+            "content_sha256": "60da5fd55d8b143f127cec572166e7f7ef22a55338e183120be3dae93aac1e20",
+            "parent_sha256": null,
+            "created_at": "2026-12-08T07:30:47.856683+00:00"
+          }
+        ],
+        "zulip": {
+          "configured": false,
+          "site_configured": false,
+          "bot_configured": false,
+          "api_key_configured": false,
+          "enabled": false,
+          "issues": [],
+          "timeout_seconds": 5,
+          "max_retries": 2,
+          "streams": {
+            "market-data": [
+              "US-stocks",
+              "India-NSE-BSE",
+              "Forex",
+              "Cryptocurrency",
+              "Gold",
+              "Provider-health",
+              "Data-quality"
+            ],
+            "agent-research": [
+              "Research-assignments",
+              "Research-results",
+              "Agent-findings",
+              "Cross-market-analysis",
+              "Research-review",
+              "Agent-errors"
+            ],
+            "system-operations": [
+              "Backend-health",
+              "Frontend-health",
+              "Worker-status",
+              "Database-health",
+              "Memory-system",
+              "Service-recovery"
+            ],
+            "ci-testing": [
+              "GitHub-Actions",
+              "Backend-tests",
+              "Frontend-tests",
+              "Security-scans",
+              "Build-results",
+              "Release-readiness"
+            ],
+            "risk-governance": [
+              "Data-provenance",
+              "Permission-events",
+              "Security-alerts",
+              "Audit-events",
+              "Policy-violations"
+            ]
+          },
+          "data_status_labels": [
+            "LIVE",
+            "DELAYED",
+            "HISTORICAL",
+            "SYNTHETIC",
+            "UNAVAILABLE"
+          ],
+          "credentials_exposed": false,
+          "inbound_commands_enabled": false,
+          "broker_execution": false,
+          "real_money": false,
+          "pending_count": 0,
+          "sent_count": 0,
+          "queue_limit": 500
+        },
+        "execution": {
+          "broker_execution": false,
+          "real_money": false
+        }
+      },
+      "sources": null,
+      "symbol": null,
+      "funding_source": null,
+      "liquidation_source": null,
+      "archived_cycles": 1,
+      "topics": null,
+      "declared_capabilities": null,
+      "runtime_observed": null,
+      "external_connections_verified": null,
+      "has_quality_context": true
+    },
+    "intelligence": {
+      "http_status": 200,
+      "status": "ok",
+      "sources": null,
+      "symbol": null,
+      "funding_source": null,
+      "liquidation_source": null,
+      "archived_cycles": null,
+      "topics": 8,
+      "declared_capabilities": 14,
+      "runtime_observed": 5,
+      "external_connections_verified": 0,
+      "has_quality_context": false
+    }
+  },
+  "browser": {
+    "desktop": {
+      "http_status": 200,
+      "liquidity_panel": true,
+      "derivatives_panel": true,
+      "daily_panel": true,
+      "workflows_panel": true,
+      "sample_labels_present": false,
+      "horizontal_overflow": false,
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ],
+      "page_errors": [],
+      "failed_responses": [
+        {
+          "url": "http://127.0.0.1:3000/api/agents?q=&focus=all&status=all&sort=name&page=1&perPage=12",
+          "status": 503
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/market",
+          "status": 503
+        },
+        {
+          "url": "http://127.0.0.1:3000/api/market",
+          "status": 503
+        }
+      ]
+    },
+    "mobile": {
+      "http_status": 200,
+      "liquidity_panel": true,
+      "derivatives_panel": true,
+      "daily_panel": true,
+      "workflows_panel": true,
+      "sample_labels_present": false,
+      "horizontal_overflow": false,
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+      ],
+      "page_errors": [],
+      "failed_responses": [
+        {
+          "url": "http://127.0.0.1:3000/api/agents?q=&focus=all&status=all&sort=name&page=1&perPage=12",
+          "status": 503
+        }
+      ]
+    }
+  }
+}

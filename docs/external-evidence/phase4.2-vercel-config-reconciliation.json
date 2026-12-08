@@ -1,0 +1,95 @@
+{
+  "verified_at": "2026-12-08T20:45:00Z",
+  "branch": "feat/real-liquidity-terminal",
+  "commit": "412fa3eb15d2e0e1b997637feb90eab70751ed27",
+  "ci": {
+    "run_id": "48155086755",
+    "status": "completed",
+    "conclusion": "success",
+    "jobs": 8,
+    "jobs_passed": 8
+  },
+  "vercel": {
+    "github_integration_connected": true,
+    "project": "djny45s-projects/motion-ai-3d-terminal",
+    "current_commit_status": {
+      "context": "Vercel",
+      "state": "success",
+      "description": "Deployment has completed",
+      "target_url": "https://vercel.com/djny45s-projects/motion-ai-3d-terminal/6ZH6M6jUoB4D6eyhxcySsYW1ZHo5",
+      "updated_at": "2026-12-08T20:34:09Z"
+    },
+    "preview_comment_status": {
+      "name": "Vercel Preview Comments",
+      "conclusion": "success",
+      "unresolved": 0,
+      "resolved": 0
+    },
+    "local_cli_session": "logged out",
+    "mcp_connector": "none available",
+    "project_link_metadata": "none local",
+    "environment_names_targets_inspected": false,
+    "reason": "No authorized local Vercel CLI/API session or connector in this environment. The GitHub integration is connected; this session is not.",
+    "declared_env_names_from_repository_docs_only": [
+      "MARKET_MIND_HISTORY_API_URL",
+      "MARKET_MIND_HISTORY_API_TOKEN",
+      "MARKET_MIND_INGEST_TOKEN",
+      "MARKET_MIND_API_URL",
+      "MARKET_MIND_API_TOKEN",
+      "MARKET_MIND_VERCEL_BYPASS",
+      "FRONTEND_ORIGINS",
+      "DATABASE_URL",
+      "SIFTING_API_KEY"
+    ],
+    "secret_values_printed": false
+  },
+  "production_endpoint": {
+    "base": "https://motion-ai-3d-terminal.vercel.app",
+    "health": {
+      "http_status": 200,
+      "database": "connected",
+      "dataOrigin": "provider-unavailable",
+      "agents_ready": false
+    },
+    "research_bars": {
+      "http_status": 200,
+      "enabled": false,
+      "available": false,
+      "dataOrigin": "backend-historical-research",
+      "detail": "MARKET_MIND_HISTORY_API_URL is not configured",
+      "x_vercel_cache": "MISS",
+      "x_matched_path": "/api/research-bars"
+    }
+  },
+  "stale_build_evidence": {
+    "current_branch_data_origin": "cloudflare-d1-historical-research",
+    "production_data_origin": "backend-historical-research",
+    "old_origin_removed_by_commit": "dfcce4dc",
+    "old_origin_removed_at": "2026-12-04T16:34:35+05:30",
+    "current_commit": "412fa3eb15d2e0e1b997637feb90eab70751ed27",
+    "conclusion": "The reachable production deployment predates the Cloudflare D1 bridge or was not promoted with the current build."
+  },
+  "expected_worker": {
+    "host": "market-mind-research-api.market-mind-research.workers.dev",
+    "url": "https://market-mind-research-api.market-mind-research.workers.dev",
+    "source": "landing-pages/motion-ai-3d-terminal/src/lib/researchBars.ts"
+  },
+  "cloudflare": {
+    "api_token_present": false,
+    "account_id_present": false,
+    "remote_verification_performed": false,
+    "reason": "No Cloudflare token/Account ID in this shell; no Cloudflare MCP connector."
+  },
+  "minimal_configuration_correction": {
+    "scope": "existing Vercel project configuration only",
+    "variable": "MARKET_MIND_HISTORY_API_URL",
+    "value": "https://market-mind-research-api.market-mind-research.workers.dev",
+    "no_duplicate_variable": true,
+    "requires_owner_approval": true,
+    "also_requires": "Promote/redeploy commit 412fa3eb15d2e0e1b997637feb90eab70751ed27 to the production target."
+  },
+  "production_persistence": {
+    "claimed": false,
+    "reason": "No authenticated production POST and GET read-back have been performed."
+  }
+}

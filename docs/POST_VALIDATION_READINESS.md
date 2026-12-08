@@ -83,10 +83,16 @@ Interpretation:
    `x-market-mind-ingest-token` and a JSON `{"bars":[...]}` body containing
    historical observations. Exactly one `symbols` value is required per
    ingestion request; omitting it or supplying multiple symbols is rejected so
-   the same bars cannot be duplicated across instruments. HTTP 200 means the
-   route returned without an upstream failure; inspect `enabled` and the
-   payload before claiming a D1 read. HTTP 502 indicates a Worker request or
-   response failure. An empty result is not proof of global zero rows.
+   the same bars cannot be duplicated across instruments. Interpret the route
+   response as follows:
+   - HTTP 200: the route returned without an upstream failure; inspect
+     `enabled` and the payload before claiming a D1 read. An empty result is
+     not proof of global zero rows.
+   - HTTP 400: missing/multiple/invalid `symbols`, unsupported `interval`,
+     malformed JSON, or a missing `bars` array.
+   - HTTP 401: missing or mismatched `x-market-mind-ingest-token` at the
+     Next.js route, or a rejected Worker bearer token.
+   - HTTP 502: a Worker request or response failure; no success is implied.
 4. Query the D1 row count through the Worker or Cloudflare console.
 5. Repeat the GET and verify matching source, timestamps and row count.
 6. Record operator identity, request ID and outcome; never record token values.

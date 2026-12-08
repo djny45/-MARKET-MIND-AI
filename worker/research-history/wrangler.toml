@@ -8,5 +8,5 @@ compatibility_date = "2026-12-07"
 
 [[d1_databases]]
 binding = "RESEARCH_DB"
-database_name = "market-mind-research-db"
-database_id = "OWNER_SUPPLIED_D1_DATABASE_ID"
+database_name = "marketmindai"
+database_id = "af320e4a-4142-419e-aa26-bd988c8077b0"

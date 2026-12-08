@@ -1,0 +1,57 @@
+{
+  "verified_at": "2026-12-08T13:19:59.738186+00:00",
+  "scope": [
+    "frontend/src",
+    "frontend/public",
+    "backend/app",
+    "landing-pages/motion-ai-3d-terminal/src"
+  ],
+  "math_random_usage": {
+    "market_or_agent_data_generation": false,
+    "occurrences": [
+      {
+        "file": "frontend/src/App.tsx",
+        "purpose": "Workflow node canvas position only; not market or agent activity"
+      },
+      {
+        "file": "landing-pages/motion-ai-3d-terminal/src/shaders/**",
+        "purpose": "Visual particle/shader animation only; excluded from data audit"
+      },
+      {
+        "file": "backend/app/research_backtest_harness.py",
+        "purpose": "Seeded research simulation RNG, not a live market feed"
+      }
+    ]
+  },
+  "mock_market_data": {
+    "sample_books": false,
+    "sample_trades": false,
+    "demo_synthetic_snapshots": false,
+    "base_price_generators": false,
+    "random_agent_activity": false
+  },
+  "predictions_and_recommendations": {
+    "liquidity_predictions": [],
+    "liquidity_recommendations": [],
+    "derivatives_predictions": [],
+    "derivatives_recommendations": [],
+    "note": "Historical forecasting/evaluation modules operate on caller-supplied research labels only and are not live signal generators"
+  },
+  "signals": {
+    "api": "/api/signals returns HTTP 503 with an empty list and an explicit unavailable reason",
+    "scan": "/api/scan returns HTTP 503 with empty signals/consensus",
+    "snapshot_without_database": "EMPTY_SNAPSHOT has signals=[], agents total 0 and provider-unavailable dataOrigin",
+    "ui": "SignalFeed renders only supplied sourced records; otherwise it states no verified signal records available"
+  },
+  "agent_activity": {
+    "configured_profiles": 550,
+    "independently_running_models": false,
+    "fabricated_activity": false,
+    "activity_source": "Durable task lifecycle records only; UI labels profiles as templates"
+  },
+  "fail_closed_display_regression": {
+    "defect": "Unavailable quotes with change_pct=null rendered as +0.00% because Number(null) is zero",
+    "fix": "formatChangePct returns an em dash for null/undefined/blank/non-finite values; movers and India tables use it",
+    "test": "frontend/tests/liquidity-terminal.test.mjs"
+  }
+}

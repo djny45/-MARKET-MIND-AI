@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import {
   flattenQuotes,
   formatAge,
+  formatChangePct,
   formatPrice,
   heatmapCells,
   marketQuotes,
@@ -64,6 +65,12 @@ test("formats unavailable values without inventing numbers", () => {
   assert.equal(formatPrice(null), "—");
   assert.equal(formatPrice(undefined), "—");
   assert.equal(formatAge(null), "—");
+  assert.equal(formatChangePct(null), "—");
+  assert.equal(formatChangePct(undefined), "—");
+  assert.equal(formatChangePct(""), "—");
+  assert.equal(formatChangePct("not-a-number"), "—");
+  assert.equal(formatChangePct(0), "+0.00%");
+  assert.equal(formatChangePct(-1.25), "-1.25%");
   assert.equal(statusLabel("LIVE"), "LIVE");
   assert.equal(statusLabel("unknown"), "UNAVAILABLE");
   assert.equal(statusClass("live"), "text-mmt-green");

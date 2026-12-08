@@ -40,6 +40,21 @@ export function formatPrice(value, currency = "") {
   })}${currency ? ` ${currency}` : ""}`;
 }
 
+export function formatChangePct(value) {
+  if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) {
+    return "—";
+  }
+  const number = Number(value);
+  return `${number >= 0 ? "+" : ""}${number.toFixed(2)}%`;
+}
+
+function changeTone(value) {
+  if (value === null || value === undefined || value === "" || !Number.isFinite(Number(value))) {
+    return "text-mmt-muted";
+  }
+  return Number(value) >= 0 ? "text-mmt-green" : "text-mmt-red";
+}
+
 export function formatQuantity(value) {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
   return Number(value).toLocaleString("en-US", { maximumFractionDigits: 6 });
@@ -87,11 +102,12 @@ export function marketQuotes(snapshot, group) {
 }
 
 export function sortMovers(quotes) {
-  return [...quotes].sort((left, right) => {
-    const leftChange = Number.isFinite(Number(left.change_pct)) ? Math.abs(Number(left.change_pct)) : -1;
-    const rightChange = Number.isFinite(Number(right.change_pct)) ? Math.abs(Number(right.change_pct)) : -1;
-    return rightChange - leftChange;
-  });
+  const magnitude = (value) => (
+    value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))
+      ? Math.abs(Number(value))
+      : -1
+  );
+  return [...quotes].sort((left, right) => magnitude(right.change_pct) - magnitude(left.change_pct));
 }
 
 export function heatmapCells(depth) {
@@ -232,8 +248,8 @@ function renderMovers(quotes) {
     <tr class="hover:bg-[#111B2B]">
       <td class="px-3 py-2.5 font-semibold text-white">${escapeHtml(quote.symbol)}</td>
       <td class="px-3 py-2.5 text-right text-white">${formatPrice(quote.last, quote.currency)}</td>
-      <td class="px-3 py-2.5 text-right ${Number(quote.change_pct) >= 0 ? "text-mmt-green" : "text-mmt-red"}">
-        ${Number.isFinite(Number(quote.change_pct)) ? `${Number(quote.change_pct) >= 0 ? "+" : ""}${Number(quote.change_pct).toFixed(2)}%` : "—"}
+      <td class="px-3 py-2.5 text-right ${changeTone(quote.change_pct)}">
+        ${formatChangePct(quote.change_pct)}
       </td>
       <td class="px-3 py-2.5 text-right ${statusClass(quote.status)}">${statusLabel(quote.status)}</td>
     </tr>
@@ -351,8 +367,8 @@ function renderIndia(quotes) {
     <tr>
       <td class="py-2.5 font-semibold text-white">${escapeHtml(quote.symbol)}</td>
       <td class="py-2.5 text-right">${formatPrice(quote.last, quote.currency)}</td>
-      <td class="py-2.5 text-right ${Number(quote.change_pct) >= 0 ? "text-mmt-green" : "text-mmt-red"}">
-        ${Number.isFinite(Number(quote.change_pct)) ? `${Number(quote.change_pct) >= 0 ? "+" : ""}${Number(quote.change_pct).toFixed(2)}%` : "—"}
+      <td class="py-2.5 text-right ${changeTone(quote.change_pct)}">
+        ${formatChangePct(quote.change_pct)}
       </td>
       <td class="py-2.5 text-right ${statusClass(quote.status)}">${statusLabel(quote.status)}</td>
     </tr>

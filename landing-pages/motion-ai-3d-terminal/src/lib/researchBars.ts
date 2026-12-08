@@ -325,5 +325,14 @@ export function ingestResearchBars(
       unavailable(`Ingestion accepts at most ${MAX_ROWS_PER_SYMBOL} bars.`, false),
     );
   }
-  return loadBars(requestedSymbols, interval, "POST", bars);
+  const symbols = normalizeSymbols(requestedSymbols);
+  if (symbols.length !== 1) {
+    return Promise.resolve(
+      unavailable(
+        "Ingestion requires exactly one symbol per request; refusing to duplicate bars across symbols.",
+        false,
+      ),
+    );
+  }
+  return loadBars(symbols, interval, "POST", bars);
 }

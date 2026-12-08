@@ -10,16 +10,18 @@ CREATE TABLE IF NOT EXISTS research_ohlcv_bars (
   symbol TEXT NOT NULL CHECK (length(trim(symbol)) > 0),
   interval TEXT NOT NULL CHECK (interval IN ('15m', '1h', '4h', '1d')),
   timestamp TEXT NOT NULL CHECK (
-    timestamp = strftime('%Y-%m-%dT%H:%M:%fZ', timestamp)
+    timestamp IS NOT NULL
+    AND timestamp IS strftime('%Y-%m-%dT%H:%M:%fZ', timestamp)
   ),
   retrieved_at TEXT NOT NULL CHECK (
-    retrieved_at = strftime('%Y-%m-%dT%H:%M:%fZ', retrieved_at)
+    retrieved_at IS NOT NULL
+    AND retrieved_at IS strftime('%Y-%m-%dT%H:%M:%fZ', retrieved_at)
   ),
-  open REAL NOT NULL CHECK (open > 0),
-  high REAL NOT NULL CHECK (high > 0),
-  low REAL NOT NULL CHECK (low > 0),
-  close REAL NOT NULL CHECK (close > 0),
-  volume REAL NOT NULL CHECK (volume >= 0),
+  open REAL NOT NULL CHECK (open > 0 AND open < 9e999),
+  high REAL NOT NULL CHECK (high > 0 AND high < 9e999),
+  low REAL NOT NULL CHECK (low > 0 AND low < 9e999),
+  close REAL NOT NULL CHECK (close > 0 AND close < 9e999),
+  volume REAL NOT NULL CHECK (volume >= 0 AND volume < 9e999),
   source TEXT NOT NULL CHECK (length(trim(source)) > 0),
   status TEXT NOT NULL CHECK (status = 'historical'),
   CHECK (high >= max(open, low, close)),

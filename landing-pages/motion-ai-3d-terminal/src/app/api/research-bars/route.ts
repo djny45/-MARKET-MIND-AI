@@ -67,6 +67,17 @@ export async function POST(request: Request) {
   if (!interval) return unsupportedInterval();
 
   const url = new URL(request.url);
+  const symbols = parseSymbols(url.searchParams.get("symbols"));
+  if (symbols.length !== 1) {
+    return Response.json(
+      {
+        available: false,
+        detail: "Ingestion requires exactly one symbols query value, for example symbols=BTCUSD.",
+        bars: [],
+      },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   let body: unknown;
   try {
     body = await request.json();
@@ -88,7 +99,7 @@ export async function POST(request: Request) {
     );
   }
   const result = await ingestResearchBars(
-    parseSymbols(url.searchParams.get("symbols")),
+    symbols,
     interval,
     bars,
   );

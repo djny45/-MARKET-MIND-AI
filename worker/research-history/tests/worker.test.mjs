@@ -104,6 +104,49 @@ describe("Cloudflare historical research Worker", () => {
     assert.ok(SYMBOL_PATTERN.test("BTCUSD"));
   });
 
+  it("enforces canonical timestamps and finite OHLCV with CHECK constraints", () => {
+    const { db } = makeEnv();
+    const insert = (overrides) => {
+      const row = { ...fixture, ...overrides };
+      return db.prepare(`
+        INSERT INTO research_ohlcv_bars (
+          symbol, interval, timestamp, retrieved_at,
+          open, high, low, close, volume, source, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        "BTCUSD", row.interval ?? "4h", row.timestamp, row.retrieved_at,
+        row.open, row.high, row.low, row.close, row.volume,
+        row.source, row.status,
+      );
+    };
+    assert.throws(
+      () => insert({ timestamp: "2026-12-04T10:00:00+02:00" }),
+      /CHECK constraint failed/,
+    );
+    assert.throws(
+      () => insert({ timestamp: "garbage" }),
+      /CHECK constraint failed/,
+    );
+    assert.throws(
+      () => insert({ retrieved_at: "garbage" }),
+      /CHECK constraint failed/,
+    );
+    assert.throws(
+      () => insert({ open: Number.POSITIVE_INFINITY }),
+      /CHECK constraint failed/,
+    );
+    assert.throws(
+      () => insert({ volume: Number.POSITIVE_INFINITY }),
+      /CHECK constraint failed/,
+    );
+    assert.throws(
+      () => insert({ interval: "5m" }),
+      /CHECK constraint failed/,
+    );
+    const stored = db.prepare("SELECT COUNT(*) AS count FROM research_ohlcv_bars").get();
+    assert.equal(stored.count, 0);
+  });
+
   it("rejects unauthorized reads and writes before touching D1", async () => {
     for (const token of [null, "wrong-secret"]) {
       const { env, stats } = makeEnv();
@@ -283,6 +326,17 @@ describe("Cloudflare historical research Worker", () => {
     const payload = await response.json();
     assert.equal(payload.interval, "4h");
     assert.equal(payload.count, 1);
+
+    const read = await call(
+      "/api/terminal/research-bars?symbol=BTCUSD",
+      {},
+      "worker-secret",
+      env,
+    );
+    assert.equal(read.status, 200);
+    const readPayload = await read.json();
+    assert.equal(readPayload.interval, "4h");
+    assert.equal(readPayload.count, 1);
   });
 
   it("rejects malformed bars without writing rows", async () => {

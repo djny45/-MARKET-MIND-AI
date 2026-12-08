@@ -67,3 +67,71 @@ The historical trade-flow endpoint aggregates imported trade events into determi
 - The response reports matching vs sampled events and whether the configured limit truncated the sample.
 
 Side labels are supplied by the historical importer and are not independently verified. A "buy" or "sell" classification must be interpreted according to the source's documented aggressor/initiator convention. These are descriptive historical analytics, not live order flow, signals or execution inputs.
+
+## Real-time public liquidity integration (Phase 5)
+
+The research terminal now has an explicit provider-observed liquidity path. It
+uses public market data only and never substitutes a synthetic book, price,
+volume, heatmap or signal.
+
+### Sources
+
+- `binance_spot_public_aggTrade`: reconnecting Binance Spot public aggregate
+  trade WebSocket. Used for trade prints, volume, VWAP, price change and
+  aggressor-side volume delta in the current feed buffer.
+- `binance_spot_public_partialDepth`: reconnecting Binance Spot public partial
+  depth WebSocket. Used for visible bid/ask levels, spread, depth imbalance,
+  concentration, the liquidity heatmap and relative large-level observations.
+- `okx-public`: public REST order-book snapshot fallback when the Binance depth
+  stream is unavailable for a supported symbol. It is explicitly
+  `HISTORICAL`, not a live stream.
+- Yahoo Finance adapters: US/India historical observations only.
+- `siftingio-commodities`: XAUUSD/XAGUSD/WTI/BRENT only when `SIFTING_API_KEY`
+  is configured and the operator has attested the source. Otherwise the quote
+  is `UNAVAILABLE`.
+
+### API
+
+- `GET /api/research/orderflow/live` — buffered Binance aggregate trades.
+- `GET /api/research/orderflow/live/status` — trade-feed connection state.
+- `GET /api/research/orderflow/depth` — latest Binance partial-depth snapshot.
+- `GET /api/research/orderflow/depth/status` — depth-feed connection state.
+- `GET /api/research/liquidity/snapshot` — combined depth, trade and quote
+  observations plus deterministic research observations.
+- `GET /api/terminal/four-market` — provider-labelled multi-market quotes.
+
+Every response carries source/freshness metadata. `LIVE` is used only when the
+corresponding public stream is connected and fresh. Missing, stale or invalid
+inputs return `UNAVAILABLE` or `STALE`; no fallback price or liquidity value is
+created.
+
+### Calculations
+
+The deterministic liquidity engine (`backend/app/liquidity_engine.py`) computes:
+
+- best bid/ask, spread and spread in basis points;
+- visible bid/ask depth and depth imbalance;
+- top-1/top-5 concentration and Herfindahl-Hirschman concentration;
+- a heatmap aggregated from actual order-book levels;
+- relative large levels and large trades using the batch median and 95th
+  percentile;
+- trade volume, buy/sell volume, delta, pressure, VWAP and batch price change;
+- evidence-backed research observations with empty `predictions` and
+  `recommendations` arrays.
+
+These are observations about a specific snapshot or feed buffer, not forecasts,
+execution instructions, or claims of complete market liquidity.
+
+### Terminal integration
+
+The classic terminal (`frontend/public/market-terminal.html` and
+`terminal.html`) no longer contains random prices, hardcoded market values,
+mock order books, mock heatmaps, mock agent metrics or BUY/SELL signals. Both
+pages are driven by `frontend/public/liquidity-terminal.js`, which renders only
+backend observations and explicit unavailable states. The visual treatment
+uses the project's 3D layered style without generating market values.
+
+The 3D terminal keeps its existing scene and adds `LiquidityResearchPanel`
+through `GET /api/liquidity`, a server-side proxy to the backend snapshot. The
+asset selector covers supported crypto streams, Yahoo US/India symbols,
+ECB-referenced forex and provider-gated commodities.

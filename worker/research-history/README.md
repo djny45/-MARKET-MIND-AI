@@ -62,7 +62,8 @@ npm run typecheck
 
 The test suite uses an in-memory SQLite D1 stub. It verifies:
 
-- migration columns and CHECK constraints
+- migration columns and CHECK constraints (including rejection of
+  non-canonical timestamps and non-finite OHLCV)
 - approved intervals and symbol pattern
 - bearer-token rejection before any D1 access
 - parameter validation
@@ -74,7 +75,8 @@ The test suite uses an in-memory SQLite D1 stub. It verifies:
 - direct D1 rows that fail provenance validation are withheld
 - atomic batch rollback on a failed write
 - missing/oversized payload rejection
-- default 4h interval
+- single-symbol ingestion (no duplication across instruments)
+- default 4h interval for POST and GET
 - wrong path and method handling
 
 ## Owner deployment steps

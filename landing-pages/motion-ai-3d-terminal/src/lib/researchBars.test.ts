@@ -167,6 +167,15 @@ describe("Cloudflare D1 historical bars contract", () => {
     assert.match(result.detail, /requires a bars array/);
   });
 
+  it("refuses multi-symbol ingestion instead of duplicating bars", async () => {
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return workerResponse("BTCUSD"); };
+    const result = await ingestResearchBars(["BTCUSD", "ETHUSD"], "4h", [validBar]);
+    assert.equal(calls, 0);
+    assert.equal(result.available, false);
+    assert.match(result.detail, /exactly one symbol/);
+  });
+
   it("rejects a response for the wrong symbol", async () => {
     globalThis.fetch = async () => workerResponse("ETHUSD");
     const result = await readResearchBars(["BTCUSD"], "4h");
@@ -327,6 +336,25 @@ describe("Cloudflare D1 historical bars contract", () => {
     assert.equal(calls, 0);
     const payload = await response.json();
     assert.match(payload.detail, /bars array/);
+  });
+
+  it("rejects ingestion without exactly one symbol", async () => {
+    let calls = 0;
+    globalThis.fetch = async () => { calls++; return workerResponse("BTCUSD"); };
+    const response = await postResearchBars(
+      new Request("http://localhost/api/research-bars?interval=4h", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-market-mind-ingest-token": "operator-secret",
+        },
+        body: JSON.stringify({ bars: [validBar] }),
+      }),
+    );
+    assert.equal(response.status, 400);
+    assert.equal(calls, 0);
+    const payload = await response.json();
+    assert.match(payload.detail, /exactly one symbols query value/);
   });
 
   it("returns 200 for a successful empty ingestion", async () => {

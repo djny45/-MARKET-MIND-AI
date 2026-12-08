@@ -122,6 +122,35 @@ class LiquidityApiTests(unittest.TestCase):
         self.assertEqual(payload["depth"]["status"], "unavailable")
         self.assertEqual(payload["trades"]["status"], "unavailable")
 
+    def test_okx_depth_fallback_is_labelled_historical(self):
+        app.state.binance_public_depth_feed = None
+        app.state.binance_public_feed = None
+        okx_depth = {
+            "source": "okx-public",
+            "symbol": "BTC-USDT",
+            "status": "historical",
+            "status_label": "HISTORICAL",
+            "retrieved_at": "2026-12-04T00:00:05Z",
+            "bids": [[100.0, 2.0], [99.0, 3.0], [98.0, 1.0], [97.0, 1.0], [96.0, 1.0], [95.0, 1.0]],
+            "asks": [[101.0, 1.0], [102.0, 2.0], [103.0, 1.0], [104.0, 1.0], [105.0, 1.0], [106.0, 1.0]],
+        }
+        with patch("app.liquidity_research.provider_quote", return_value=None), \
+             patch("app.exchange_intelligence.order_book_levels", return_value=okx_depth):
+            response = self.client.get("/api/research/liquidity/snapshot", params={
+                "symbol": "BTCUSDT", "market_group": "crypto",
+            })
+        self.assertEqual(response.status_code, 200, response.text)
+        payload = response.json()
+        self.assertEqual(payload["status"], "historical")
+        self.assertEqual(payload["sources"]["depth"], "okx-public")
+        self.assertEqual(payload["depth"]["status"], "historical")
+        self.assertEqual(payload["quote"]["status"], "historical")
+        self.assertEqual(payload["quote"]["source"], "okx-public")
+        self.assertEqual(payload["depth"]["metrics"]["best_bid"], 100.0)
+        self.assertEqual(payload["depth"]["metrics"]["best_ask"], 101.0)
+        self.assertTrue(payload["depth"]["metrics"]["heatmap"])
+        self.assertEqual(payload["trades"]["status"], "unavailable")
+
     def test_invalid_market_group_is_rejected(self):
         response = self.client.get("/api/research/liquidity/snapshot", params={
             "symbol": "BTCUSDT", "market_group": "unknown",

@@ -106,11 +106,7 @@ async function isAuthorized(request: Request, env: Env): Promise<boolean> {
   const match = /^Bearer[ \t]+(\S+)$/i.exec(header.trim());
   if (!match) return false;
 
-  try {
-    return constantTimeEqual(await digest(expected), await digest(match[1]));
-  } catch {
-    return false;
-  }
+  return constantTimeEqual(await digest(expected), await digest(match[1]));
 }
 
 type RequestParams = {

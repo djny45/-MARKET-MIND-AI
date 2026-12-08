@@ -117,7 +117,7 @@ class LiquidityEngineTests(unittest.TestCase):
                 "retrieved_at": "2026-12-04T00:00:05Z",
             },
         )
-        self.assertEqual(snapshot["status"], "unavailable")
+        self.assertEqual(snapshot["status"], "historical")
         self.assertEqual(snapshot["quote"]["last"], 30.5)
         self.assertEqual(snapshot["depth"]["status"], "unavailable")
         self.assertEqual(snapshot["trades"]["status"], "unavailable")

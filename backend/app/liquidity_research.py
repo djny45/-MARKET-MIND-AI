@@ -214,7 +214,9 @@ def build_liquidity_snapshot(
     if group == "crypto":
         quote = _derived_crypto_quote(normalized, depth, depth_metrics, trades, trade_summary) or quote_payload
 
-    if depth_metrics or trade_summary:
+    if group != "crypto" and quote:
+        overall_status = str(quote.get("status") or "unavailable")
+    elif depth_metrics or trade_summary:
         statuses = [item.get("status") for item in (depth, trades) if item.get("available")]
         if "live" in statuses:
             overall_status = "live"
@@ -224,6 +226,8 @@ def build_liquidity_snapshot(
             overall_status = "historical"
         else:
             overall_status = "unavailable"
+    elif quote:
+        overall_status = str(quote.get("status") or "unavailable")
     else:
         overall_status = "unavailable"
 

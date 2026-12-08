@@ -155,7 +155,7 @@ function normalizeBar(value: unknown): ResearchBar | null {
   const values = [bar.open, bar.high, bar.low, bar.close, bar.volume];
   if (!values.every(isFiniteNumber)) return null;
   const [open, high, low, close, volume] = values;
-  if (low <= 0 || volume < 0) return null;
+  if (open <= 0 || high <= 0 || low <= 0 || close <= 0 || volume < 0) return null;
   if (high < Math.max(open, low, close)) return null;
   if (low > Math.min(open, high, close)) return null;
   if (typeof bar.source !== "string" || !bar.source.trim()) return null;

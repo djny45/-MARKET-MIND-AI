@@ -1,5 +1,5 @@
 # Cloudflare Worker deployment template for historical research OHLCV bars.
-# Replace OWNER_SUPPLIED_D1_DATABASE_ID with the real D1 database ID before deploy.
+# This config is pinned to the confirmed marketmindai D1 database.
 # Do not commit tokens or secret values.
 
 name = "market-mind-research-api"

@@ -2,11 +2,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
-import worker, {
+import worker from "../src/index.ts";
+import {
   ALLOWED_INTERVALS,
   MAX_ROWS_PER_SYMBOL,
   SYMBOL_PATTERN,
-} from "../src/index.ts";
+} from "../src/constants.ts";
 
 const migrationSql = await readFile(
   new URL("../migrations/0001_research_ohlcv_bars.sql", import.meta.url),

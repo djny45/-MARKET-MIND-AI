@@ -33,13 +33,23 @@ replaced through the approved configuration process before deployment.
 Run from `worker/research-history` with Wrangler authenticated:
 
 ```bash
+npx --no-install wrangler whoami
+npx --no-install wrangler d1 list
+npx --no-install wrangler d1 info market-mind-research-db
 npx --no-install wrangler d1 create market-mind-research-db
 # Put the returned database UUID in wrangler.toml through the approved change
 # process. Do not use the placeholder in production.
+npx --no-install wrangler d1 migrations list RESEARCH_DB --remote
 npx --no-install wrangler d1 migrations apply RESEARCH_DB --remote
 npx --no-install wrangler d1 execute RESEARCH_DB --remote \
-  --command "SELECT name FROM sqlite_master WHERE type='table' AND name='research_ohlcv_bars';"
+  --command "SELECT name, sql FROM sqlite_master WHERE type='table' AND name='research_ohlcv_bars';" --json
+npx --no-install wrangler d1 execute RESEARCH_DB --remote \
+  --command "SELECT COUNT(*) AS total_rows FROM research_ohlcv_bars;" --json
 ```
+
+`d1 list`/`d1 info` are database-selection checks. Create only if the database
+does not already exist. Record the chosen database name/UUID and migration
+status, but never print account tokens.
 
 Verify the migration reports `0001_research_ohlcv_bars.sql` as applied. The
 table must contain canonical UTC checks, finite OHLCV checks, provenance/status
@@ -125,6 +135,32 @@ Then perform authenticated GET for the same symbol/interval and verify:
 Record URL, timestamp, schema/migration status, row count and outcomes without
 recording secret values.
 
+### Production verifier
+
+A verifier is provided at `worker/research-history/scripts/verify-production.mjs`
+and exposed as `npm run verify:production`. It enforces the exact HTTPS Worker
+host, refuses missing credentials, checks unauthenticated rejection, validates
+symbol/interval identity, canonical UTC timestamps, ordering, non-duplication,
+OHLCV bounds, provenance and source aggregation.
+
+```bash
+# Read-only: no writes.
+npm run verify:production
+
+# Only after explicit approval: writes the labelled PHASE3TEST fixture,
+# reads it back, then re-posts an update to prove upsert without duplication.
+npm run verify:production -- --write
+
+# Through the existing terminal ingestion route instead of the Worker:
+npm run verify:production -- --target=terminal   # read-only
+npm run verify:production -- --target=terminal --write
+```
+
+The terminal target additionally requires `MARKET_MIND_TERMINAL_URL` and, for
+writes, `MARKET_MIND_INGEST_TOKEN`. The verifier distinguishes 400/401/502 from
+success. It reports only scoped row counts; the global D1 row count comes from
+the `wrangler d1 execute` command above.
+
 ## 7. Browser and release verification
 
 1. Configure the protected preview with the backend and Worker variables.
@@ -136,7 +172,29 @@ recording secret values.
    production builds.
 6. Record deployment evidence separately from local Chromium evidence.
 
-## 8. Approval gates
+## 8. Local validation already executed
+
+The following were run without production authorization:
+
+- `wrangler whoami`: unauthenticated, so no deployment was attempted.
+- `wrangler deploy --dry-run`: pass; `RESEARCH_DB` binding shown; placeholder ID
+  accepted only in the dry-run configuration.
+- Local D1 migration: `0001_research_ohlcv_bars.sql` applied to a temporary
+  local state directory.
+- `wrangler dev --local` with workerd: initially failed because the Worker entry
+  exported non-handler constants. Fixed by moving constants to
+  `src/constants.ts`; the Worker entry now exports only the handler.
+- `npm run verify:local` against the real workerd runtime: unauthenticated GET
+  rejected with 401; authenticated empty read; fixture POST; GET read-back with
+  matching values and provenance; duplicate POST updated the same candle
+  without increasing the scoped row count (0 → 1 → 1). Local D1 row count and
+  unique-candle count both 1, with canonical timestamps.
+- Evidence: `docs/external-evidence/phase3-local-worker-runtime.json`.
+
+This local runtime evidence validates the Worker contract. It is not production
+deployment or persistence evidence.
+
+## 9. Approval gates
 
 - No deploy without explicit owner approval.
 - No merge without explicit owner approval.

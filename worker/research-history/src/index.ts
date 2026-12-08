@@ -8,6 +8,8 @@
  * - Every bar keeps provider source, event time, retrieval time and status.
  */
 
+import { ALLOWED_INTERVALS, MAX_ROWS_PER_SYMBOL, SYMBOL_PATTERN } from "./constants.ts";
+
 export type ResearchBar = {
   timestamp: string;
   retrieved_at: string;
@@ -59,10 +61,6 @@ export type Env = {
   API_TOKEN: string;
   RESEARCH_DB: D1Database;
 };
-
-export const ALLOWED_INTERVALS = ["15m", "1h", "4h", "1d"] as const;
-export const SYMBOL_PATTERN = /^[A-Z0-9]{2,10}(?:\/[A-Z0-9]{2,10})?$/;
-export const MAX_ROWS_PER_SYMBOL = 500;
 
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",

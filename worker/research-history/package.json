@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "verify:production": "node --experimental-strip-types scripts/verify-production.mjs",
+    "verify:local": "node --experimental-strip-types scripts/verify-local.mjs"
   },
   "devDependencies": {
     "typescript": "5.9.3",

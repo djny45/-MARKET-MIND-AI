@@ -1,0 +1,56 @@
+{
+  "verified_at": "2026-12-08T19:04:43.068Z",
+  "base": "http://127.0.0.1:8787",
+  "checks": {
+    "unauthenticated_get_rejected": true,
+    "initial_read_200": true,
+    "initial_empty": true,
+    "first_post_200": true,
+    "readback_provenance_valid": true,
+    "fixture_values_match": true,
+    "upsert_post_200": true,
+    "upsert_provenance_valid": true,
+    "upsert_no_duplicate": true,
+    "upsert_value_updated": true
+  },
+  "unauthenticated_status": 401,
+  "count_before": 0,
+  "count_after_first": 1,
+  "stored_bar": {
+    "timestamp": "2026-01-02T00:00:00.000Z",
+    "retrieved_at": "2026-01-02T00:05:00.000Z",
+    "open": 100,
+    "high": 110,
+    "low": 95,
+    "close": 105,
+    "volume": 1234,
+    "source": "phase3-verification-fixture",
+    "status": "historical"
+  },
+  "count_after_upsert": 1,
+  "updated_bar": {
+    "timestamp": "2026-01-02T00:00:00.000Z",
+    "retrieved_at": "2026-01-02T00:10:00.000Z",
+    "open": 100,
+    "high": 112,
+    "low": 95,
+    "close": 106,
+    "volume": 1234,
+    "source": "phase3-verification-fixture",
+    "status": "historical"
+  },
+  "all_pass": true,
+  "d1_row_count": {
+    "total_rows": 1,
+    "unique_candles": 1,
+    "first_timestamp": "2026-01-02T00:00:00.000Z",
+    "last_timestamp": "2026-01-02T00:00:00.000Z",
+    "source_command": "wrangler d1 execute RESEARCH_DB --local --persist-to <local-state> --command \"SELECT COUNT(*) ... FROM research_ohlcv_bars;\" --json",
+    "scope": "local workerd/D1 state, not production"
+  },
+  "config_validation": {
+    "wrangler_dry_run": "pass",
+    "d1_binding": "RESEARCH_DB -> market-mind-research-db (placeholder ID in config)",
+    "workerd_entry_exports": "handler only after constants moved to src/constants.ts"
+  }
+}

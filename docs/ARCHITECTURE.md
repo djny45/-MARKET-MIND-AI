@@ -143,8 +143,11 @@ records, not from visual activity.
 | Audit events | `audit_events.py`, `audit_jsonl.py`, `audit_integrity.py` |
 | Terminal snapshot schema | `landing-pages/motion-ai-3d-terminal/src/db/schema.ts` (Drizzle/PostgreSQL); imported copy is a reference snapshot |
 
-Cloudflare D1 bridges remain external and unproven in this checkout; they are
-not part of the verified storage path.
+Cloudflare D1 is an optional edge projection for historical research bars. Its
+Worker source, migration and tests are tracked, but no production deployment or
+write/read-back is verified. SQLite remains the backend system of record; D1
+uses one canonical source per candle while SQLite preserves multiple sources.
+See [STORAGE-AND-DEPLOYMENT-CONTRACT.md](STORAGE-AND-DEPLOYMENT-CONTRACT.md).
 
 ### Runtime and dependencies
 

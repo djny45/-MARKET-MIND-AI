@@ -8,11 +8,26 @@ Market prices, percentage changes, volumes, candles, signals, consensus, agent m
 
 Existing database rows are not assumed to be provider observations. Historical rows without verifiable provenance remain unavailable until an audited migration or provider-ingestion process establishes their origin.
 
-The provider ingestion layer is not yet enabled. Accordingly, market snapshots, agent records and signals remain unavailable. This is the intended fail-closed state; it does not indicate that live data is connected.
+Provider integrations are optional and independently verified. The terminal
+publishes observations only when the corresponding backend feed or stored
+archive is available. Otherwise the relevant panel shows `DATA UNAVAILABLE`;
+no synthetic fallback is used.
 
 ## Interface
 
 The terminal retains its 3D visual design and provides multi-market research panels, a provider quote board and a research skills area. The quote board independently validates provider status, source identity and event/retrieval timestamps before rendering a price.
+
+Research panels reuse the existing backend rather than creating a second
+analytics engine:
+
+- `LiquidityResearchPanel` — Binance/OKX depth, trades, concentration and
+  observed liquidity.
+- `DerivativesResearchPanel` — OKX funding/OI/liquidations and Hyperliquid
+  public funding/OI, with derived fields labelled.
+- `DailyIntelligencePanel` — archived daily reports, quality scorecard and
+  provider reliability.
+- `ResearchOperationsPanel` — allowlisted research skill mappings, provider
+  capability/runtime quality and Tredye/Exocharts access boundaries.
 
 ## Runtime configuration
 

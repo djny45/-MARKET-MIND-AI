@@ -135,3 +135,51 @@ The 3D terminal keeps its existing scene and adds `LiquidityResearchPanel`
 through `GET /api/liquidity`, a server-side proxy to the backend snapshot. The
 asset selector covers supported crypto streams, Yahoo US/India symbols,
 ECB-referenced forex and provider-gated commodities.
+
+### Derivatives, funding and liquidation research (Phase 5.1)
+
+`GET /api/research/derivatives/snapshot` reuses the existing
+`exchange_intelligence.py` adapters and adds no new provider system:
+
+- OKX funding rate, open interest and funding history for the requested swap;
+- OKX filled liquidation events for the matching instrument family;
+- Hyperliquid funding/open interest as a separate public-source observation;
+- per-component source, status, event time, retrieval time and quality rows.
+
+The OKX adapter now binds the requested instrument into the official public
+endpoint and validates any returned `instId`. A BTC response can no longer be
+returned under an ETH label. Query parameters are part of the provider cache
+key, and responses with a mismatched symbol are rejected.
+
+`build_derivatives_snapshot()` performs no network I/O. It labels provider
+values as observed and explicitly names derived fields, including Hyperliquid
+USD open interest and liquidation notional summaries. A failed component is
+`UNAVAILABLE`; no zero price, zero funding rate or empty liquidation list is
+presented as an observation.
+
+### Provider capability and runtime quality
+
+`provider_quality_report()` combines declared adapter capabilities with
+separate in-process runtime observations. Capability metadata now includes
+supported observations, access mode and official documentation references.
+Runtime health starts as `not_observed` and only changes after a validated
+adapter result. Credential presence is never counted as connectivity.
+
+The report is exposed through `GET /api/terminal/providers` and the 3D
+`ResearchOperationsPanel`. Tredye-owned endpoints are not used. Exocharts is
+reported as an unverified external integration because no authorized public
+server market-data API has been established.
+
+### Unified 3D research panels
+
+The existing 3D scene now hosts:
+
+- `LiquidityResearchPanel` — depth, trades, heatmap and observations;
+- `DerivativesResearchPanel` — funding, OI, liquidations and source quality;
+- `DailyIntelligencePanel` — archived reports, quality scorecard and provider
+  reliability;
+- `ResearchOperationsPanel` — existing skill mappings, provider capabilities
+  and external integration boundaries.
+
+All browser requests go through server-side Next.js proxies. Backend and Worker
+tokens remain server-side. No ECharts or additional chart library was added.

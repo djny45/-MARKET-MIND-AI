@@ -41,16 +41,18 @@ broker credentials, real-money execution, auto-merge or deploy.
   `/api/daily/compare`.
 - Frontend: new DAILY INTELLIGENCE tab with `DailyIntelligencePanel.tsx`.
 
-Verified: 14 daily-cycle backend tests, 6 API tests, 4 UI tests. Daily run
-produced 5 market observations with valid labels, honest accountability
-(550 registered vs 0 executed), 5 archived revisions and duplicate suppression.
-A Zulip outage was verified not to stop cycle completion.
+Verified: daily-cycle backend and API tests, plus UI tests. A current run
+produces 6 market observations (US, India, forex, crypto, commodities and
+separately labelled tokenized gold) with valid labels, honest accountability
+(550 registered vs actual recorded execution), 6 archived revisions and
+duplicate suppression. Archived reports now include cycle-level quality and
+provider-health context; reads verify SHA-256 before returning report bodies.
 
 ### Completion against defined acceptance criteria
 
 | Criterion | Status |
 | --- | --- |
-| Daily US/India/Forex/Crypto/Gold research | done (5 observations) |
+| Daily US/India/Forex/Crypto/Gold research | done (6 observations including separately labelled tokenized gold) |
 | Tredye integration reused | done |
 | 550-agent allocation via existing queue | done (opt-in bounded assignments) |
 | Adaptive scheduling / timezone / calendars | done (declared sessions, idempotent cycles, recovery via existing supervisor) |
@@ -81,8 +83,8 @@ Zulip mocked. Exact evidence: `docs/external-evidence/daily-ops-validation.json`
 | --- | --- |
 | Scheduler registered / persistent | `due_cycle()` called inside existing `run_supervisor` loop; state in `daily_cycle_schedule` table; `independent_daemon: false`; 2 polls produced 1 daily cycle |
 | End-to-end cycle | `daily-2026-11-26`, status `completed` |
-| Archive records | 5 (us, india, forex, crypto, gold), revision 1, append-only |
-| SHA-256 integrity | all 64-char hashes valid; parent chain field present |
+| Archive records | 6 (us, india, forex, crypto, commodities, gold), revision 1, append-only |
+| SHA-256 integrity | all 64-char hashes valid; parent chain present; include_reports verifies content hash before returning report body |
 | Agent execution | 550 registered, 0 assigned, 0 executed, 0 completed, 0 failed, concurrency 4; 550 profiles ≠ 550 active models |
 | Observations | all five HISTORICAL with correct sources; `data_labels_verified: true` |
 | Missing provider | 4 markets UNAVAILABLE, cycle `partial`, archive still written |

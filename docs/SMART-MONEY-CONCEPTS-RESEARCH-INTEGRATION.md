@@ -81,12 +81,15 @@ Worker request failures return HTTP 502 from the ingestion route.
 
 ## Deployment status
 
-No D1 binding, Worker source, Wrangler config, database ID/name or
-`research_ohlcv_bars` DDL is tracked in this repository. The terminal is
-fail-closed until an approved Worker is configured. The prior FastAPI/SQLite
-history contract is superseded by this D1 bridge; do not configure
-`MARKET_MIND_RESEARCH_DB` for the terminal. A successful authenticated GET with
-matching symbol/interval and valid bars proves a readable observation for that
-scope; `available:false` proves an empty read for that scope; it does not prove
-the whole table is empty. Ingestion is verified only after an authorized POST
-followed by a GET that reads back the persisted records.
+Worker source, Wrangler configuration, the `research_ohlcv_bars` migration and
+13 contract tests are tracked on `feat/real-liquidity-terminal`. The committed
+`wrangler.toml` still requires an owner-supplied D1 database ID. No production
+D1 binding, authenticated GET, authorized POST/read-back or non-zero row count
+is verified. The terminal remains fail-closed until an approved Worker is
+configured. The prior FastAPI/SQLite history contract is not the D1 bridge; do
+not configure `MARKET_MIND_RESEARCH_DB` for the terminal. A successful
+authenticated GET with matching symbol/interval and valid bars proves a
+readable observation for that scope; `available:false` proves an empty read for
+that scope; it does not prove the whole table is empty. Ingestion is verified
+only after an authorized POST followed by a GET that reads back the persisted
+records.

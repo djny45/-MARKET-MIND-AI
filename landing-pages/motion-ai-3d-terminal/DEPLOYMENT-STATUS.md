@@ -1,5 +1,12 @@
 # Deployment status — terminal database initialization fix
 
+> **Historical note (2026-11-28).** This document records a past investigation.
+> For current behavior use `DEPLOYMENT.md` and
+> `docs/STORAGE-AND-DEPLOYMENT-CONTRACT.md`. The current implementation is
+> fail-closed: no synthetic demo data, no runtime self-seeding and no production
+> deployment claim. The old `demo-synthetic` expectations below are retained
+> only as historical evidence.
+
 ## Exact root cause
 
 Two independent defects produced the stuck screen:

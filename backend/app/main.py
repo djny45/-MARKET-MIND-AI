@@ -1,3 +1,5 @@
+import math
+
 from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials
@@ -84,6 +86,7 @@ from .market_structure import analyze_market_structure
 from .volume_indicators import calculate_volume_indicators
 from .orderflow_research import aggregate_trade_footprint, order_book_imbalance
 from .binance_public_feed import BinancePublicTradeFeed
+from .binance_public_depth import BinancePublicDepthFeed
 from .liquidity_indicators import calculate_volume_profile
 from .performance import performance_metrics
 from . import workspace
@@ -143,6 +146,7 @@ async def lifespan(app: FastAPI):
  app.state.paper_broker = None
  app.state.paper_trader = None
  public_feed = None
+ public_depth_feed = None
  if os.getenv("BINANCE_PUBLIC_FEED_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
   try:
    public_feed = BinancePublicTradeFeed()
@@ -150,12 +154,21 @@ async def lifespan(app: FastAPI):
   except Exception as exc:
    # Public data is optional; a feed failure must not prevent research API startup.
    app.state.binance_public_feed_startup_error = type(exc).__name__
+  try:
+   public_depth_feed = BinancePublicDepthFeed()
+   public_depth_feed.start()
+  except Exception as exc:
+   # Depth is independently optional; trade data remains usable if it fails.
+   app.state.binance_public_depth_feed_startup_error = type(exc).__name__
  app.state.binance_public_feed = public_feed
+ app.state.binance_public_depth_feed = public_depth_feed
  try:
   yield
  finally:
   if public_feed is not None:
    await public_feed.stop()
+  if public_depth_feed is not None:
+   await public_depth_feed.stop()
 
 
 app = FastAPI(
@@ -2792,6 +2805,109 @@ def research_orderflow_live(symbol: str = "BTCUSDT", limit: int = 200):
   }
  try:
   return feed.snapshot(symbol, limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/research/orderflow/depth/status")
+def research_orderflow_depth_status():
+ """Report the actual state of the optional public Binance depth feed."""
+ feed = getattr(app.state, "binance_public_depth_feed", None)
+ if feed is None:
+  return {
+   "enabled": False, "connected": False, "symbols": [],
+   "source": "binance_spot_public_partialDepth",
+   "status": "unavailable",
+   "warning": "Public depth feed is disabled or failed to initialize.",
+   "research_only": True, "broker_execution": False,
+  }
+ return feed.status()
+
+
+@app.get("/api/research/orderflow/depth")
+def research_orderflow_depth(symbol: str = "BTCUSDT", limit: int = 20):
+ """Return the latest public depth snapshot; never substitute a synthetic book."""
+ feed = getattr(app.state, "binance_public_depth_feed", None)
+ if feed is None:
+  return {
+   "symbol": symbol.strip().upper(), "status": "unavailable",
+   "source": "binance_spot_public_partialDepth", "feed_connected": False,
+   "bids": [], "asks": [],
+   "warning": "Public depth feed is disabled or unavailable; no order book is supplied.",
+   "research_only": True, "broker_execution": False,
+  }
+ try:
+  return feed.snapshot(symbol, limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/research/liquidity/snapshot")
+def research_liquidity_snapshot(
+ symbol: str = "BTCUSDT",
+ market_group: str = "crypto",
+ depth_levels: int = 20,
+ heatmap_bins: int = 12,
+ price_tick: float = 1.0,
+):
+ """Combine genuine trade/depth observations into a research-only liquidity view.
+
+ No provider observation is fabricated. Unsupported or unconfigured feeds
+ return explicit unavailable components and never a synthetic fallback.
+ """
+ from .exchange_intelligence import order_book_levels
+ from .liquidity_research import build_liquidity_snapshot, okx_symbol_for, provider_quote
+
+ group = market_group.strip().lower()
+ if group not in {"us", "india", "forex", "crypto", "commodities"}:
+  raise HTTPException(status_code=400, detail="unsupported market_group")
+ if isinstance(depth_levels, bool) or not 1 <= depth_levels <= 100:
+  raise HTTPException(status_code=400, detail="depth_levels must be between 1 and 100")
+ if isinstance(heatmap_bins, bool) or not 2 <= heatmap_bins <= 100:
+  raise HTTPException(status_code=400, detail="heatmap_bins must be between 2 and 100")
+ if not isinstance(price_tick, (int, float)) or isinstance(price_tick, bool) or not math.isfinite(float(price_tick)) or price_tick <= 0:
+  raise HTTPException(status_code=400, detail="price_tick must be positive and finite")
+
+ normalized = symbol.strip().upper()
+ if not normalized or len(normalized) > 32:
+  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
+
+ depth_payload = None
+ trade_payload = None
+ quote_payload = None
+ if group == "crypto":
+  trade_feed = getattr(app.state, "binance_public_feed", None)
+  if trade_feed is not None and normalized in trade_feed.symbols:
+   trade_payload = trade_feed.snapshot(normalized, 500)
+  depth_feed = getattr(app.state, "binance_public_depth_feed", None)
+  if depth_feed is not None and normalized in depth_feed.symbols:
+   depth_payload = depth_feed.snapshot(normalized, depth_levels)
+  if not depth_payload or not depth_payload.get("bids"):
+   okx_symbol = okx_symbol_for(normalized)
+   if okx_symbol:
+    depth_payload = order_book_levels(okx_symbol, depth_levels)
+  if not (trade_payload and trade_payload.get("trades")) and not (depth_payload and depth_payload.get("bids")):
+   try:
+    quote_payload = provider_quote(normalized, group)
+   except Exception:
+    quote_payload = None
+ else:
+  try:
+   quote_payload = provider_quote(normalized, group)
+  except Exception:
+   quote_payload = None
+
+ try:
+  return build_liquidity_snapshot(
+   symbol=normalized,
+   market_group=group,
+   depth_payload=depth_payload,
+   trade_payload=trade_payload,
+   quote_payload=quote_payload,
+   depth_levels=depth_levels,
+   heatmap_bins=heatmap_bins,
+   price_tick=price_tick,
+  )
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
 

@@ -470,6 +470,68 @@ def order_book_summary(symbol: str = "BTC-USDT", depth: int = 20) -> dict[str, A
         }
 
 
+def order_book_levels(symbol: str = "BTC-USDT", depth: int = 20) -> dict[str, Any]:
+    """Return actual OKX public depth levels for research, without live labels.
+
+    The payload is a point-in-time public snapshot. Its retrieval timestamp is
+    recorded separately; it is not presented as a streaming or live book.
+    """
+    register_policies()
+    if isinstance(depth, bool) or not isinstance(depth, int) or not 1 <= depth <= 100:
+        raise ValueError("depth must be between 1 and 100")
+    retrieved_at = datetime.now(timezone.utc).isoformat()
+    try:
+        payload = _fetch("okx_book")
+        row = (payload.get("data") or [{}])[0]
+        bids_raw = row.get("bids") or []
+        asks_raw = row.get("asks") or []
+
+        def parse(levels: Any, side: str) -> list[list[float]]:
+            if not isinstance(levels, list) or not levels:
+                raise ProviderError(f"OKX depth omitted {side}")
+            parsed: list[list[float]] = []
+            for index, level in enumerate(levels[:depth]):
+                if not isinstance(level, (list, tuple)) or len(level) < 2:
+                    raise ProviderError(f"OKX {side} level {index} is malformed")
+                price = _finite(level[0])
+                size = _finite(level[1])
+                if price is None or size is None or price <= 0 or size < 0:
+                    raise ProviderError(f"OKX {side} level {index} is invalid")
+                if size == 0:
+                    continue
+                parsed.append([price, size])
+            if not parsed:
+                raise ProviderError(f"OKX depth has no non-zero {side}")
+            parsed.sort(key=lambda item: item[0], reverse=(side == "bids"))
+            return parsed
+
+        bids = parse(bids_raw, "bids")
+        asks = parse(asks_raw, "asks")
+        if bids[0][0] >= asks[0][0]:
+            raise ProviderError("OKX depth returned a crossed book")
+        return {
+            "source": "okx-public",
+            "symbol": symbol,
+            "status": "historical",
+            "status_label": "HISTORICAL",
+            "retrieved_at": retrieved_at,
+            "bids": bids,
+            "asks": asks,
+            "data_note": "Point-in-time public REST snapshot, not a live stream or execution-grade depth.",
+        }
+    except ProviderError as exc:
+        return {
+            "source": "okx-public",
+            "symbol": symbol,
+            "status": "unavailable",
+            "status_label": "UNAVAILABLE",
+            "reason": str(exc),
+            "retrieved_at": retrieved_at,
+            "bids": [],
+            "asks": [],
+        }
+
+
 def fear_greed_index() -> dict[str, Any]:
     """Alternative.me Fear & Greed daily index with attribution and timestamp."""
     register_policies()

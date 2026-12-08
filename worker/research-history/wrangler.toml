@@ -1,6 +1,6 @@
-# Cloudflare Worker deployment template for historical research OHLCV bars.
-# Replace OWNER_SUPPLIED_D1_DATABASE_ID with the real D1 database ID before deploy.
-# Do not commit tokens or secret values.
+# Cloudflare Worker configuration for historical research OHLCV bars.
+# D1 database_id is configuration, not a secret. No access tokens are stored here.
+# Account ID is supplied only through the operator's Wrangler environment.
 
 name = "market-mind-research-api"
 main = "src/index.ts"
@@ -8,5 +8,5 @@ compatibility_date = "2026-12-07"
 
 [[d1_databases]]
 binding = "RESEARCH_DB"
-database_name = "market-mind-research-db"
-database_id = "OWNER_SUPPLIED_D1_DATABASE_ID"
+database_name = "marketmindai"
+database_id = "af320e4a-4142-419e-aa26-bd988c8077b0"

@@ -81,7 +81,11 @@ The test suite uses an in-memory SQLite D1 stub. It verifies:
 
 ## Owner deployment steps
 
-1. Replace `OWNER_SUPPLIED_D1_DATABASE_ID` in `wrangler.toml` with the real D1 ID.
+1. `wrangler.toml` is configured with the owner-supplied D1 database
+   `marketmindai` (`binding = "RESEARCH_DB"`). Confirm it with
+   `npx --no-install wrangler d1 info marketmindai` after Wrangler
+   authentication. Do not confuse the database UUID with the Cloudflare
+   Account ID.
 2. Create the Worker `API_TOKEN` secret:
 
    ```bash

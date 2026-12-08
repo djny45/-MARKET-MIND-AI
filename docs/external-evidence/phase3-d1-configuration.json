@@ -1,0 +1,81 @@
+{
+  "verified_at": "2026-12-08T19:50:00Z",
+  "branch": "feat/real-liquidity-terminal",
+  "commit_before_config": "9bb5d70b0a7165cd45eda72af41cad2fd7a6bc59",
+  "configuration": {
+    "file": "worker/research-history/wrangler.toml",
+    "worker_name": "market-mind-research-api",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-12-07",
+    "d1_binding": "RESEARCH_DB",
+    "database_name": "marketmindai",
+    "database_id": "af320e4a-4142-419e-aa26-bd988c8077b0",
+    "database_id_format_valid": true,
+    "binding_preserved": true,
+    "placeholder_removed": true,
+    "account_id_present_in_config": false,
+    "secrets_present_in_config": false
+  },
+  "remote_verification": {
+    "status": "blocked",
+    "reason": "CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are unset; Wrangler d1 list and d1 info require owner authentication",
+    "d1_list_exit": 1,
+    "d1_info_exit": 1,
+    "account_id_exposed": false,
+    "exact_owner_action": "Set CLOUDFLARE_API_TOKEN with D1 read permission (and CLOUDFLARE_ACCOUNT_ID when required) in the operator environment, then run wrangler d1 list and wrangler d1 info marketmindai."
+  },
+  "migration_review": {
+    "file": "worker/research-history/migrations/0001_research_ohlcv_bars.sql",
+    "creates_sample_prices": false,
+    "schema": [
+      "symbol/interval/timestamp/retrieved_at/open/high/low/close/volume/source/status",
+      "canonical UTC timestamp checks",
+      "finite bounded OHLCV checks",
+      "OHLC bound checks",
+      "reprovenance/status checks",
+      "PRIMARY KEY (symbol, interval, timestamp)",
+      "lookup index on (symbol, interval, timestamp DESC)"
+    ]
+  },
+  "local_migration_dry_run": {
+    "resource_location": "local",
+    "persist_to": "/tmp/opencode/config-d1",
+    "before_migrations": ["0001_research_ohlcv_bars.sql"],
+    "before_tables": ["d1_migrations", "sqlite_sequence"],
+    "applied": ["0001_research_ohlcv_bars.sql"],
+    "after_migrations": "No migrations to apply",
+    "after_table": "research_ohlcv_bars",
+    "row_count": 0,
+    "production_data_modified": false
+  },
+  "validation": {
+    "worker_tests": 28,
+    "worker_tests_passed": true,
+    "typecheck": "pass",
+    "wrangler_deploy_dry_run": "pass",
+    "binding_shown_by_dry_run": "env.RESEARCH_DB (marketmindai) D1 Database",
+    "npm_audit": "0 vulnerabilities",
+    "git_diff_check": "pass",
+    "threejs_design_diff": "clean"
+  },
+  "prepared_production_commands": [
+    "npx --no-install wrangler whoami",
+    "npx --no-install wrangler d1 list",
+    "npx --no-install wrangler d1 info marketmindai",
+    "npx --no-install wrangler d1 migrations list RESEARCH_DB --remote",
+    "npx --no-install wrangler d1 migrations apply RESEARCH_DB --remote",
+    "npx --no-install wrangler d1 execute RESEARCH_DB --remote --command \"SELECT name, sql FROM sqlite_master WHERE type='table' AND name='research_ohlcv_bars';\" --json",
+    "npx --no-install wrangler d1 execute RESEARCH_DB --remote --command \"SELECT COUNT(*) AS total_rows FROM research_ohlcv_bars;\" --json",
+    "npx --no-install wrangler secret put API_TOKEN",
+    "npx --no-install wrangler deploy --config wrangler.toml",
+    "npm run verify:production",
+    "npm run verify:production -- --write"
+  ],
+  "approval_requirements": [
+    "No production migration was executed.",
+    "No Worker deployment was executed.",
+    "No production D1 row was written.",
+    "No secret was printed or committed.",
+    "Explicit owner approval is required before remote migration, deployment, or the --write verifier."
+  ]
+}

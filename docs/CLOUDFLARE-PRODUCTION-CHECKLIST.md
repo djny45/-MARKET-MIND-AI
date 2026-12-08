@@ -24,9 +24,15 @@ printed, committed, sent to agents or exposed through `NEXT_PUBLIC_*`):
 | `DATABASE_URL` | Optional terminal PostgreSQL snapshot store; not D1 |
 | `SIFTING_API_KEY` | Optional commodity provider access; not required for Worker/D1 |
 
-The D1 database UUID is configuration, not a credential, but it must identify
-the real database. `OWNER_SUPPLIED_D1_DATABASE_ID` in `wrangler.toml` must be
-replaced through the approved configuration process before deployment.
+The D1 database UUID is configuration, not a credential, and must not be
+confused with the Cloudflare Account ID. The binding is configured as:
+
+- `binding = "RESEARCH_DB"` (unchanged, used by Worker code)
+- `database_name = "marketmindai"`
+- `database_id = "af320e4a-4142-419e-aa26-bd988c8077b0"`
+
+The Account ID, API token and Worker secrets are supplied only through the
+operator environment or CI secret store.
 
 ## 2. Create and migrate the real D1 database
 
@@ -35,10 +41,8 @@ Run from `worker/research-history` with Wrangler authenticated:
 ```bash
 npx --no-install wrangler whoami
 npx --no-install wrangler d1 list
-npx --no-install wrangler d1 info market-mind-research-db
-npx --no-install wrangler d1 create market-mind-research-db
-# Put the returned database UUID in wrangler.toml through the approved change
-# process. Do not use the placeholder in production.
+npx --no-install wrangler d1 info marketmindai
+# The database already exists; do not run d1 create.
 npx --no-install wrangler d1 migrations list RESEARCH_DB --remote
 npx --no-install wrangler d1 migrations apply RESEARCH_DB --remote
 npx --no-install wrangler d1 execute RESEARCH_DB --remote \
@@ -47,9 +51,10 @@ npx --no-install wrangler d1 execute RESEARCH_DB --remote \
   --command "SELECT COUNT(*) AS total_rows FROM research_ohlcv_bars;" --json
 ```
 
-`d1 list`/`d1 info` are database-selection checks. Create only if the database
-does not already exist. Record the chosen database name/UUID and migration
-status, but never print account tokens.
+`d1 list`/`d1 info` are database-selection checks. The database already exists
+as `marketmindai`; do not create another database or overwrite existing data.
+Record the chosen database name/UUID and migration status, but never print
+account tokens.
 
 Verify the migration reports `0001_research_ohlcv_bars.sql` as applied. The
 table must contain canonical UTC checks, finite OHLCV checks, provenance/status

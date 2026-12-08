@@ -774,12 +774,17 @@ def daily_cycle_run(request: dict[str, Any] | None = None,
 
 @app.get("/api/daily/archive")
 def daily_cycle_archive(cycle_id: str | None = None, limit: int = 50,
+                        include_reports: bool = False,
                         _principal: Any = Depends(require_user_role("analyst"))):
- """Read append-only daily archive revisions."""
+ """Read append-only daily archive revisions.
+
+  Set ``include_reports=true`` to include the stored per-market report and the
+  cycle-level quality/provenance context captured with that revision.
+ """
  from .daily_intelligence import read_archive
 
  try:
-  return read_archive(cycle_id, limit)
+  return read_archive(cycle_id, limit, include_reports=include_reports)
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -2910,6 +2915,64 @@ def research_liquidity_snapshot(
   )
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/research/derivatives/snapshot")
+def research_derivatives_snapshot(
+ symbol: str = "BTC-USDT-SWAP",
+ include_hyperliquid: bool = True,
+):
+ """Assemble funding, open-interest and liquidation research observations.
+
+ Public REST snapshots are HISTORICAL, never a synthetic live stream. Each
+ component keeps its own source, event time and retrieval time. Hyperliquid
+ open-interest USD is explicitly marked as derived from base OI and mark price.
+ """
+ from concurrent.futures import ThreadPoolExecutor
+
+ from .exchange_intelligence import (
+  funding_open_interest,
+  hyperliquid_funding_open_interest,
+  okx_funding_history,
+  okx_liquidations,
+ )
+ from .liquidity_research import build_derivatives_snapshot
+
+ normalized = symbol.strip().upper()
+ parts = normalized.split("-")
+ if (
+  len(normalized) > 32
+  or len(parts) != 3
+  or parts[2] != "SWAP"
+  or not all(part.isalnum() and 2 <= len(part) <= 15 for part in parts)
+ ):
+  raise HTTPException(
+   status_code=400,
+   detail="symbol must be an OKX perpetual swap such as BTC-USDT-SWAP",
+  )
+ family = "-".join(parts[:2])
+ base = parts[0]
+
+ with ThreadPoolExecutor(max_workers=4) as pool:
+  funding_future = pool.submit(funding_open_interest, normalized)
+  history_future = pool.submit(okx_funding_history, normalized)
+  liquidation_future = pool.submit(okx_liquidations, family)
+  hyperliquid_future = (
+   pool.submit(hyperliquid_funding_open_interest, base)
+   if include_hyperliquid else None
+  )
+  funding = funding_future.result()
+  history = history_future.result()
+  liquidations = liquidation_future.result()
+  hyperliquid = hyperliquid_future.result() if hyperliquid_future else None
+
+ return build_derivatives_snapshot(
+  symbol=normalized,
+  funding_payload=funding,
+  funding_history_payload=history,
+  liquidation_payload=liquidations,
+  hyperliquid_payload=hyperliquid,
+ )
 
 
 @app.post("/api/research/orderflow/footprint")

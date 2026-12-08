@@ -42,9 +42,11 @@ EXTERNAL_INTEGRATIONS: tuple[IntegrationCredential, ...] = (
         env_vars=("EXOCHART_API_KEY", "EXOCHARTS_API_KEY"),
         purpose="Optional reference to an Exocharts orderflow research workspace.",
         boundary=(
-            "The public web app uses account login rather than a documented "
-            "server API key. This flag records credential presence only; no "
-            "Exocharts endpoint is called and no live claim is made."
+            "Official Exocharts help pages document exchange/data-account "
+            "connections inside Desktop Pro, not a public Exocharts server "
+            "market-data API. The EULA prohibits reverse engineering. This "
+            "flag records credential presence only; no Exocharts endpoint is "
+            "called and no live claim is made."
         ),
     ),
     IntegrationCredential(

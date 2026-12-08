@@ -49,6 +49,13 @@ class DailyApiTests(unittest.TestCase):
         })
         archive = self.client.get("/api/daily/archive?cycle_id=daily-2026-11-17").json()
         self.assertEqual(archive["count"], 6)
+        self.assertNotIn("report", archive["rows"][0])
+        detailed = self.client.get(
+            "/api/daily/archive?cycle_id=daily-2026-11-17&include_reports=true"
+        ).json()
+        self.assertEqual(detailed["count"], 6)
+        self.assertNotIn("report_json", detailed["rows"][0])
+        self.assertIn("quality_scorecard", detailed["rows"][0]["report"]["cycle_context"])
         compare = self.client.get("/api/daily/compare", params={
             "cycle_id": "daily-2026-11-17", "previous_cycle_id": "daily-2026-11-16",
         }).json()

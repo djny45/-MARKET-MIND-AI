@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -41,6 +42,9 @@ CAPABILITIES: dict[str, ProviderCapability] = {
         preferred_status=DataStatus.DELAYED, requires_attestation=True,
         licensing_note="Official OKX public V5 REST endpoints; rate limits and terms apply.",
         limitations=("Public REST snapshot; not a full order-book stream.",),
+        observations=("quotes", "depth", "funding", "open_interest", "liquidations", "mark_price", "candles"),
+        access_mode="official_public_rest",
+        documentation_url="https://www.okx.com/docs-v5/en/",
     ),
     "coinbase-public": ProviderCapability(
         name="coinbase-public", market_group="crypto",
@@ -49,6 +53,9 @@ CAPABILITIES: dict[str, ProviderCapability] = {
         preferred_status=DataStatus.DELAYED, requires_attestation=True,
         licensing_note="Official Coinbase public endpoints; reference rates are informational.",
         limitations=("A USD/INR reference rate is not an executable forex quote.",),
+        observations=("spot_reference", "reference_rate", "recent_trades"),
+        access_mode="official_public_rest",
+        documentation_url="https://docs.cdp.coinbase.com/exchange/reference/",
     ),
     "bybit-public": ProviderCapability(
         name="bybit-public", market_group="crypto",
@@ -57,6 +64,9 @@ CAPABILITIES: dict[str, ProviderCapability] = {
         preferred_status=DataStatus.DELAYED, requires_attestation=True,
         licensing_note="Official Bybit public V5 endpoints; terms and rate limits apply.",
         limitations=("Public snapshot; liquidation feeds may require a licensed stream.",),
+        observations=("spot_ticker",),
+        access_mode="official_public_rest",
+        documentation_url="https://bybit-exchange.github.io/docs/v5/intro",
     ),
     "kraken-public": ProviderCapability(
         name="kraken-public", market_group="crypto",
@@ -65,6 +75,9 @@ CAPABILITIES: dict[str, ProviderCapability] = {
         preferred_status=DataStatus.DELAYED, requires_attestation=True,
         licensing_note="Official Kraken public endpoints; terms and rate limits apply.",
         limitations=("Public snapshot; no liquidation stream in the public REST API.",),
+        observations=("spot_ticker",),
+        access_mode="official_public_rest",
+        documentation_url="https://docs.kraken.com/api/",
     ),
     "deribit-public": ProviderCapability(
         name="deribit-public", market_group="crypto",
@@ -73,6 +86,9 @@ CAPABILITIES: dict[str, ProviderCapability] = {
         preferred_status=DataStatus.DELAYED, requires_attestation=True,
         licensing_note="Official Deribit public API; options data terms apply.",
         limitations=("Index price only unless an options chain is separately attested.",),
+        observations=("index_reference", "options_chain", "volatility_index", "perpetual_summary"),
+        access_mode="official_public_rest",
+        documentation_url="https://docs.deribit.com/",
     ),
     "hyperliquid-public": ProviderCapability(
         name="hyperliquid-public", market_group="crypto",
@@ -81,6 +97,9 @@ CAPABILITIES: dict[str, ProviderCapability] = {
         preferred_status=DataStatus.DELAYED, requires_attestation=True,
         licensing_note="Official Hyperliquid public info endpoint.",
         limitations=("Public information only; no authenticated account data.",),
+        observations=("mid_prices", "funding", "open_interest"),
+        access_mode="official_public_rest",
+        documentation_url="https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api",
     ),
     "alternative-sentiment": ProviderCapability(
         name="alternative-sentiment", market_group="crypto",
@@ -89,6 +108,9 @@ CAPABILITIES: dict[str, ProviderCapability] = {
         preferred_status=DataStatus.HISTORICAL, requires_attestation=False,
         licensing_note="Alternative.me public Fear & Greed Index; attribution required.",
         limitations=("Daily sentiment indicator; not a price or trading signal.",),
+        observations=("daily_sentiment",),
+        access_mode="official_public_rest",
+        documentation_url="https://alternative.me/crypto/api/",
     ),
     "coingecko-gold-token": ProviderCapability(
         name="coingecko-gold-token", market_group="crypto",
@@ -97,6 +119,9 @@ CAPABILITIES: dict[str, ProviderCapability] = {
         preferred_status=DataStatus.DELAYED, requires_attestation=True,
         licensing_note="PAX Gold via CoinGecko public API; tokenized gold, not spot or futures.",
         limitations=("An exchange-traded token, not interchangeable with spot/futures gold.",),
+        observations=("tokenized_gold_reference",),
+        access_mode="official_public_rest",
+        documentation_url="https://docs.coingecko.com/",
     ),
 }
 
@@ -183,11 +208,20 @@ def register_policies() -> None:
         ))
 
 
-def _fetch(key: str) -> Any:
-    """Fetch one public endpoint through the existing compliant limiter."""
+def _fetch(key: str, overrides: dict[str, Any] | None = None) -> Any:
+    """Fetch one allowlisted public endpoint through the existing limiter.
+
+    ``overrides`` is for a validated instrument parameter only (for example
+    ``instId``). The URL host and path always come from ``_ENDPOINTS``; callers
+    can never supply a URL. Query parameters are part of the cache key so a BTC
+    response can never be reused for another instrument.
+    """
     from .provider_policy import LIMITER
 
-    path, params = _ENDPOINTS[key]
+    path, base_params = _ENDPOINTS[key]
+    params = dict(base_params)
+    if overrides:
+        params.update(overrides)
     url = path + ("?" + urllib.parse.urlencode(params) if params else "")
     prefix = key.split("_")[0]
     provider = _policy_for_prefix(prefix)
@@ -214,7 +248,36 @@ def _fetch(key: str) -> Any:
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ProviderError(f"{provider} returned invalid JSON") from exc
 
-    return LIMITER.call(provider, ("exchange", key), call)
+    cache_key = ("exchange", key, tuple(sorted(params.items())))
+    return LIMITER.call(provider, cache_key, call)
+
+
+_OKX_INSTRUMENT = re.compile(r"^[A-Z0-9]{2,15}(?:-[A-Z0-9]{2,15}){1,2}$")
+
+
+def _okx_instrument(value: Any, *, family: bool = False) -> str:
+    """Validate an OKX instrument/family before using it as a query value."""
+    normalized = str(value or "").strip().upper()
+    if not _OKX_INSTRUMENT.fullmatch(normalized):
+        label = "instrument family" if family else "instrument"
+        raise ProviderError(f"invalid OKX {label} identifier")
+    return normalized
+
+
+def _okx_symbol_fetch(key: str, symbol: Any) -> Any:
+    """Fetch one OKX instrument endpoint without allowing URL/param injection."""
+    return _fetch(key, {"instId": _okx_instrument(symbol)})
+
+
+def _require_response_symbol(row: Any, expected: str) -> None:
+    """Reject a provider response that identifies a different instrument."""
+    if not isinstance(row, dict):
+        raise ProviderError("okx-public returned a malformed instrument row")
+    returned = row.get("instId")
+    if returned is not None and str(returned).strip().upper() != expected:
+        raise ProviderError(
+            f"okx-public symbol mismatch: expected {expected}, received {returned}"
+        )
 
 
 def _hyperliquid_info(body: dict[str, Any], cache_key: str) -> Any:
@@ -391,13 +454,20 @@ def venue_quote(venue: str, symbol: str = "BTCUSDT") -> MarketQuote:
 
 
 def funding_open_interest(symbol: str = "BTC-USDT-SWAP") -> dict[str, Any]:
-    """OKX public funding rate and open interest, with explicit timestamps."""
+    """OKX public funding rate and open interest for the requested swap.
+
+    Both values are provider-reported public REST observations. They are not
+    executable prices or future-direction claims.
+    """
     register_policies()
     try:
-        funding = _fetch("okx_funding")
-        oi = _fetch("okx_oi")
+        requested = _okx_instrument(symbol)
+        funding = _okx_symbol_fetch("okx_funding", requested)
+        oi = _okx_symbol_fetch("okx_oi", requested)
         frow = (funding.get("data") or [{}])[0]
         orow = (oi.get("data") or [{}])[0]
+        _require_response_symbol(frow, requested)
+        _require_response_symbol(orow, requested)
         rate = frow.get("fundingRate")
         try:
             rate_value = float(rate)
@@ -414,29 +484,33 @@ def funding_open_interest(symbol: str = "BTC-USDT-SWAP") -> dict[str, Any]:
             except (TypeError, ValueError, OverflowError):
                 return fallback
         return {
-            "source": "okx-public", "symbol": symbol,
+            "source": "okx-public", "symbol": requested,
             "funding_rate": rate_value,
             "funding_time": stamp(frow.get("fundingTime"), datetime.now(timezone.utc)).isoformat(),
             "open_interest_usd": oi_value,
             "open_interest_time": stamp(orow.get("ts"), datetime.now(timezone.utc)).isoformat(),
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "status": "historical", "status_label": "HISTORICAL",
+            "observation_type": "provider_reported",
             "note": "Public REST snapshots. No executable price or future-direction claim.",
         }
     except ProviderError as exc:
         return {
-            "source": "okx-public", "symbol": symbol, "status": "unavailable",
+            "source": "okx-public", "symbol": str(symbol).strip().upper(),
+            "status": "unavailable",
             "status_label": "UNAVAILABLE", "reason": str(exc),
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
         }
 
 
 def order_book_summary(symbol: str = "BTC-USDT", depth: int = 20) -> dict[str, Any]:
-    """OKX public order-book depth summary. Displayed orders, not executed trades."""
+    """OKX public order-book depth summary for the requested instrument."""
     register_policies()
     try:
-        payload = _fetch("okx_book")
+        requested = _okx_instrument(symbol)
+        payload = _okx_symbol_fetch("okx_book", requested)
         row = (payload.get("data") or [{}])[0]
+        _require_response_symbol(row, requested)
         bids = row.get("bids") or []
         asks = row.get("asks") or []
         def total(levels: list) -> float:
@@ -451,7 +525,7 @@ def order_book_summary(symbol: str = "BTC-USDT", depth: int = 20) -> dict[str, A
         bid_usd, ask_usd = total(bids), total(asks)
         total_usd = bid_usd + ask_usd
         return {
-            "source": "okx-public", "symbol": symbol,
+            "source": "okx-public", "symbol": requested,
             "bid_depth_usd": round(bid_usd, 4), "ask_depth_usd": round(ask_usd, 4),
             "bid_levels": len(bids[:depth]), "ask_levels": len(asks[:depth]),
             "imbalance": round((bid_usd - ask_usd) / total_usd, 6) if total_usd else None,
@@ -464,14 +538,15 @@ def order_book_summary(symbol: str = "BTC-USDT", depth: int = 20) -> dict[str, A
         }
     except ProviderError as exc:
         return {
-            "source": "okx-public", "symbol": symbol, "status": "unavailable",
+            "source": "okx-public", "symbol": str(symbol).strip().upper(),
+            "status": "unavailable",
             "status_label": "UNAVAILABLE", "reason": str(exc),
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
         }
 
 
 def order_book_levels(symbol: str = "BTC-USDT", depth: int = 20) -> dict[str, Any]:
-    """Return actual OKX public depth levels for research, without live labels.
+    """Return actual OKX public depth levels for one validated instrument.
 
     The payload is a point-in-time public snapshot. Its retrieval timestamp is
     recorded separately; it is not presented as a streaming or live book.
@@ -481,8 +556,10 @@ def order_book_levels(symbol: str = "BTC-USDT", depth: int = 20) -> dict[str, An
         raise ValueError("depth must be between 1 and 100")
     retrieved_at = datetime.now(timezone.utc).isoformat()
     try:
-        payload = _fetch("okx_book")
+        requested = _okx_instrument(symbol)
+        payload = _okx_symbol_fetch("okx_book", requested)
         row = (payload.get("data") or [{}])[0]
+        _require_response_symbol(row, requested)
         bids_raw = row.get("bids") or []
         asks_raw = row.get("asks") or []
 
@@ -511,7 +588,7 @@ def order_book_levels(symbol: str = "BTC-USDT", depth: int = 20) -> dict[str, An
             raise ProviderError("OKX depth returned a crossed book")
         return {
             "source": "okx-public",
-            "symbol": symbol,
+            "symbol": requested,
             "status": "historical",
             "status_label": "HISTORICAL",
             "retrieved_at": retrieved_at,
@@ -522,7 +599,7 @@ def order_book_levels(symbol: str = "BTC-USDT", depth: int = 20) -> dict[str, An
     except ProviderError as exc:
         return {
             "source": "okx-public",
-            "symbol": symbol,
+            "symbol": str(symbol).strip().upper(),
             "status": "unavailable",
             "status_label": "UNAVAILABLE",
             "reason": str(exc),
@@ -684,32 +761,37 @@ def gold_venue_quotes() -> dict[str, Any]:
 
 
 def okx_mark_price(symbol: str = "BTC-USDT-SWAP") -> dict[str, Any]:
-    """OKX public mark price — a reference value, not an executable quote."""
+    """OKX public mark price for one swap — a reference, not executable."""
     try:
-        row = ((_fetch("okx_mark_price").get("data") or [{}])[0])
+        requested = _okx_instrument(symbol)
+        row = ((_okx_symbol_fetch("okx_mark_price", requested).get("data") or [{}])[0])
+        _require_response_symbol(row, requested)
         price = _finite(row.get("markPx"))
         if price is None:
             raise ProviderError("okx-public returned no usable mark price")
         now = datetime.now(timezone.utc)
         return {
-            "source": "okx-public", "symbol": symbol, "mark_price": price,
+            "source": "okx-public", "symbol": requested, "mark_price": price,
             "event_time": _as_epoch_ms(row.get("ts"), now).isoformat(),
             "retrieved_at": now.isoformat(), "status": "historical",
             "status_label": "HISTORICAL",
             "note": "Mark price is a reference value; not an executable quote.",
         }
     except ProviderError as exc:
-        return {"source": "okx-public", "symbol": symbol, "status": "unavailable",
+        return {"source": "okx-public", "symbol": str(symbol).strip().upper(),
+                "status": "unavailable",
                 "status_label": "UNAVAILABLE", "reason": str(exc),
                 "retrieved_at": datetime.now(timezone.utc).isoformat()}
 
 
 def okx_funding_history(symbol: str = "BTC-USDT-SWAP") -> dict[str, Any]:
-    """Current-period funding-rate history from OKX public REST."""
+    """Current-period funding-rate history for one OKX perpetual swap."""
     try:
-        rows = _fetch("okx_funding_history").get("data") or []
+        requested = _okx_instrument(symbol)
+        rows = _okx_symbol_fetch("okx_funding_history", requested).get("data") or []
         observations = []
         for row in rows:
+            _require_response_symbol(row, requested)
             try:
                 rate = float(row.get("fundingRate"))
                 if not math.isfinite(rate):
@@ -717,7 +799,7 @@ def okx_funding_history(symbol: str = "BTC-USDT-SWAP") -> dict[str, Any]:
             except (TypeError, ValueError):
                 continue
             observations.append({
-                "symbol": row.get("instId", symbol),
+                "symbol": requested,
                 "funding_rate": rate,
                 "funding_time": _as_epoch_ms(
                     row.get("fundingTime"), datetime.now(timezone.utc)
@@ -727,57 +809,76 @@ def okx_funding_history(symbol: str = "BTC-USDT-SWAP") -> dict[str, Any]:
         if not observations:
             raise ProviderError("okx-public returned no usable funding history")
         return {
-            "source": "okx-public", "symbol": symbol, "observations": observations,
+            "source": "okx-public", "symbol": requested, "observations": observations,
             "count": len(observations), "status": "historical",
             "status_label": "HISTORICAL",
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "note": "Funding rate is a derivation from the venue, not a price prediction.",
         }
     except ProviderError as exc:
-        return {"source": "okx-public", "symbol": symbol, "status": "unavailable",
+        return {"source": "okx-public", "symbol": str(symbol).strip().upper(),
+                "status": "unavailable",
                 "status_label": "UNAVAILABLE", "reason": str(exc),
                 "retrieved_at": datetime.now(timezone.utc).isoformat()}
 
 
 def okx_liquidations(inst_family: str = "BTC-USDT") -> dict[str, Any]:
-    """Recent filled liquidation orders from OKX public REST."""
+    """Recent filled liquidation orders for one OKX instrument family."""
     try:
-        rows = _fetch("okx_liquidations").get("data") or []
+        requested = _okx_instrument(inst_family, family=True)
+        payload = _fetch(
+            "okx_liquidations", {"instFamily": requested}
+        )
+        rows = payload.get("data") or []
         events = []
+        retrieved_at = datetime.now(timezone.utc).isoformat()
         for row in rows:
+            returned = str(row.get("instId") or "").strip().upper()
+            if returned and not (
+                returned == requested or returned.startswith(requested + "-")
+            ):
+                raise ProviderError(
+                    "okx-public liquidation symbol mismatch: "
+                    f"expected {requested}, received {returned}"
+                )
             for detail in row.get("details") or []:
                 price = _finite(detail.get("bkPx"))
                 size = _finite(detail.get("sz"))
-                if price is None or size is None:
+                if price is None or size is None or price <= 0 or size < 0:
                     continue
                 events.append({
-                    "symbol": row.get("instId", inst_family),
+                    "symbol": returned or requested,
                     "side": detail.get("posSide"),
                     "price": price, "size": size,
                     "notional": round(price * size, 6),
                     "event_time": _as_epoch_ms(
                         detail.get("ts"), datetime.now(timezone.utc)
                     ).isoformat(),
+                    "source": "okx-public",
+                    "status": "historical",
+                    "retrieved_at": retrieved_at,
                 })
         return {
-            "source": "okx-public", "inst_family": inst_family,
-            "events": events[:100], "count": len(events),
+            "source": "okx-public", "inst_family": requested,
+            "events": events[:100], "count": len(events[:100]),
             "status": "historical", "status_label": "HISTORICAL",
-            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "retrieved_at": retrieved_at,
+            "observation_type": "provider_reported",
             "note": "Public liquidation feed; not all venue liquidations may be reported.",
         }
     except ProviderError as exc:
-        return {"source": "okx-public", "inst_family": inst_family,
+        return {"source": "okx-public", "inst_family": str(inst_family).strip().upper(),
                 "status": "unavailable", "status_label": "UNAVAILABLE",
                 "reason": str(exc), "retrieved_at": datetime.now(timezone.utc).isoformat()}
 
 
-def okx_candles(limit: int = 20) -> dict[str, Any]:
-    """Daily OHLC candles from OKX public REST; explicit interval label."""
+def okx_candles(limit: int = 20, symbol: str = "BTC-USDT") -> dict[str, Any]:
+    """Daily OHLC candles for one OKX instrument; explicit interval label."""
     if not 1 <= limit <= 100:
         raise ValueError("limit must be between 1 and 100")
     try:
-        rows = _fetch("okx_candles").get("data") or []
+        requested = _okx_instrument(symbol)
+        rows = _okx_symbol_fetch("okx_candles", requested).get("data") or []
         candles = []
         for row in rows[:limit]:
             if not isinstance(row, list) or len(row) < 6:
@@ -803,14 +904,15 @@ def okx_candles(limit: int = 20) -> dict[str, Any]:
         if not candles:
             raise ProviderError("okx-public returned no usable candles")
         return {
-            "source": "okx-public", "symbol": "BTC-USDT", "interval": "1d",
+            "source": "okx-public", "symbol": requested, "interval": "1d",
             "observed_interval": "1D", "candles": candles, "count": len(candles),
             "status": "historical", "status_label": "HISTORICAL",
             "retrieved_at": datetime.now(timezone.utc).isoformat(),
             "note": "Requested 1D candles; interval is provider-supplied, not resampled here.",
         }
     except ProviderError as exc:
-        return {"source": "okx-public", "symbol": "BTC-USDT", "status": "unavailable",
+        return {"source": "okx-public", "symbol": str(symbol).strip().upper(),
+                "status": "unavailable",
                 "status_label": "UNAVAILABLE", "reason": str(exc),
                 "retrieved_at": datetime.now(timezone.utc).isoformat()}
 

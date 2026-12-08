@@ -192,6 +192,204 @@ def _derived_crypto_quote(
     return None
 
 
+def _component_available(payload: dict[str, Any] | None) -> bool:
+    return bool(payload) and str(payload.get("status") or "unavailable") != "unavailable"
+
+
+def _quality_row(
+    component: str,
+    payload: dict[str, Any] | None,
+    *,
+    event_time: str | None = None,
+) -> dict[str, Any]:
+    """Describe provenance without upgrading a REST snapshot to a live feed."""
+    payload = payload or {}
+    return {
+        "component": component,
+        "available": _component_available(payload),
+        "source": payload.get("source"),
+        "status": str(payload.get("status") or "unavailable"),
+        "event_time": event_time if event_time is not None else payload.get("event_time"),
+        "retrieved_at": payload.get("retrieved_at"),
+        "observation_type": payload.get("observation_type", "provider_reported"),
+        "reason": payload.get("reason"),
+    }
+
+
+def build_derivatives_snapshot(
+    *,
+    symbol: str,
+    funding_payload: dict[str, Any] | None,
+    funding_history_payload: dict[str, Any] | None,
+    liquidation_payload: dict[str, Any] | None,
+    hyperliquid_payload: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Assemble funding, open-interest and liquidation research observations.
+
+    This function performs no network I/O. Callers supply provider payloads
+    from the existing exchange-intelligence adapters, so tests remain
+    deterministic and every value keeps its provider/status/timestamp.
+    """
+    normalized = symbol.strip().upper()
+    funding_available = _component_available(funding_payload)
+    history_available = _component_available(funding_history_payload) and bool(
+        (funding_history_payload or {}).get("observations")
+    )
+    liquidations_available = _component_available(liquidation_payload)
+    hyperliquid_available = _component_available(hyperliquid_payload)
+
+    funding = {
+        "available": funding_available,
+        "status": str((funding_payload or {}).get("status") or "unavailable"),
+        "source": (funding_payload or {}).get("source"),
+        "symbol": (funding_payload or {}).get("symbol", normalized),
+        "funding_rate": (funding_payload or {}).get("funding_rate") if funding_available else None,
+        "funding_time": (funding_payload or {}).get("funding_time") if funding_available else None,
+        "open_interest_usd": (
+            (funding_payload or {}).get("open_interest_usd") if funding_available else None
+        ),
+        "open_interest_time": (
+            (funding_payload or {}).get("open_interest_time") if funding_available else None
+        ),
+        "retrieved_at": (funding_payload or {}).get("retrieved_at"),
+        "observation_type": "provider_reported",
+        "reason": (funding_payload or {}).get("reason"),
+    }
+
+    history_rows = list((funding_history_payload or {}).get("observations") or [])
+    funding_history = {
+        "available": history_available,
+        "status": str((funding_history_payload or {}).get("status") or "unavailable"),
+        "source": (funding_history_payload or {}).get("source"),
+        "symbol": (funding_history_payload or {}).get("symbol", normalized),
+        "observations": history_rows if history_available else [],
+        "count": len(history_rows) if history_available else 0,
+        "retrieved_at": (funding_history_payload or {}).get("retrieved_at"),
+        "observation_type": "provider_reported",
+        "reason": (funding_history_payload or {}).get("reason"),
+    }
+
+    events = list((liquidation_payload or {}).get("events") or [])
+    by_side: dict[str, dict[str, float | int]] = {}
+    total_notional = 0.0
+    for event in events:
+        notional = event.get("notional")
+        if isinstance(notional, (int, float)):
+            total_notional += float(notional)
+        side = str(event.get("side") or "unknown").lower()
+        row = by_side.setdefault(side, {"count": 0, "notional": 0.0})
+        row["count"] = int(row["count"]) + 1
+        if isinstance(notional, (int, float)):
+            row["notional"] = float(row["notional"]) + float(notional)
+    liquidations = {
+        "available": liquidations_available,
+        "status": str((liquidation_payload or {}).get("status") or "unavailable"),
+        "source": (liquidation_payload or {}).get("source"),
+        "inst_family": (liquidation_payload or {}).get("inst_family"),
+        "events": events if liquidations_available else [],
+        "count": len(events) if liquidations_available else 0,
+        "retrieved_at": (liquidation_payload or {}).get("retrieved_at"),
+        "observation_type": "provider_reported",
+        "reason": (liquidation_payload or {}).get("reason"),
+        "derived_summary": {
+            "observation_type": "derived_from_provider_events",
+            "total_notional": round(total_notional, 6) if liquidations_available else None,
+            "by_side": by_side if liquidations_available else {},
+        },
+    }
+
+    hyperliquid = {
+        "available": hyperliquid_available,
+        "status": str((hyperliquid_payload or {}).get("status") or "unavailable"),
+        "source": (hyperliquid_payload or {}).get("source"),
+        "symbol": (hyperliquid_payload or {}).get("symbol"),
+        "funding_rate": (
+            (hyperliquid_payload or {}).get("funding_rate") if hyperliquid_available else None
+        ),
+        "open_interest_base": (
+            (hyperliquid_payload or {}).get("open_interest_base")
+            if hyperliquid_available else None
+        ),
+        "open_interest_usd": (
+            (hyperliquid_payload or {}).get("open_interest_usd")
+            if hyperliquid_available else None
+        ),
+        "mark_price": (
+            (hyperliquid_payload or {}).get("mark_price") if hyperliquid_available else None
+        ),
+        "event_time": (hyperliquid_payload or {}).get("event_time"),
+        "retrieved_at": (hyperliquid_payload or {}).get("retrieved_at"),
+        "reason": (hyperliquid_payload or {}).get("reason"),
+        "observation_type": "provider_reported_with_derived_usd",
+        "derived_fields": ["open_interest_usd"],
+    }
+
+    available_components = [
+        name for name, available in (
+            ("funding", funding_available),
+            ("funding_history", history_available),
+            ("liquidations", liquidations_available),
+            ("hyperliquid", hyperliquid_available),
+        ) if available
+    ]
+    unavailable_components = [
+        name for name in ("funding", "funding_history", "liquidations", "hyperliquid")
+        if name not in available_components
+    ]
+    quality = [
+        _quality_row(
+            "funding", funding_payload,
+            event_time=(funding_payload or {}).get("funding_time"),
+        ),
+        _quality_row(
+            "open_interest", funding_payload,
+            event_time=(funding_payload or {}).get("open_interest_time"),
+        ),
+        _quality_row("funding_history", funding_history_payload),
+        _quality_row("liquidations", liquidation_payload),
+        _quality_row("hyperliquid", hyperliquid_payload),
+    ]
+
+    return {
+        "symbol": normalized,
+        "generated_at": utc_now(),
+        "status": "historical" if available_components else "unavailable",
+        "status_label": "HISTORICAL" if available_components else "UNAVAILABLE",
+        "funding": funding,
+        "funding_history": funding_history,
+        "liquidations": liquidations,
+        "hyperliquid": hyperliquid,
+        "quality": quality,
+        "data_classes": {
+            "observed": available_components,
+            "derived": [
+                name for name, include in (
+                    ("liquidations.derived_summary", liquidations_available),
+                    ("hyperliquid.open_interest_usd", hyperliquid_available),
+                ) if include
+            ],
+            "unavailable": unavailable_components,
+        },
+        "sources": {
+            "funding": funding.get("source"),
+            "funding_history": funding_history.get("source"),
+            "liquidations": liquidations.get("source"),
+            "hyperliquid": hyperliquid.get("source"),
+        },
+        "data_note": (
+            "Funding, open interest and liquidation values are public REST "
+            "observations, not live streams. Derived fields are named explicitly. "
+            "No forecast, recommendation or execution instruction is produced."
+        ),
+        "research_only": True,
+        "predictions": [],
+        "recommendations": [],
+        "broker_execution": False,
+        "real_money": False,
+        "order_routing": False,
+    }
+
+
 def build_liquidity_snapshot(
     *,
     symbol: str,

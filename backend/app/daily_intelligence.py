@@ -232,9 +232,9 @@ def execution_accounting() -> dict[str, Any]:
 
 def provider_reliability() -> dict[str, Any]:
     """Descriptive reliability from existing provider health observations."""
-    from .provider_health import ProviderHealthRegistry
+    from .provider_health import get_provider_health_registry
 
-    registry = ProviderHealthRegistry()
+    registry = get_provider_health_registry()
     report = registry.report()
     providers = report.get("providers") if isinstance(report, dict) else []
     rows = []
@@ -334,7 +334,20 @@ def archive_cycle(cycle: dict[str, Any]) -> dict[str, Any]:
                 "WHERE cycle_id=? AND market_group=?", (cycle["cycle_id"], group),
             ).fetchone()
             revision = int(revision_row[0]) + 1
-            report = {**row, "cycle_id": cycle["cycle_id"], "created_at": created}
+            report = {
+                **row,
+                "cycle_id": cycle["cycle_id"],
+                "created_at": created,
+                "cycle_context": {
+                    key: cycle.get(key)
+                    for key in (
+                        "cycle_version", "generated_at", "status",
+                        "quality_scorecard", "execution",
+                        "provider_reliability", "task_allocation",
+                    )
+                    if cycle.get(key) is not None
+                },
+            }
             digest = hashlib.sha256(_canonical(report)).hexdigest()
             archive_id = hashlib.sha256(
                 f"{cycle['cycle_id']}:{group}:{revision}:{digest}".encode()
@@ -356,37 +369,83 @@ def archive_cycle(cycle: dict[str, Any]) -> dict[str, Any]:
     return {"cycle_id": cycle["cycle_id"], "archived": saved}
 
 
-def read_archive(cycle_id_value: str | None = None, limit: int = 50) -> dict[str, Any]:
-    """Read append-only archive rows; never overwrite previous reports."""
+def read_archive(
+    cycle_id_value: str | None = None,
+    limit: int = 50,
+    include_reports: bool = False,
+) -> dict[str, Any]:
+    """Read append-only archive rows; never overwrite previous reports.
+
+    Metadata is the default. ``include_reports=True`` additionally returns the
+    stored per-market report and its cycle-level quality/provenance context.
+    """
     if not 1 <= limit <= 500:
         raise ValueError("limit must be between 1 and 500")
     clauses, params = "", []
     if cycle_id_value:
         clauses = " WHERE cycle_id=?"
         params.append(cycle_id_value)
+    columns = (
+        "cycle_id, revision, archive_id, cycle_date, market_group, "
+        "content_sha256, parent_sha256, created_at"
+    )
+    if include_reports:
+        columns += ", report_json"
     with _connect() as db:
         rows = db.execute(
-            "SELECT cycle_id, revision, archive_id, cycle_date, market_group, "
-            "content_sha256, parent_sha256, created_at "
-            "FROM daily_research_archive" + clauses +
+            "SELECT " + columns + " FROM daily_research_archive" + clauses +
             " ORDER BY cycle_date DESC, revision DESC LIMIT ?", (*params, limit),
         ).fetchall()
+    result = []
+    for row in rows:
+        item = dict(row)
+        if include_reports:
+            raw = item.pop("report_json", None)
+            try:
+                report = json.loads(raw) if raw else None
+            except (TypeError, json.JSONDecodeError):
+                report = None
+            if report is None:
+                item["report"] = None
+                item["report_error"] = "stored report JSON is invalid"
+            else:
+                computed = hashlib.sha256(_canonical(report)).hexdigest()
+                if computed != item.get("content_sha256"):
+                    item["report"] = None
+                    item["report_error"] = (
+                        "stored report failed SHA-256 verification and was withheld"
+                    )
+                else:
+                    item["report"] = report
+                    item["report_integrity"] = "verified"
+        result.append(item)
     return {
-        "count": len(rows), "rows": [dict(row) for row in rows],
+        "count": len(result), "rows": result,
         "data_note": "Append-only version history; no report is overwritten.",
     }
 
 
 def compare_cycles(cycle_id_value: str, previous_cycle_id: str) -> dict[str, Any]:
-    """Day-over-day comparison of recorded observations, not invented outcomes."""
+    """Compare the latest archived revision of each market, not older rows."""
     current = read_archive(cycle_id_value, limit=200)["rows"]
     previous = read_archive(previous_cycle_id, limit=200)["rows"]
-    previous_by_group = {row["market_group"]: row for row in previous}
+
+    def latest_by_group(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        latest: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            group = str(row.get("market_group") or "")
+            existing = latest.get(group)
+            if existing is None or int(row.get("revision") or 0) > int(existing.get("revision") or 0):
+                latest[group] = row
+        return latest
+
+    current_by_group = latest_by_group(current)
+    previous_by_group = latest_by_group(previous)
     comparisons = []
-    for row in current:
-        prior = previous_by_group.get(row["market_group"])
+    for group, row in current_by_group.items():
+        prior = previous_by_group.get(group)
         comparisons.append({
-            "market_group": row["market_group"],
+            "market_group": group,
             "current_revision": row["revision"],
             "previous_revision": prior["revision"] if prior else None,
             "content_changed": bool(prior and row["content_sha256"] != prior["content_sha256"]),
@@ -395,8 +454,9 @@ def compare_cycles(cycle_id_value: str, previous_cycle_id: str) -> dict[str, Any
         "cycle_id": cycle_id_value, "previous_cycle_id": previous_cycle_id,
         "comparisons": comparisons,
         "data_note": (
-            "Compares archived report content hashes only. It does not assert "
-            "research accuracy or that a changed report is an improvement."
+            "Compares archived report content hashes only, using the latest "
+            "revision per market. It does not assert research accuracy or "
+            "that a changed report is an improvement."
         ),
     }
 
@@ -458,6 +518,13 @@ def run_daily_cycle(
         enqueue_result = {"status": "completed", "task_ids": enqueued}
     cycle["task_allocation"] = enqueue_result
 
+    if duplicate:
+        cycle["status"] = "duplicate_suppressed"
+    elif any(row["data_status"] == "unavailable" for row in observations):
+        cycle["status"] = "partial"
+    else:
+        cycle["status"] = "completed"
+
     archive = archive_cycle(cycle)
     cycle["archive"] = archive
 
@@ -467,13 +534,6 @@ def run_daily_cycle(
 
         notification = notify_daily_digest(cycle)
     cycle["zulip_notification"] = notification
-
-    if duplicate:
-        cycle["status"] = "duplicate_suppressed"
-    elif any(row["data_status"] == "unavailable" for row in observations):
-        cycle["status"] = "partial"
-    else:
-        cycle["status"] = "completed"
     return cycle
 
 

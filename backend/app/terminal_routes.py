@@ -106,9 +106,11 @@ def four_market_terminal_summary():
 
 @router.get("/api/terminal/providers")
 def four_market_providers():
- """Declared capabilities of the five market adapters and the label legend."""
+ """Declared capabilities, runtime quality and label legend."""
+ from .provider_health import provider_quality_report
  return {
   "providers": adapter_manifest(),
+  "quality": provider_quality_report(),
   "legend": freshness_legend(),
   "market_groups": list(TERMINAL_MARKET_GROUPS),
   "attested_sources": sorted(attested_data_sources()),

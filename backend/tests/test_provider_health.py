@@ -1,6 +1,7 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from app.data_licensing_gate import DataLicensingGate
 from app.market_data import DataStatus
@@ -11,6 +12,7 @@ from app.provider_health import (
     STALE,
     UNAVAILABLE,
     ProviderHealthRegistry,
+    provider_quality_report,
 )
 
 
@@ -84,6 +86,49 @@ class ProviderHealthTests(unittest.TestCase):
     def test_invalid_registration_rejected(self):
         with self.assertRaises(ValueError):
             ProviderHealthRegistry().register("   ")
+
+
+class ProviderQualityReportTests(unittest.TestCase):
+    def test_declared_capability_is_separate_from_runtime_observation(self):
+        registry = ProviderHealthRegistry()
+        with patch("app.provider_health.get_provider_health_registry", return_value=registry):
+            report = provider_quality_report()
+        self.assertEqual(report["mode"], "provider_capability_quality")
+        self.assertGreaterEqual(report["summary"]["declared_capabilities"], 14)
+        self.assertEqual(report["summary"]["runtime_observed_capabilities"], 0)
+        self.assertTrue(all(
+            item["runtime_health"] == "not_observed"
+            for item in report["providers"]
+        ))
+        for item in report["providers"]:
+            self.assertIn("observations", item)
+            self.assertIn("access_mode", item)
+            self.assertIn("documentation_url", item)
+        okx = next(
+            item for item in report["exchange_intelligence"]
+            if item["name"] == "okx-public"
+        )
+        self.assertIn("funding", okx["observations"])
+        self.assertIn("open_interest", okx["observations"])
+        self.assertIn("liquidations", okx["observations"])
+        self.assertFalse(report["summary"]["external_connections_verified"])
+
+    def test_validated_adapter_observation_updates_runtime_quality(self):
+        registry = ProviderHealthRegistry()
+        registry.record_observation(
+            "binance-public-crypto",
+            status=DataStatus.HISTORICAL,
+            retrieved_at=datetime.now(timezone.utc),
+        )
+        with patch("app.provider_health.get_provider_health_registry", return_value=registry):
+            report = provider_quality_report()
+        provider = next(
+            item for item in report["providers"]
+            if item["name"] == "binance-public-crypto"
+        )
+        self.assertEqual(provider["runtime_observations"], 1)
+        self.assertEqual(provider["runtime_health"], HEALTHY)
+        self.assertEqual(report["summary"]["runtime_observed_capabilities"], 1)
 
 
 if __name__ == "__main__":

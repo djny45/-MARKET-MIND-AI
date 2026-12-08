@@ -114,6 +114,35 @@ class ProviderHealthRegistry:
         observation.observations += 1
         return observation
 
+    def record_observation(
+        self,
+        name: str,
+        *,
+        status: DataStatus | str | None = None,
+        retrieved_at: datetime | None = None,
+        error: str = "",
+    ) -> ProviderObservation:
+        """Record one validated adapter result without inferring connectivity.
+
+        A successful record means the adapter returned a validated observation
+        in this process. It does not prove licensing, entitlement or a
+        continuous connection.
+        """
+        observation = self.register(name)
+        if status is not None:
+            observation.status = _status_of(status)
+        timestamp = _as_aware(retrieved_at) or _aware_now()
+        observation.retrieved_at = timestamp
+        observation.observations += 1
+        if error:
+            observation.last_error = str(error)[:500]
+            observation.consecutive_failures += 1
+        else:
+            observation.last_success_at = timestamp
+            observation.last_error = ""
+            observation.consecutive_failures = 0
+        return observation
+
     def freshness(
         self,
         observation: ProviderObservation,
@@ -161,6 +190,14 @@ class ProviderHealthRegistry:
                 "health": health,
                 "consecutive_failures": observation.consecutive_failures,
                 "observations": observation.observations,
+                "retrieved_at": (
+                    _as_aware(observation.retrieved_at).isoformat()
+                    if observation.retrieved_at else None
+                ),
+                "last_success_at": (
+                    _as_aware(observation.last_success_at).isoformat()
+                    if observation.last_success_at else None
+                ),
                 "last_error": observation.last_error or None,
                 "warnings": list(observation.warnings),
                 "licensing": {
@@ -188,3 +225,85 @@ def get_provider_health_registry() -> ProviderHealthRegistry:
     if _registry is None:
         _registry = ProviderHealthRegistry()
     return _registry
+
+
+def provider_quality_report() -> dict[str, Any]:
+    """Combine declared capabilities with local, in-process observations.
+
+    Capability metadata describes what an adapter is allowed to attempt.
+    Runtime health is reported separately and starts as ``not_observed``.
+    Credential presence never counts as connectivity, and a historical REST
+    response is never promoted to a live stream.
+    """
+    from .exchange_intelligence import capabilities_manifest
+    from .integration_status import integration_status
+    from .provider_adapters import adapter_manifest
+    from .provider_policy import LIMITER
+
+    runtime_report = get_provider_health_registry().report()
+    runtime_by_name = {
+        str(row.get("name")): row for row in runtime_report.get("providers", [])
+    }
+
+    def with_runtime(capability: dict[str, Any]) -> dict[str, Any]:
+        runtime = runtime_by_name.get(str(capability.get("name")))
+        return {
+            **capability,
+            "runtime_health": runtime["health"] if runtime else "not_observed",
+            "runtime_freshness": runtime["freshness"] if runtime else "unknown",
+            "runtime_observations": runtime["observations"] if runtime else 0,
+            "last_success_at": (
+                runtime.get("last_success_at") if runtime else None
+            ),
+            "last_error": runtime.get("last_error") if runtime else None,
+        }
+
+    adapters = [
+        with_runtime(item) for item in adapter_manifest().get("adapters", [])
+    ]
+    exchange = [
+        with_runtime(item)
+        for item in capabilities_manifest().get("adapters", [])
+    ]
+    integrations = integration_status()
+    observed = [
+        item for item in [*adapters, *exchange]
+        if item["runtime_observations"] > 0
+    ]
+    return {
+        "mode": "provider_capability_quality",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "providers": adapters,
+        "exchange_intelligence": exchange,
+        "external_integrations": integrations["integrations"],
+        "runtime": runtime_report,
+        "provider_policy": LIMITER.status(),
+        "summary": {
+            "declared_capabilities": len(adapters) + len(exchange),
+            "runtime_observed_capabilities": len(observed),
+            "external_integrations": integrations["count"],
+            "external_connections_verified": sum(
+                1 for item in integrations["integrations"]
+                if item["connection_verified"]
+            ),
+        },
+        "notes": {
+            "capability_vs_connectivity": (
+                "Declared capability is not a connectivity claim. runtime_health "
+                "starts as not_observed and changes only after a validated "
+                "in-process adapter observation."
+            ),
+            "tredye": (
+                "Tredye-owned observed endpoints are unauthorized and are never "
+                "called. Tredye research reuses official public exchange adapters."
+            ),
+            "exocharts": (
+                "No authorized Exocharts server market-data API has been "
+                "established. Credential presence is not connectivity; no "
+                "Exocharts endpoint is called."
+            ),
+        },
+        "research_only": True,
+        "broker_execution": False,
+        "real_money": False,
+    }

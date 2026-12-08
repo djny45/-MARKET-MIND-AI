@@ -75,6 +75,9 @@ class ProviderCapability:
     licensing_note: str
     limitations: tuple[str, ...] = ()
     credentials_required: bool = False
+    observations: tuple[str, ...] = ()
+    access_mode: str = "official_public_rest"
+    documentation_url: str | None = None
 
     def to_payload(self) -> dict[str, Any]:
         return {
@@ -87,6 +90,9 @@ class ProviderCapability:
             "licensing_note": self.licensing_note,
             "limitations": list(self.limitations),
             "credentials_required": self.credentials_required,
+            "observations": list(self.observations),
+            "access_mode": self.access_mode,
+            "documentation_url": self.documentation_url,
         }
 
 
@@ -212,6 +218,9 @@ class UsEquitiesAdapter(_HttpAdapter):
             "Unofficial endpoint; upstream availability and terms can change.",
             "Not execution-grade and not a licensed real-time feed.",
         ),
+        observations=("historical_daily_ohlcv", "previous_close"),
+        access_mode="unofficial_public_http",
+        documentation_url=None,
     )
 
     def provider_symbol(self, symbol: str) -> str:
@@ -320,6 +329,9 @@ class IndiaEquitiesAdapter(_HttpAdapter):
             "NSE/BSE session, holiday and corporate-action handling is not applied.",
             "Symbol suffixes are a provider convention, not an exchange identity.",
         ),
+        observations=("historical_daily_ohlcv", "previous_close"),
+        access_mode="unofficial_public_http",
+        documentation_url=None,
     )
 
     def provider_symbol(self, symbol: str, exchange: str = "NSE") -> str:
@@ -386,6 +398,9 @@ class EcbForexAdapter(_HttpAdapter):
             "Quoted against EUR, so cross rates are derived by division.",
             "Not a dealer quote and not suitable for execution.",
         ),
+        observations=("daily_reference_rate",),
+        access_mode="official_public_sdmx",
+        documentation_url="https://data.ecb.europa.eu/help/api/overview",
     )
 
     def _url(self, currency: str) -> str:
@@ -501,6 +516,9 @@ class CoinGeckoCryptoAdapter(_HttpAdapter):
             "No bid/ask, depth or trade classification is provided.",
             "Public rate limits apply; repeated polling may be throttled.",
         ),
+        observations=("aggregated_spot_reference",),
+        access_mode="official_public_rest",
+        documentation_url="https://docs.coingecko.com/",
     )
 
     def coin_id(self, symbol: str) -> str | None:
@@ -588,8 +606,11 @@ class BinanceCryptoAdapter(_HttpAdapter):
             "Spot symbols only; no futures, account, order or signing endpoints.",
             "USD aliases resolve to USDT markets; USDT is not literal USD.",
             "REST price snapshot has no exchange event timestamp; reported as HISTORICAL.",
-            "WebSocket trade-event streaming is a separate, not-yet-implemented integration.",
+            "WebSocket trade/depth are separate feed modules, not this REST snapshot.",
         ),
+        observations=("spot_price_snapshot",),
+        access_mode="official_public_rest",
+        documentation_url="https://developers.binance.com/docs/binance-spot-api-docs/rest-api",
     )
 
     def provider_symbol(self, symbol: str) -> tuple[str, str] | None:
@@ -674,6 +695,9 @@ class CommoditiesAdapter(_HttpAdapter):
             "WTI and Brent are reference series, not exchange-traded futures contracts.",
             "LIVE status requires explicit operator attestation and a fresh provider timestamp.",
         ),
+        observations=("timestamped_top_of_book_quote",),
+        access_mode="authenticated_official_rest",
+        documentation_url="https://sifting.io/docs",
     )
 
     _SYMBOLS = {
@@ -993,11 +1017,26 @@ def quotes_for_instruments(
                     exchange=exchange, currency=currency,
                     attested_sources=attested, instrument_id=instrument_id,
                 )
+                from .provider_health import get_provider_health_registry
+                get_provider_health_registry().record_observation(
+                    quote.source,
+                    status=quote.status,
+                    retrieved_at=quote.retrieved_at,
+                    error=(
+                        quote.reason or "provider returned no usable observation"
+                        if quote.status == DataStatus.UNAVAILABLE else ""
+                    ),
+                )
                 return quote.model_copy(update={
                     "price_unit": instrument.get("price_unit"),
                     "benchmark": instrument.get("benchmark"),
                 })
         except Exception as exc:  # noqa: BLE001 - isolate a single provider failure
+            from .provider_health import get_provider_health_registry
+            get_provider_health_registry().record_failure(
+                adapter.capability.name,
+                f"adapter error ({type(exc).__name__}); no price is implied",
+            )
             return unavailable_quote(
                 symbol=symbol or "UNKNOWN", name=name or "Unknown instrument",
                 asset_class=asset_class, market_group=group if group in MARKET_GROUPS else None,

@@ -91,6 +91,38 @@ class DerivativesTests(unittest.TestCase):
         self.assertTrue(row["funding_time"].startswith("2026"))
         self.assertTrue(row["retrieved_at"].startswith("2026"))
 
+    def test_funding_queries_the_requested_swap_not_hardcoded_btc(self):
+        funding = {"data": [{
+            "instId": "ETH-USDT-SWAP", "fundingRate": "0.0002",
+            "fundingTime": "1795708800000",
+        }]}
+        oi = {"data": [{
+            "instId": "ETH-USDT-SWAP", "oiUsd": "12345.6",
+            "ts": "1795699532498",
+        }]}
+        with patch("app.exchange_intelligence._fetch",
+                   side_effect=[funding, oi]) as fetch:
+            row = funding_open_interest("ETH-USDT-SWAP")
+        self.assertEqual(row["status"], "historical")
+        self.assertEqual(row["symbol"], "ETH-USDT-SWAP")
+        self.assertEqual(
+            [call.args for call in fetch.call_args_list],
+            [
+                ("okx_funding", {"instId": "ETH-USDT-SWAP"}),
+                ("okx_oi", {"instId": "ETH-USDT-SWAP"}),
+            ],
+        )
+
+    def test_mismatched_provider_symbol_is_unavailable(self):
+        funding = {"data": [{
+            "instId": "BTC-USDT-SWAP", "fundingRate": "0.0001",
+        }]}
+        with patch("app.exchange_intelligence._fetch", return_value=funding):
+            row = funding_open_interest("ETH-USDT-SWAP")
+        self.assertEqual(row["status"], "unavailable")
+        self.assertIn("symbol mismatch", row["reason"])
+        self.assertNotIn("funding_rate", row)
+
     def test_depth_is_resting_orders_not_executed_trades(self):
         payload = {"data": [{
             "bids": [["100", "2"], ["99", "1"]],

@@ -129,6 +129,49 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             di.read_archive(limit=0)
 
+    def test_archive_can_include_quality_and_provenance_context(self):
+        cycle = di.run_daily_cycle(date="2026-11-24", publish_zulip=False)
+        archive = di.read_archive(
+            cycle["cycle_id"], limit=6, include_reports=True
+        )
+        self.assertEqual(archive["count"], 6)
+        for row in archive["rows"]:
+            self.assertNotIn("report_json", row)
+            report = row["report"]
+            self.assertEqual(report["cycle_id"], cycle["cycle_id"])
+            context = report["cycle_context"]
+            self.assertIn("quality_scorecard", context)
+            self.assertIn("provider_reliability", context)
+            self.assertEqual(context["status"], cycle["status"])
+            self.assertEqual(context["execution"]["registered_agents"], 550)
+            self.assertEqual(row["report_integrity"], "verified")
+            break
+
+    def test_compare_uses_latest_revision_per_market(self):
+        first = di.run_daily_cycle(date="2026-11-25", publish_zulip=False)
+        second = di.run_daily_cycle(date="2026-11-25", publish_zulip=False)
+        self.assertEqual(second["status"], "duplicate_suppressed")
+        comparison = di.compare_cycles(first["cycle_id"], "daily-2026-11-24")
+        self.assertEqual(len(comparison["comparisons"]), 6)
+        self.assertTrue(all(
+            row["current_revision"] == 2 for row in comparison["comparisons"]
+        ))
+
+    def test_tampered_archive_report_is_withheld(self):
+        cycle = di.run_daily_cycle(date="2026-11-26", publish_zulip=False)
+        with di._connect() as db:
+            db.execute(
+                "UPDATE daily_research_archive SET report_json=? "
+                "WHERE cycle_id=? AND market_group='us'",
+                ('{"tampered":true}', cycle["cycle_id"]),
+            )
+        archive = di.read_archive(
+            cycle["cycle_id"], limit=6, include_reports=True
+        )
+        row = next(item for item in archive["rows"] if item["market_group"] == "us")
+        self.assertIsNone(row["report"])
+        self.assertIn("SHA-256", row["report_error"])
+
 
 class ZulipDigestTests(unittest.TestCase):
     def test_digest_is_one_consolidated_message(self):

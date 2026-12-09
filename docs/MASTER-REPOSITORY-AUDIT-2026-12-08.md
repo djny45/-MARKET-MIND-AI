@@ -229,16 +229,16 @@ Dependency notes:
 
 ### Medium
 
-4. **Source provenance is only a non-empty string in the Worker/D1 ingestion
-   path.** Any authenticated caller can claim any source label. This is the
-   PR #180 limitation under investigation.
+4. **Source provenance was only a non-empty string in the Worker/D1 ingestion
+   path.** Any authenticated caller could claim any source label. The optional
+   `ALLOWED_INGESTION_SOURCES` allowlist is now implemented for POST ingestion;
+   signed provenance remains future work.
 5. **SQLite/D1 duplicate semantics differ.** SQLite preserves one observation per
    source; D1 keeps one source per candle and overwrites source on upsert. This
    is intentional for the edge projection but prevents multi-provider parity.
-6. **Daily scheduler claim is not fully fenced.** `due_cycle` performs an
-   unconditional update to claim a cycle, and a duplicate archive revision is
-   written before `duplicate_suppressed` is returned. Concurrent/manual cycles
-   can therefore create extra revisions.
+6. **Daily scheduler claim fencing was incomplete.** It has been remediated with
+   a compare-and-swap claim, stale-claim reclaim, fenced completion and
+   duplicate-cycle advancement without writing another archive revision.
 7. **Daily consensus is always empty.** `run_daily_cycle` calls
    `consensus_from_findings([])`, so it honestly reports unavailable but does
    not aggregate findings.
@@ -249,9 +249,9 @@ Dependency notes:
 
 9. **Skill promotion proposals are in-memory.** Audit JSONL persists events, but
    pending proposals do not survive restart as first-class durable records.
-10. **Version reporting inconsistency.** `skill_cadence.version_history()`
-    returns `0.1.0` for catalog IDs while `skill_promotion.get_skill_version()`
-    returns `1.0.0` for catalog IDs.
+10. **Version reporting inconsistency — fixed.** `skill_cadence.version_history()`
+    now returns `1.0.0` for catalog IDs, matching
+    `skill_promotion.get_skill_version()`.
 11. **Duplicate terminal snapshot.** The imported snapshot is a second app copy
     with stale demo/synthetic semantics; CI audits it, but it must remain
     clearly archived and never promoted accidentally.
@@ -390,7 +390,8 @@ Do not claim 550 independent or continuously running AI agents.
 
 ### P2 — Market-data correctness
 
-6. Add source allowlist, then signed provenance envelope/idempotency.
+6. Add source allowlist (implemented as optional `ALLOWED_INGESTION_SOURCES`),
+   then signed provenance envelope/idempotency.
    - Acceptance: unknown/bad-signature/replayed payloads rejected; valid signed
      payloads persist with source/kid/hash; legacy rows remain readable.
 7. Decide SQLite/D1 multi-source parity: either add source to D1 identity or
@@ -407,10 +408,11 @@ Do not claim 550 independent or continuously running AI agents.
 
 ### P4 — Agent runtime gaps
 
-12. Fence daily-cycle claiming and make duplicate cycles storage-idempotent.
+12. Daily-cycle claiming is fenced and duplicate scheduler polls are idempotent;
+    direct manual `run_daily_cycle` calls still append revisions by design.
 13. Wire daily consensus to actual findings or keep explicit unavailable state.
 14. Make skill-promotion proposals durable or document them as ephemeral audit
-    proposals; reconcile version reporting.
+    proposals; version reporting is now reconciled.
 15. Run supervisor in a controlled environment and record heartbeat/task evidence
     before claiming always-on operation.
 

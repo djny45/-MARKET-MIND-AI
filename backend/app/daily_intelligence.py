@@ -554,6 +554,7 @@ def previous_cycle_id(cycle_id_value: str, days: int = 1) -> str:
 # ---------------------------------------------------------------------------
 
 SCHEDULE_SINGLETON = 1
+DAILY_CLAIM_STALE_SECONDS = 30 * 60
 
 
 def _schedule_db():
@@ -644,46 +645,117 @@ def due_cycle(*, enqueue_tasks: bool = False, publish_zulip: bool = True) -> dic
         ).fetchone()
         if not row["enabled"]:
             return {"status": "disabled"}
-        target = next_scheduled_cycle_id(row["last_cycle_id"])
+        previous_last = row["last_cycle_id"]
+        previous_next = row["next_cycle_id"]
+        target = next_scheduled_cycle_id(previous_last)
         today = cycle_id(datetime.now(timezone.utc))
         if target > today:
             return {"status": "skipped", "reason": "not_due", "cycle_id": target}
-        if row["last_cycle_id"] == target:
+        if previous_last == target:
             return {"status": "skipped", "reason": "already_completed", "cycle_id": target}
-        now = datetime.now(timezone.utc).isoformat()
+        claim_now = datetime.now(timezone.utc)
+        if previous_next == target:
+            try:
+                claimed_at = datetime.fromisoformat(str(row["updated_at"]))
+                if claimed_at.tzinfo is None:
+                    claimed_at = claimed_at.replace(tzinfo=timezone.utc)
+                claim_age = (claim_now - claimed_at).total_seconds()
+            except (TypeError, ValueError):
+                claim_age = DAILY_CLAIM_STALE_SECONDS + 1
+            if claim_age < DAILY_CLAIM_STALE_SECONDS:
+                return {
+                    "status": "skipped",
+                    "reason": "already_claimed",
+                    "cycle_id": target,
+                }
+        now = claim_now.isoformat()
         missed = 0
-        if row["last_cycle_id"]:
+        if previous_last:
             try:
                 last = datetime.strptime(
-                    row["last_cycle_id"].replace("daily-", ""), "%Y-%m-%d"
+                    previous_last.replace("daily-", ""), "%Y-%m-%d"
                 ).replace(tzinfo=timezone.utc)
-                missed = max(0, (datetime.now(timezone.utc).date() - last.date()).days - 1)
+                missed = max(0, (claim_now.date() - last.date()).days - 1)
             except ValueError:
                 missed = 0
-        # Claim the cycle BEFORE running it so concurrent supervisors cannot
-        # both execute the same day. Completion is marked only after success.
-        db.execute(
+        # Claim with a compare-and-swap on the exact previously observed
+        # schedule state. A stale claim may be reclaimed after the threshold;
+        # a concurrent claimant that loses the CAS must not run the cycle.
+        claim = db.execute(
             "UPDATE daily_cycle_schedule SET next_cycle_id=?, missed_cycles=?, updated_at=? "
-            "WHERE singleton_id=? AND enabled=1",
-            (target, missed, now, SCHEDULE_SINGLETON),
+            "WHERE singleton_id=? AND enabled=1 AND last_cycle_id IS ? AND next_cycle_id IS ?",
+            (target, missed, now, SCHEDULE_SINGLETON, previous_last, previous_next),
         )
+        if claim.rowcount != 1:
+            db.rollback()
+            return {
+                "status": "skipped",
+                "reason": "already_claimed",
+                "cycle_id": target,
+            }
         db.commit()
     finally:
         db.close()
+
+    existing = read_archive(target, limit=1)["rows"]
+    if existing:
+        db = _schedule_db()
+        try:
+            completed = db.execute(
+                "UPDATE daily_cycle_schedule SET last_cycle_id=?, last_completed_at=?, "
+                "next_cycle_id=NULL, updated_at=? WHERE singleton_id=? "
+                "AND last_cycle_id IS ? AND next_cycle_id=?",
+                (
+                    target,
+                    datetime.now(timezone.utc).isoformat(),
+                    datetime.now(timezone.utc).isoformat(),
+                    SCHEDULE_SINGLETON,
+                    previous_last,
+                    target,
+                ),
+            )
+            if completed.rowcount != 1:
+                db.rollback()
+                return {
+                    "status": "skipped",
+                    "reason": "already_claimed",
+                    "cycle_id": target,
+                }
+            db.commit()
+        finally:
+            db.close()
+        return {
+            "status": "duplicate_suppressed",
+            "cycle_id": target,
+            "duplicate_cycle_detected": True,
+            "scheduler_claimed": True,
+        }
 
     result = run_daily_cycle(
         date=target.replace("daily-", ""),
         publish_zulip=publish_zulip, enqueue_tasks=enqueue_tasks,
     )
-    if result.get("status") in {"completed", "partial"}:
+    if result.get("status") in {"completed", "partial", "duplicate_suppressed"}:
         db = _schedule_db()
         try:
-            db.execute(
+            completed = db.execute(
                 "UPDATE daily_cycle_schedule SET last_cycle_id=?, last_completed_at=?, "
-                "next_cycle_id=NULL, updated_at=? WHERE singleton_id=?",
-                (target, datetime.now(timezone.utc).isoformat(),
-                 datetime.now(timezone.utc).isoformat(), SCHEDULE_SINGLETON),
+                "next_cycle_id=NULL, updated_at=? WHERE singleton_id=? "
+                "AND last_cycle_id IS ? AND next_cycle_id=?",
+                (
+                    target,
+                    datetime.now(timezone.utc).isoformat(),
+                    datetime.now(timezone.utc).isoformat(),
+                    SCHEDULE_SINGLETON,
+                    previous_last,
+                    target,
+                ),
             )
+            if completed.rowcount != 1:
+                db.rollback()
+                result["scheduler_claimed"] = False
+                result["scheduler_completion_fenced"] = True
+                return result
             db.commit()
         finally:
             db.close()

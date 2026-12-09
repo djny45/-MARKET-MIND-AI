@@ -192,7 +192,7 @@ class SkillCadenceEngine:
 
     def version_history(self) -> dict[str, list[str]]:
         return {
-            skill_id: ["0.1.0"]
+            skill_id: ["1.0.0"]
             for skill_id in self._catalog_audit["ids"]
         }
 

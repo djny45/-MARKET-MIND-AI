@@ -50,6 +50,37 @@ class ScheduleTests(unittest.TestCase):
         di.set_schedule_enabled(True)
         self.assertTrue(di.schedule_status()["enabled"])
 
+    def test_recent_claim_is_not_taken_by_another_poll(self):
+        target = di.cycle_id(datetime.now(timezone.utc))
+        db = di._schedule_db()
+        try:
+            db.execute(
+                "UPDATE daily_cycle_schedule SET next_cycle_id=?, updated_at=? "
+                "WHERE singleton_id=1",
+                (target, datetime.now(timezone.utc).isoformat()),
+            )
+            db.commit()
+        finally:
+            db.close()
+        with patch("app.daily_intelligence.run_daily_cycle") as run:
+            result = di.due_cycle(publish_zulip=False)
+        run.assert_not_called()
+        self.assertEqual(result["status"], "skipped")
+        self.assertEqual(result["reason"], "already_claimed")
+        self.assertEqual(result["cycle_id"], target)
+
+    def test_manual_cycle_then_due_poll_advances_without_duplicate_archive(self):
+        today = di.cycle_id(datetime.now(timezone.utc))
+        manual = di.run_daily_cycle(date=today.replace("daily-", ""), publish_zulip=False)
+        self.assertIn(manual["status"], {"completed", "partial"})
+        before = di.read_archive(today, limit=20)["rows"]
+        result = di.due_cycle(publish_zulip=False)
+        after = di.read_archive(today, limit=20)["rows"]
+        self.assertEqual(result["status"], "duplicate_suppressed")
+        self.assertTrue(result["scheduler_claimed"])
+        self.assertEqual(di.schedule_status()["last_cycle_id"], today)
+        self.assertEqual(len(after), len(before))
+
     def test_missed_cycle_recovery_is_recorded(self):
         db = di._schedule_db()
         try:

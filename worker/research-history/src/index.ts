@@ -60,6 +60,8 @@ type D1Database = {
 export type Env = {
   API_TOKEN: string;
   RESEARCH_DB: D1Database;
+  /** Optional comma-separated canonical ingestion source IDs. */
+  ALLOWED_INGESTION_SOURCES?: string;
 };
 
 const JSON_HEADERS = {
@@ -143,8 +145,19 @@ function canonicalTimestamp(value: unknown): string | null {
   return new Date(milliseconds).toISOString();
 }
 
+function allowedIngestionSources(env: Env): Set<string> | null {
+  const raw = typeof env.ALLOWED_INGESTION_SOURCES === "string"
+    ? env.ALLOWED_INGESTION_SOURCES
+    : "";
+  const values = raw.split(",").map((value) => value.trim()).filter(Boolean);
+  return values.length ? new Set(values) : null;
+}
+
 /** Validate and normalize unknown JSON values before any persistence. */
-function normalizeBar(value: unknown): ResearchBar | null {
+function normalizeBar(
+  value: unknown,
+  allowedSources: ReadonlySet<string> | null = null,
+): ResearchBar | null {
   if (typeof value !== "object" || value === null) return null;
   const bar = value as Record<string, unknown>;
   const timestamp = canonicalTimestamp(bar.timestamp);
@@ -159,6 +172,8 @@ function normalizeBar(value: unknown): ResearchBar | null {
   if (high < Math.max(open, low, close)) return null;
   if (low > Math.min(open, high, close)) return null;
   if (typeof bar.source !== "string" || !bar.source.trim()) return null;
+  const source = bar.source.trim();
+  if (allowedSources && !allowedSources.has(source)) return null;
   if (bar.status !== "historical") return null;
   return {
     timestamp,
@@ -168,7 +183,7 @@ function normalizeBar(value: unknown): ResearchBar | null {
     low,
     close,
     volume,
-    source: bar.source.trim(),
+    source,
     status: "historical",
   };
 }
@@ -274,9 +289,10 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
     return badRequest(`bars must contain at most ${MAX_ROWS_PER_SYMBOL} observations`);
   }
 
+  const allowedSources = allowedIngestionSources(env);
   const bars: ResearchBar[] = [];
   for (const raw of rawBars) {
-    const bar = normalizeBar(raw);
+    const bar = normalizeBar(raw, allowedSources);
     if (!bar) {
       return badRequest("All bars must carry valid timestamps, OHLCV, source and historical status");
     }

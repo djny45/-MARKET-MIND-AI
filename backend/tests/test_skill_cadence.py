@@ -80,6 +80,7 @@ class SkillCadenceEngineTests(unittest.TestCase):
         history = self.engine.version_history()
         self.assertTrue(history)
         self.assertIn("autohedge-agent-analysis", history)
+        self.assertEqual(history["autohedge-agent-analysis"], ["1.0.0"])
 
     def test_skill_scan_is_independent_of_working_directory(self):
         from app.skill_cadence import SkillCadenceEngine

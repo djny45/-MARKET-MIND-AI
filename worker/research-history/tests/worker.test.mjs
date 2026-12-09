@@ -472,6 +472,28 @@ describe("Cloudflare historical research Worker", () => {
     assert.equal(stored.count, 0);
   });
 
+  it("enforces the configured ingestion source allowlist on writes only", async () => {
+    const { env, db } = makeEnv();
+    env.ALLOWED_INGESTION_SOURCES = " approved-provider, binance-public ";
+    const rejected = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bars: [fixture] }),
+    }, "worker-secret", env);
+    assert.equal(rejected.status, 400);
+    let stored = db.prepare("SELECT COUNT(*) AS count FROM research_ohlcv_bars").get();
+    assert.equal(stored.count, 0);
+
+    const accepted = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bars: [{ ...fixture, source: "approved-provider" }] }),
+    }, "worker-secret", env);
+    assert.equal(accepted.status, 200);
+    stored = db.prepare("SELECT COUNT(*) AS count FROM research_ohlcv_bars").get();
+    assert.equal(stored.count, 1);
+  });
+
   it("rejects missing payload and oversized batches", async () => {
     const { env } = makeEnv();
     const missing = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {

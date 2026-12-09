@@ -315,7 +315,7 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
         symbol, interval, timestamp, retrieved_at,
         open, high, low, close, volume, source, status
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'historical')
-      ON CONFLICT(symbol, interval, timestamp) DO UPDATE SET
+      ON CONFLICT(symbol, interval, timestamp, source) DO UPDATE SET
         retrieved_at = excluded.retrieved_at,
         open = excluded.open,
         high = excluded.high,

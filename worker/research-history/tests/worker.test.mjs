@@ -338,6 +338,46 @@ describe("Cloudflare historical research Worker", () => {
     }
   });
 
+  it("retains separate observations for different providers at the same timestamp", async () => {
+    const { env, db } = makeEnv();
+    env.ALLOWED_INGESTION_SOURCES = "approved-provider,binance-public";
+    const url = "/api/terminal/research-bars?symbol=BTCUSD&interval=4h";
+    const first = await call(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bars: [{ ...fixture, source: "approved-provider", close: 105 }] }),
+    }, "worker-secret", env);
+    assert.equal(first.status, 200);
+    const second = await call(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        bars: [{
+          ...fixture,
+          source: "binance-public",
+          close: 106,
+          high: 112,
+          retrieved_at: "2026-12-04T08:10:00.000Z",
+        }],
+      }),
+    }, "worker-secret", env);
+    assert.equal(second.status, 200);
+    const stored = db.prepare(
+      "SELECT source, close FROM research_ohlcv_bars ORDER BY source",
+    ).all();
+    assert.deepEqual(
+      stored.map((row) => ({ source: row.source, close: row.close })),
+      [
+        { source: "approved-provider", close: 105 },
+        { source: "binance-public", close: 106 },
+      ],
+    );
+    const read = await call(url, {}, "worker-secret", env);
+    const payload = await read.json();
+    assert.equal(payload.count, 2);
+    assert.equal(payload.source, "mixed");
+  });
+
   it("canonicalizes offset timestamps before storing them", async () => {
     const { env, db } = makeEnv();
     const response = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {

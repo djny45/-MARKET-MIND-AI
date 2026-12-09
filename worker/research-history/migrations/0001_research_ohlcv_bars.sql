@@ -3,8 +3,9 @@
 -- Every stored observation must retain provider source, canonical UTC event
 -- time, canonical UTC retrieval time, historical status and valid OHLCV.
 --
--- One source is stored per (symbol, interval, timestamp). Re-ingesting the same
--- candle updates that row; different providers cannot create duplicate candles.
+-- One observation is stored per (symbol, interval, timestamp, source).
+-- Re-ingesting the same provider candle updates that row; different providers
+-- retain separate observations and cannot overwrite one another.
 
 CREATE TABLE IF NOT EXISTS research_ohlcv_bars (
   symbol TEXT NOT NULL CHECK (length(trim(symbol)) > 0),
@@ -27,7 +28,7 @@ CREATE TABLE IF NOT EXISTS research_ohlcv_bars (
   CHECK (high >= max(open, low, close)),
   CHECK (low <= min(open, high, close)),
   CHECK (retrieved_at >= timestamp),
-  PRIMARY KEY (symbol, interval, timestamp)
+  PRIMARY KEY (symbol, interval, timestamp, source)
 );
 
 CREATE INDEX IF NOT EXISTS research_ohlcv_bars_lookup

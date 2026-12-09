@@ -233,9 +233,10 @@ Dependency notes:
    path.** Any authenticated caller could claim any source label. The optional
    `ALLOWED_INGESTION_SOURCES` allowlist is now implemented for POST ingestion
    and fails closed when unset/blank; signed provenance remains future work.
-5. **SQLite/D1 duplicate semantics differ.** SQLite preserves one observation per
-   source; D1 keeps one source per candle and overwrites source on upsert. This
-   is intentional for the edge projection but prevents multi-provider parity.
+5. **SQLite/D1 duplicate semantics were divergent; now aligned before remote
+   application.** SQLite and the revised D1 schema both preserve one observation
+   per `(symbol, interval, timestamp, source)`. Existing remote state remains
+   unverified until migration/deployment approval.
 6. **Daily scheduler claim fencing was incomplete.** It has been remediated with
    a compare-and-swap claim, stale-claim reclaim, fenced completion and
    duplicate-cycle advancement without writing another archive revision.
@@ -394,8 +395,8 @@ Do not claim 550 independent or continuously running AI agents.
    then signed provenance envelope/idempotency.
    - Acceptance: unknown/bad-signature/replayed payloads rejected; valid signed
      payloads persist with source/kid/hash; legacy rows remain readable.
-7. Decide SQLite/D1 multi-source parity: either add source to D1 identity or
-   document D1 as a single-source projection and test that contract explicitly.
+7. SQLite/D1 multi-source parity is now implemented locally by including
+   `source` in D1 identity; remote application still requires approval.
    - Acceptance: cross-store contract tests define winner/source semantics.
 8. Keep LIVE/DELAYED behind attestation; keep REST snapshots HISTORICAL; keep
    Hyperliquid missing event-time explicit.

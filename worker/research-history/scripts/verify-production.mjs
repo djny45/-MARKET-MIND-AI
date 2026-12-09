@@ -104,8 +104,9 @@ export function validatePayload(payload, expected) {
       errors.push(`${bar?.timestamp ?? "unknown"}: ${problem}`);
       continue;
     }
-    if (seen.has(bar.timestamp)) errors.push(`duplicate timestamp ${bar.timestamp}`);
-    seen.add(bar.timestamp);
+    const observationKey = `${bar.timestamp}|${bar.source}`;
+    if (seen.has(observationKey)) errors.push(`duplicate observation ${observationKey}`);
+    seen.add(observationKey);
     const current = Date.parse(bar.timestamp);
     if (current < previous) errors.push("bars are not sorted ascending");
     previous = current;

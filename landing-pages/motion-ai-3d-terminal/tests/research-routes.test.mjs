@@ -85,6 +85,15 @@ describe("3D unified research proxies", () => {
     assert.equal(archiveCall.searchParams.get("include_reports"), "true");
   });
 
+  it("wraps non-JSON upstream failures as structured unavailable JSON", async () => {
+    globalThis.fetch = async () => new Response("upstream unavailable", { status: 503 });
+    const response = await getDaily();
+    assert.equal(response.status, 503);
+    const payload = await response.json();
+    assert.equal(payload.status, "unavailable");
+    assert.match(payload.detail, /HTTP 503 without a JSON payload/);
+  });
+
   it("intelligence proxy resolves existing skills and preserves partial failures", async () => {
     globalThis.fetch = async (input) => {
       const url = new URL(String(input));

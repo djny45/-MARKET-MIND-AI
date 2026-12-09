@@ -81,7 +81,11 @@ export async function getBackendJson(
 
 /** Convert a backend result to a no-store browser response. */
 export function backendJsonResponse(result: BackendJsonResult): Response {
-  return Response.json(result.payload, {
+  const payload = result.payload ?? {
+    status: "unavailable",
+    detail: `Backend returned HTTP ${result.status} without a JSON payload`,
+  };
+  return Response.json(payload, {
     status: result.ok ? 200 : result.status,
     headers: { "Cache-Control": "no-store" },
   });

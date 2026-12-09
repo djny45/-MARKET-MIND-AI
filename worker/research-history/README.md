@@ -75,7 +75,7 @@ The test suite uses an in-memory SQLite D1 stub. It verifies:
 - explicit empty reads
 - POST write followed by GET read-back
 - canonical UTC timestamp normalization
-- one-row-per-candle upsert behavior
+- one-row-per-source-per-candle upsert behavior (different providers retained)
 - malformed-bar rejection with no rows written
 - direct D1 rows that fail provenance validation are withheld
 - atomic batch rollback on a failed write

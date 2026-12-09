@@ -10,9 +10,10 @@ no new communication adapter:
 * Market observations use ``four_market_terminal.build_terminal_snapshot`` and
   the existing provider adapters, with existing status labels.
 * Provider reliability uses ``provider_health`` observations.
-* Quality scoring uses ``research_quality_eval`` / ``research_evaluation``.
-* Findings use ``intelligence_research.build_research_finding`` and are stored
-  through ``worker_memory.append_memory``.
+* Quality scorecard summarizes observation coverage and recorded execution;
+  detailed evaluation remains available through the research quality APIs.
+* Findings can use ``intelligence_research.build_research_finding`` and are
+  stored through ``worker_memory.append_memory`` when supplied by callers.
 * Communication uses ``zulip_notifier.notify_daily_digest`` — one consolidated
   message, never 550.
 

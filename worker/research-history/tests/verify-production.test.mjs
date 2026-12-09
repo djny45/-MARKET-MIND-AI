@@ -100,6 +100,12 @@ describe("provenance validation", () => {
     duplicate.source = "binance-public";
     assert.match(validatePayload(duplicate, { symbol: "BTCUSD", interval: "4h" }).join(";"), /duplicate/);
 
+    const multiProvider = payload({
+      bars: [bar(), bar({ source: "approved-provider" })],
+    });
+    multiProvider.source = "mixed";
+    assert.deepEqual(validatePayload(multiProvider, { symbol: "BTCUSD", interval: "4h" }), []);
+
     const descending = payload({
       bars: [
         bar({ timestamp: "2026-01-02T04:00:00.000Z", retrieved_at: "2026-01-02T04:05:00.000Z" }),

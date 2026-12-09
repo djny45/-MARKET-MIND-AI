@@ -3,8 +3,10 @@
  * Local workerd integration verification for the historical research Worker.
  *
  * Requires `wrangler dev --local` to be running with a local D1 migration and
- * a known local API_TOKEN. Never use this script against production: it writes
- * a clearly labelled non-market fixture.
+ * a known local API_TOKEN. Start it with
+ * `--var ALLOWED_INGESTION_SOURCES=phase3-verification-fixture` so the local
+ * fixture source is explicitly allowlisted. Never use this script against
+ * production: it writes a clearly labelled non-market fixture.
  */
 import {
   FIXTURE,

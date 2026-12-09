@@ -231,8 +231,8 @@ Dependency notes:
 
 4. **Source provenance was only a non-empty string in the Worker/D1 ingestion
    path.** Any authenticated caller could claim any source label. The optional
-   `ALLOWED_INGESTION_SOURCES` allowlist is now implemented for POST ingestion;
-   signed provenance remains future work.
+   `ALLOWED_INGESTION_SOURCES` allowlist is now implemented for POST ingestion
+   and fails closed when unset/blank; signed provenance remains future work.
 5. **SQLite/D1 duplicate semantics differ.** SQLite preserves one observation per
    source; D1 keeps one source per candle and overwrites source on upsert. This
    is intentional for the edge projection but prevents multi-provider parity.
@@ -390,7 +390,7 @@ Do not claim 550 independent or continuously running AI agents.
 
 ### P2 — Market-data correctness
 
-6. Add source allowlist (implemented as optional `ALLOWED_INGESTION_SOURCES`),
+6. Add source allowlist (implemented as fail-closed `ALLOWED_INGESTION_SOURCES`),
    then signed provenance envelope/idempotency.
    - Acceptance: unknown/bad-signature/replayed payloads rejected; valid signed
      payloads persist with source/kid/hash; legacy rows remain readable.

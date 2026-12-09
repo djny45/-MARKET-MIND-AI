@@ -45,11 +45,11 @@ Authorization: Bearer <Worker API_TOKEN>
 ```
 
 The example values above document the shape only; they are not market data.
-An optional comma-separated `ALLOWED_INGESTION_SOURCES` Worker variable restricts
-POST ingestion to exact canonical source IDs. When it is unset or blank, the
-legacy behavior accepts any non-empty source; configure it in production so
-authenticated callers cannot invent provider provenance merely by supplying a
-source string. Reads are not filtered by this ingestion allowlist.
+POST ingestion requires the comma-separated `ALLOWED_INGESTION_SOURCES` Worker
+variable to contain the bar's exact canonical source ID. When it is unset or
+blank, ingestion fails closed. Configure it in production so authenticated
+callers cannot invent provider provenance merely by supplying a source string.
+Reads are not filtered by this ingestion allowlist.
 Timestamps are normalized to canonical UTC (`toISOString()`), and one source is
 stored per `(symbol, interval, timestamp)`. Re-ingesting the same candle updates
 that row; different providers cannot create duplicate candles. Each POST batch
@@ -99,6 +99,15 @@ The test suite uses an in-memory SQLite D1 stub. It verifies:
 
    Set the Vercel variable `MARKET_MIND_HISTORY_API_TOKEN` to the same value,
    but never print or commit either value.
+
+   Before enabling POST ingestion, also configure the approved canonical
+   source IDs (for example through Wrangler secret/var management):
+
+   ```bash
+   npx wrangler secret put ALLOWED_INGESTION_SOURCES
+   ```
+
+   Ingestion remains disabled while this variable is unset or blank.
 
 3. Apply the migration locally first:
 

@@ -73,7 +73,11 @@ function makeEnv(token = "worker-secret") {
   };
 
   return {
-    env: { API_TOKEN: token, RESEARCH_DB: d1 },
+    env: {
+      API_TOKEN: token,
+      RESEARCH_DB: d1,
+      ALLOWED_INGESTION_SOURCES: "test-only-fixture,eth-only-fixture,approved-provider,binance-public",
+    },
     db,
     stats: { get calls() { return calls; } },
   };
@@ -406,6 +410,7 @@ describe("Cloudflare historical research Worker", () => {
 
   it("rolls back the whole batch when one write fails", async () => {
     const { env, db } = makeEnv();
+    env.ALLOWED_INGESTION_SOURCES = "test-only-fixture,reject-me";
     db.exec(`
       CREATE TRIGGER reject_provider
       BEFORE INSERT ON research_ohlcv_bars
@@ -471,6 +476,7 @@ describe("Cloudflare historical research Worker", () => {
       body: JSON.stringify({ bars: [fixture] }),
     }, "worker-secret", env);
     assert.equal(rejected.status, 400);
+    assert.match((await rejected.json()).detail, /source is not in ALLOWED_INGESTION_SOURCES/);
     let stored = db.prepare("SELECT COUNT(*) AS count FROM research_ohlcv_bars").get();
     assert.equal(stored.count, 0);
 
@@ -482,6 +488,41 @@ describe("Cloudflare historical research Worker", () => {
     assert.equal(accepted.status, 200);
     stored = db.prepare("SELECT COUNT(*) AS count FROM research_ohlcv_bars").get();
     assert.equal(stored.count, 1);
+
+    db.prepare(`
+      INSERT INTO research_ohlcv_bars (
+        symbol, interval, timestamp, retrieved_at,
+        open, high, low, close, volume, source, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      "BTCUSD", "4h", "2026-12-04T12:00:00.000Z", "2026-12-04T12:05:00.000Z",
+      100, 110, 95, 105, 1234, "legacy-source", "historical",
+    );
+    const read = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {}, "worker-secret", env);
+    assert.equal(read.status, 200);
+    const readPayload = await read.json();
+    assert.equal(readPayload.count, 2);
+    assert.deepEqual(
+      readPayload.bars.map((bar) => bar.source).sort(),
+      ["approved-provider", "legacy-source"],
+    );
+  });
+
+  it("fails closed on ingestion when no source allowlist is configured", async () => {
+    const { env, db } = makeEnv();
+    env.ALLOWED_INGESTION_SOURCES = undefined;
+    const response = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ bars: [fixture] }),
+    }, "worker-secret", env);
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).detail, /source is not in ALLOWED_INGESTION_SOURCES/);
+    const stored = db.prepare("SELECT COUNT(*) AS count FROM research_ohlcv_bars").get();
+    assert.equal(stored.count, 0);
+    const read = await call("/api/terminal/research-bars?symbol=BTCUSD&interval=4h", {}, "worker-secret", env);
+    assert.equal(read.status, 200);
+    assert.equal((await read.json()).count, 0);
   });
 
   it("rejects missing payload and oversized batches", async () => {

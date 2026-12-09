@@ -145,12 +145,12 @@ function canonicalTimestamp(value: unknown): string | null {
   return new Date(milliseconds).toISOString();
 }
 
-function allowedIngestionSources(env: Env): Set<string> | null {
+function allowedIngestionSources(env: Env): Set<string> {
   const raw = typeof env.ALLOWED_INGESTION_SOURCES === "string"
     ? env.ALLOWED_INGESTION_SOURCES
     : "";
   const values = raw.split(",").map((value) => value.trim()).filter(Boolean);
-  return values.length ? new Set(values) : null;
+  return new Set(values);
 }
 
 /** Validate and normalize unknown JSON values before any persistence. */
@@ -292,6 +292,16 @@ async function handlePost(request: Request, env: Env): Promise<Response> {
   const allowedSources = allowedIngestionSources(env);
   const bars: ResearchBar[] = [];
   for (const raw of rawBars) {
+    const rawSource = raw && typeof raw === "object"
+      ? (raw as Record<string, unknown>).source
+      : undefined;
+    if (
+      typeof rawSource === "string"
+      && rawSource.trim()
+      && !allowedSources.has(rawSource.trim())
+    ) {
+      return badRequest("source is not in ALLOWED_INGESTION_SOURCES");
+    }
     const bar = normalizeBar(raw, allowedSources);
     if (!bar) {
       return badRequest("All bars must carry valid timestamps, OHLCV, source and historical status");

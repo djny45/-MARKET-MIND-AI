@@ -13,6 +13,7 @@ printed, committed, sent to agents or exposed through `NEXT_PUBLIC_*`):
 | Name | Purpose |
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | Wrangler authorization with Workers/D1 permissions |
+| `ALLOWED_INGESTION_SOURCES` | Comma-separated canonical source IDs allowed to POST; ingestion fails closed when unset/blank |
 | `CLOUDFLARE_ACCOUNT_ID` | Target Cloudflare account |
 | Worker `API_TOKEN` | Bearer secret validated by the Worker |
 | `MARKET_MIND_HISTORY_API_TOKEN` | Same Worker bearer token, stored server-side in the terminal |
@@ -65,6 +66,7 @@ constraints and primary key `(symbol, interval, timestamp)`.
 ```bash
 # Interactive secret entry avoids placing the value in shell history.
 npx --no-install wrangler secret put API_TOKEN
+npx --no-install wrangler secret put ALLOWED_INGESTION_SOURCES
 npx --no-install wrangler deploy --config wrangler.toml
 ```
 
@@ -162,7 +164,10 @@ npm run verify:production -- --target=terminal --write
 ```
 
 The terminal target additionally requires `MARKET_MIND_TERMINAL_URL` and, for
-writes, `MARKET_MIND_INGEST_TOKEN`. The verifier distinguishes 400/401/502 from
+writes, `MARKET_MIND_INGEST_TOKEN`. For the direct Worker `--write` check, the
+fixture source `phase3-verification-fixture` must be temporarily present in
+`ALLOWED_INGESTION_SOURCES` under explicit approval, then removed if it is not
+an approved production source. The verifier distinguishes 400/401/502 from
 success. It reports only scoped row counts; the global D1 row count comes from
 the `wrangler d1 execute` command above.
 

@@ -123,7 +123,7 @@ from .historical_quality import build_historical_quality_diagnostics
 from .source_comparison import compare_source_observations
 from .research_export import build_research_evidence_bundle
 from .research_export_compare import compare_research_exports
-import json
+
 import os
 import uuid
 from fastapi.responses import Response

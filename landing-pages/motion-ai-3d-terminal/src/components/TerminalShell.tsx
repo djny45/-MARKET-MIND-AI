@@ -20,6 +20,7 @@ import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
 import { OrderFlowLab } from "@/components/panels/OrderFlowLab";
 import { MarketStructureResearchPanel } from "@/components/panels/MarketStructureResearchPanel";
 import type { ResearchBarsResult } from "@/lib/researchBars";
+import { deriveConnection, normalizeFiveMarketPayload, quotesToInstruments, usableQuotes, type FiveMarketData } from "@/lib/quoteState";
 
 const CLOCKS = [
   { label: "NEW YORK", zone: "America/New_York" },
@@ -54,12 +55,24 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   const [now, setNow] = useState<Date | null>(null);
   const [connection, setConnection] = useState<"available" | "stale" | "offline" | "unavailable">("unavailable");
   const [backend, setBackend] = useState<BackendSnapshot | null>(null);
+  const [fiveMarket, setFiveMarket] = useState<FiveMarketData | null>(null);
+  const [fiveMarketFailed, setFiveMarketFailed] = useState(false);
   const [researchBars, setResearchBars] = useState<ResearchBarsResult | null>(null);
   const scanningRef = useRef(false);
 
+  const usableMarketQuotes = useMemo(() => usableQuotes(fiveMarket), [fiveMarket]);
+  const displayInstruments = useMemo(
+    () => (snapshot.instruments.length > 0 ? snapshot.instruments : quotesToInstruments(usableMarketQuotes)),
+    [snapshot.instruments, usableMarketQuotes],
+  );
+  const marketConnection = deriveConnection({
+    usableCount: usableMarketQuotes.length,
+    fiveMarketFetchFailed: fiveMarketFailed,
+    snapshotUnavailable: unavailableReason !== null,
+  });
   const selectedInstrument = useMemo(
-    () => snapshot.instruments.find((item) => item.symbol === selectedSymbol) ?? snapshot.instruments[0],
-    [selectedSymbol, snapshot.instruments],
+    () => displayInstruments.find((item) => item.symbol === selectedSymbol) ?? displayInstruments[0],
+    [selectedSymbol, displayInstruments],
   );
 
   useEffect(() => {
@@ -147,6 +160,32 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
     };
   }, []);
 
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    const check = async () => {
+      try {
+        const response = await fetch("/api/five-market", { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error(`five-market HTTP ${response.status}`);
+        const payload = await response.json();
+        if (!cancelled) {
+          setFiveMarket(normalizeFiveMarketPayload(payload));
+          setFiveMarketFailed(false);
+        }
+      } catch (error) {
+        if ((error as Error).name === "AbortError" || cancelled) return;
+        setFiveMarketFailed(true);
+      }
+    };
+    void check();
+    const timer = setInterval(() => void check(), 60_000);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, []);
 
   const runScan = useCallback(async () => {
     if (scanningRef.current || unavailableReason !== null) return;
@@ -282,12 +321,12 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
                 <span
                   className="h-1.5 w-1.5 rounded-full"
                   style={{
-                    background: connection === "offline" || connection === "unavailable" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#5fe6a6",
-                    boxShadow: `0 0 8px ${connection === "offline" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#a78bfa"}`,
+                    background: marketConnection === "offline" || marketConnection === "unavailable" ? "#fd7f95" : marketConnection === "stale" ? "#fbbf24" : "#5fe6a6",
+                    boxShadow: `0 0 8px ${marketConnection === "offline" ? "#fd7f95" : marketConnection === "stale" ? "#fbbf24" : "#a78bfa"}`,
                   }}
                 />
                 <span className="font-mono text-[8.5px] tracking-[0.14em] text-muted uppercase">
-                  {connection === "offline" ? "offline · retrying" : connection === "stale" ? "stale feed · resyncing" : connection === "unavailable" ? "market data unavailable" : "provider data available"}
+                  {marketConnection === "offline" ? "offline · retrying" : marketConnection === "stale" ? "stale feed · resyncing" : marketConnection === "unavailable" ? "market data unavailable" : "provider data available"}
                 </span>
               </div>
               <div className="hidden rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:block">
@@ -307,10 +346,10 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
             </div>
           </div>
         </div>
-        <TickerTape instruments={snapshot.instruments} />
+        <TickerTape instruments={displayInstruments} />
       </header>
 
-      {unavailableReason !== null && (
+      {unavailableReason !== null && usableMarketQuotes.length === 0 && (
         <div
           role="status"
           className="sticky top-[57px] z-30 border-b border-amber-400/30 bg-amber-400/10 px-3 py-2 text-center font-mono text-[9px] uppercase tracking-[0.14em] text-amber-200"
@@ -339,7 +378,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
 
         <MarketStrip
           sessions={snapshot.sessions}
-          instruments={snapshot.instruments}
+          instruments={displayInstruments}
           consensus={snapshot.consensus}
           selectedMarket={selectedMarket}
           onMarketChange={handleMarketChange}
@@ -350,13 +389,13 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
 
         <OrderFlowLab />
 
-        <FiveMarketQuotes />
+        <FiveMarketQuotes externalSnapshot={fiveMarket as any} externalFailed={fiveMarketFailed} />
         <ResearchSkillLibrary />
 
         <div className="grid grid-cols-12 gap-3">
           <div className="order-2 col-span-12 xl:order-1 xl:col-span-3">
             <Watchlist
-              instruments={snapshot.instruments}
+              instruments={displayInstruments}
               sessions={snapshot.sessions}
               selectedSymbol={selectedInstrument?.symbol ?? ""}
               selectedMarket={selectedMarket}
@@ -412,10 +451,10 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 py-3 font-mono text-[8.5px] tracking-[0.12em] text-muted/70 uppercase">
           <span>
-            market mind ai · {unavailableReason !== null ? "market data unavailable" : "provider observations"} · {snapshot.agents.total > 0 ? snapshot.agents.total.toLocaleString() : "agent records unavailable"} · <span className="text-muted/50">research only</span>
+            market mind ai · {usableMarketQuotes.length > 0 || unavailableReason === null ? "provider observations" : "market data unavailable"} · {snapshot.agents.total > 0 ? snapshot.agents.total.toLocaleString() : "agent records unavailable"} · <span className="text-muted/50">research only</span>
           </span>
           <span className="flex items-center gap-2">
-            <span className="text-mint/80">{unavailableReason !== null ? "provider connection unavailable" : "provider availability pending"}</span>
+            <span className="text-mint/80">{usableMarketQuotes.length > 0 ? `${usableMarketQuotes.length} verified provider quotes` : unavailableReason !== null ? "provider connection unavailable" : "provider availability pending"}</span>
             <span className="text-line-bright">/</span>
             <span className="text-aqua/80">{snapshot.agents.totalSignals > 0 ? `${snapshot.agents.totalSignals.toLocaleString()} signals logged` : "no verified signal records"}</span>
             <span className="text-line-bright">/</span>
@@ -447,11 +486,21 @@ function AssetCard({ instrument, onOpenDesk }: { instrument: InstrumentView; onO
           <div className="font-mono text-[13px] font-medium tracking-wide text-ink">{instrument.symbol}</div>
           <div className="font-mono text-[8.5px] tracking-[0.08em] text-muted uppercase">{instrument.name} · {instrument.unit}</div>
         </div>
-        <div className="rounded-md border border-amber-400/25 bg-amber-400/[0.06] px-3 py-3">
-          <div className="font-mono text-[11px] font-semibold tracking-[0.12em] text-amber-200 uppercase">No verified quote</div>
-          <p className="mt-1 font-mono text-[9px] leading-relaxed text-muted">No provider-backed observation is currently available. Values will appear only after source and timestamp validation.</p>
-        </div>
-        <div className="font-mono text-[8px] tracking-[0.1em] text-muted/70 uppercase">Price, change, volume and OHLC values remain hidden until a provider observation is verified.</div>
+        {instrument.price > 0 ? (
+          <div className="rounded-md border border-mint/25 bg-mint/[0.06] px-3 py-3">
+            <div className="font-mono text-[11px] font-semibold tracking-[0.12em] text-mint uppercase">{instrument.kind} · verified quote</div>
+            <p className="mt-1 font-mono text-[13px] tabular-nums text-ink">{instrument.price.toLocaleString("en-US", { maximumFractionDigits: 6 })} {instrument.currency}</p>
+            <p className="mt-1 font-mono text-[9px] leading-relaxed text-muted">Change {instrument.changePct >= 0 ? "+" : ""}{instrument.changePct.toFixed(2)}% · source-validated provider observation</p>
+          </div>
+        ) : (
+          <>
+            <div className="rounded-md border border-amber-400/25 bg-amber-400/[0.06] px-3 py-3">
+              <div className="font-mono text-[11px] font-semibold tracking-[0.12em] text-amber-200 uppercase">No verified quote</div>
+              <p className="mt-1 font-mono text-[9px] leading-relaxed text-muted">No provider-backed observation is currently available. Values will appear only after source and timestamp validation.</p>
+            </div>
+            <div className="font-mono text-[8px] tracking-[0.1em] text-muted/70 uppercase">Price, change, volume and OHLC values remain hidden until a provider observation is verified.</div>
+          </>
+        )}
       </div>
     </div>
   );

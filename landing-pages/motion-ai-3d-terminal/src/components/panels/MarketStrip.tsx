@@ -14,7 +14,11 @@ export function TickerTape({ instruments }: { instruments: InstrumentView[] }) {
         {items.map((instrument, index) => (
           <div key={`${instrument.id}-${index}`} className="flex shrink-0 items-center gap-2 whitespace-nowrap">
             <span className="font-mono text-[10px] tracking-[0.1em] text-iris/90">{instrument.symbol}</span>
-            <span className="font-mono text-[9px] tracking-[0.1em] text-muted uppercase">NO VERIFIED QUOTE</span>
+            {instrument.price > 0 ? (
+              <span className="font-mono text-[9px] tracking-[0.1em] text-muted uppercase">{instrument.price.toLocaleString("en-US", { maximumFractionDigits: 6 })} {instrument.currency} · {instrument.kind}</span>
+            ) : (
+              <span className="font-mono text-[9px] tracking-[0.1em] text-muted uppercase">NO VERIFIED QUOTE</span>
+            )}
             <span className="text-[8px] text-line-bright">◆</span>
           </div>
         ))}
@@ -80,12 +84,25 @@ export function MarketStrip({
             </div>
             <div className="mt-1.5 grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
               <div className="min-w-0">
-                <div className="break-words font-mono text-[10px] font-semibold tracking-[0.08em] text-muted uppercase sm:text-[11px]">
-                  NO VERIFIED QUOTE
-                </div>
-                <div className="font-mono text-[8px] tracking-[0.1em] text-muted/80 uppercase">
-                  {own.length} instrument definitions · provider values pending
-                </div>
+                {own.find((item) => item.price > 0) ? (
+                  <>
+                    <div className="break-words font-mono text-[10px] font-semibold tracking-[0.08em] text-ink uppercase sm:text-[11px]">
+                      {own.find((item) => item.price > 0)!.symbol} · {own.find((item) => item.price > 0)!.price.toLocaleString("en-US", { maximumFractionDigits: 6 })} {own.find((item) => item.price > 0)!.currency}
+                    </div>
+                    <div className="font-mono text-[8px] tracking-[0.1em] text-muted/80 uppercase">
+                      {own.find((item) => item.price > 0)!.kind} · verified provider quote
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="break-words font-mono text-[10px] font-semibold tracking-[0.08em] text-muted uppercase sm:text-[11px]">
+                      NO VERIFIED QUOTE
+                    </div>
+                    <div className="font-mono text-[8px] tracking-[0.1em] text-muted/80 uppercase">
+                      {own.length} instrument definitions · provider values pending
+                    </div>
+                  </>
+                )}
               </div>
               <div className="text-right">
                 <div className="font-mono text-[8px] tracking-[0.12em] text-muted/80 uppercase">consensus unavailable</div>
@@ -98,7 +115,7 @@ export function MarketStrip({
               </div>
             </div>
             <div className="mt-1.5 border-t border-line/40 pt-1 font-mono text-[7px] tracking-[0.1em] text-muted/60 uppercase">
-              Quote coverage unavailable · not a measured metric
+              {own.some((item) => item.price > 0) ? "Verified provider quote shown · not a measured metric" : "Quote coverage unavailable · not a measured metric"}
             </div>
           </button>
         );

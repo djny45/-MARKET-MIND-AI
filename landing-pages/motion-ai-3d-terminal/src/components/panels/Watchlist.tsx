@@ -93,8 +93,17 @@ export function Watchlist({
                 </div>
               </div>
               <div className="shrink-0 text-right">
-                <div className="font-mono text-[9px] tracking-[0.1em] text-muted uppercase">quote unavailable</div>
-                <div className="mt-0.5 font-mono text-[8px] text-muted/70 uppercase">provider observation pending</div>
+                {instrument.price > 0 ? (
+                  <>
+                    <div className="font-mono text-[9px] tracking-[0.1em] text-ink uppercase">{instrument.price.toLocaleString("en-US", { maximumFractionDigits: 6 })} {instrument.currency}</div>
+                    <div className="mt-0.5 font-mono text-[8px] text-muted/70 uppercase">{instrument.kind} · provider quote</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-mono text-[9px] tracking-[0.1em] text-muted uppercase">quote unavailable</div>
+                    <div className="mt-0.5 font-mono text-[8px] text-muted/70 uppercase">provider observation pending</div>
+                  </>
+                )}
               </div>
             </button>
           );

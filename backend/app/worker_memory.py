@@ -9,7 +9,7 @@ import sqlite3
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from . import sqlite_tuning
+from . import db_migrations, sqlite_tuning
 
 from .workers import list_workers
 
@@ -21,6 +21,11 @@ _QUALITY = {"verified_by_importer", "partial", "unverified", "synthetic"}
 def _connect():
     path = Path(os.getenv("MARKET_MIND_DB", "./data/market_mind.db"))
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Shared-file baseline adoption: on a legacy database whose
+    # worker_memory table predates version bookkeeping, take the
+    # pre-change backup before any DDL here. No-op once v1 is recorded
+    # (e.g. by market_store on the same shared file).
+    db_migrations.ensure_baseline(path, legacy_tables=("worker_memory",))
     db = sqlite_tuning.connect(path, timeout=10)
     db.row_factory = sqlite3.Row
     db.execute("""

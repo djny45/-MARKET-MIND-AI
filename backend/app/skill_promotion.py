@@ -142,10 +142,17 @@ class PromotionEngine:
         candidates = [score for score in self.score_all() if score.status == "reference_only"]
         return [self.generate_proposal(score.skill_id) for score in candidates[:limit]]
 
+    def _find_index(self, proposal_id: str) -> int | None:
+        for index, proposal in enumerate(self._promotion_events):
+            if proposal.id == proposal_id:
+                return index
+        return None
+
     def approve(self, proposal_id: str, reviewer: str, role: str) -> PromotionProposal:
         if role not in ALLOWED_PROMOTION_ROLES:
             raise ValueError("role must be an approved promotion reviewer role")
-        proposal = next((p for p in self._promotion_events if p.id == proposal_id), None)
+        index = self._find_index(proposal_id)
+        proposal = self._promotion_events[index] if index is not None else None
         if not proposal or proposal.status != "pending_review":
             raise ValueError(f"{proposal_id} is not pending review")
         decision = PromotionProposal(
@@ -162,12 +169,13 @@ class PromotionEngine:
             created_at=proposal.created_at or _timestamp(),
             approved_at=_timestamp(),
         )
-        self._promotion_events[-1] = decision
+        self._promotion_events[index] = decision
         self._persist(decision, "approved")
         return decision
 
     def reject(self, proposal_id: str, reviewer: str, reason: str) -> PromotionProposal:
-        proposal = next((p for p in self._promotion_events if p.id == proposal_id), None)
+        index = self._find_index(proposal_id)
+        proposal = self._promotion_events[index] if index is not None else None
         if not proposal or proposal.status != "pending_review":
             raise ValueError(f"{proposal_id} is not pending review")
         decision = PromotionProposal(
@@ -183,12 +191,13 @@ class PromotionEngine:
             decision=reason,
             created_at=proposal.created_at or _timestamp(),
         )
-        self._promotion_events[-1] = decision
+        self._promotion_events[index] = decision
         self._persist(decision, "rejected")
         return decision
 
     def rollback(self, proposal_id: str, reviewer: str, reason: str) -> PromotionProposal:
-        proposal = next((p for p in self._promotion_events if p.id == proposal_id), None)
+        index = self._find_index(proposal_id)
+        proposal = self._promotion_events[index] if index is not None else None
         if not proposal or proposal.status != "approved":
             raise ValueError(f"{proposal_id} is not approved and cannot be rolled back")
         decision = PromotionProposal(
@@ -205,9 +214,62 @@ class PromotionEngine:
             created_at=proposal.created_at,
             approved_at=proposal.approved_at,
         )
-        self._promotion_events[-1] = decision
+        self._promotion_events[index] = decision
         self._persist(decision, "rollback")
         return decision
+
+    # --- post-promotion monitoring ----------------------------------------
+    _STATUS_RANK = {"retired": 0, "reference_only": 1, "experimental": 2, "production_ready": 3}
+
+    def monitor_promotions(self, *, score_drop_threshold: int = 10) -> dict:
+        """Automatically roll back approved promotions whose skill regressed.
+
+        Re-scores every approved proposal's skill. A promotion is rolled
+        back (persisted ``rollback`` audit event, status ``rejected``)
+        when the current score has fallen at least ``score_drop_threshold``
+        points below the score recorded at proposal time, or when the
+        skill's current status rank is below the status it held when the
+        proposal was made. Idempotent: rolled-back proposals are
+        ``rejected`` and skipped on later runs. This changes only
+        promotion records; it never modifies catalog files, code, or
+        secrets.
+        """
+        if (isinstance(score_drop_threshold, bool) or not isinstance(score_drop_threshold, int)
+                or not 1 <= score_drop_threshold <= 50):
+            raise ValueError("score_drop_threshold must be between 1 and 50")
+        rolled_back = []
+        approved = [p for p in list(self._promotion_events) if p.status == "approved"]
+        for proposal in approved:
+            current = self.score_skill(proposal.skill_id)
+            baseline_rank = self._STATUS_RANK.get(proposal.current_status, 0)
+            current_rank = self._STATUS_RANK.get(current.status, 0)
+            score_regressed = current.base_score <= proposal.score - score_drop_threshold
+            status_regressed = current_rank < baseline_rank
+            if not (score_regressed or status_regressed):
+                continue
+            reason = (
+                f"automatic rollback: score {proposal.score} -> {current.base_score} "
+                f"(threshold {score_drop_threshold}), "
+                f"status {proposal.current_status} -> {current.status}"
+            )
+            self.rollback(proposal.id, "system:regression-monitor", reason)
+            rolled_back.append({
+                "proposal_id": proposal.id,
+                "skill_id": proposal.skill_id,
+                "previous_score": proposal.score,
+                "current_score": current.base_score,
+                "baseline_status": proposal.current_status,
+                "target_status": proposal.target_status,
+                "current_status": current.status,
+                "action": "rolled_back",
+                "reason": reason,
+            })
+        return {
+            "approved_checked": len(approved),
+            "rolled_back": rolled_back,
+            "rolled_back_count": len(rolled_back),
+            "score_drop_threshold": score_drop_threshold,
+        }
 
     def list_proposals(self, status: str | None = None) -> list[PromotionProposal]:
         if status:

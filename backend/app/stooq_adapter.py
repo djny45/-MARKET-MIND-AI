@@ -14,6 +14,7 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from .http_guard import open_no_redirect
 from datetime import date, datetime, timezone
 from typing import Optional
 
@@ -70,7 +71,7 @@ class StooqAdapter:
             url, headers={"User-Agent": "MARKET-MIND-AI historical research adapter/1.0"}
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+            with open_no_redirect(request, timeout=self.timeout_seconds) as response:
                 raw = response.read(8_000_000)
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f"Stooq returned HTTP {exc.code}") from exc
@@ -108,7 +109,12 @@ class StooqAdapter:
                 day = date.fromisoformat((row.get("Date") or "").strip())
                 values = [float((row.get(key) or "").strip()) for key in ("Open", "High", "Low", "Close")]
                 volume_text = (row.get("Volume") or "").strip()
-                volume = float(volume_text) if volume_text else 0.0
+                # A blank volume cell is a missing observation, not a real
+                # zero-volume session. Never fabricate it (the Yahoo adapter
+                # drops such rows too).
+                if not volume_text:
+                    continue
+                volume = float(volume_text)
                 if (not all(math.isfinite(value) for value in values)
                         or not math.isfinite(volume)
                         or any(value <= 0 for value in values) or volume < 0):

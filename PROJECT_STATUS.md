@@ -1,5 +1,8 @@
 # PROJECT STATUS — verified 2026-11-23
 
+> **Historical snapshot.** This file records a past validation date and is kept for provenance. For the current branch, tests and feature boundary, see [docs/CURRENT-IMPLEMENTATION-STATUS.md](docs/CURRENT-IMPLEMENTATION-STATUS.md).
+
+
 Last reviewed: 2026-11-23 on branch `feat/complete-mission`, based on
 `origin/main` `308e1ff066b700cfad9f8c1a408e2563ef2e0582`.
 

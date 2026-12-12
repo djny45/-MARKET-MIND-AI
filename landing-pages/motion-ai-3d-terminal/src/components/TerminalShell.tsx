@@ -3,18 +3,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ReactiveCore } from "@/components/ReactiveCore";
 import { AgentDrawer } from "@/components/AgentDrawer";
-import { Sparkline } from "@/components/Sparkline";
 import { AgentDirectory } from "@/components/panels/AgentDirectory";
 import { ConsensusBoard } from "@/components/panels/ConsensusBoard";
 import { CoreTelemetry } from "@/components/panels/CoreTelemetry";
 import { MarketStrip, TickerTape } from "@/components/panels/MarketStrip";
 import { SignalFeed } from "@/components/panels/SignalFeed";
 import { Watchlist } from "@/components/panels/Watchlist";
-import { FOCUS_COLOR, formatSignedPct } from "@/lib/ui";
-import { formatCompact, formatPrice, type MarketKey } from "@/lib/market";
+import { FOCUS_COLOR } from "@/lib/ui";
+import { type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
+import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
+import { IntegrationStatusPills } from "@/components/IntegrationStatusPills";
+import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
 import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
+import { MarketStructureResearchPanel } from "@/components/panels/MarketStructureResearchPanel";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 
 const CLOCKS = [
@@ -33,19 +36,11 @@ function formatZone(date: Date, zone: string): string {
   }).format(date);
 }
 
-export function TerminalShell({
-  initialSnapshot,
-  demoReason: demoReasonProp = null,
-}: {
-  initialSnapshot: MarketSnapshot;
-  demoReason?: string | null;
-}) {
+export function TerminalShell({ initialSnapshot, unavailableReason: unavailableReasonProp = null }: { initialSnapshot: MarketSnapshot; unavailableReason?: string | null }) {
   const [snapshot, setSnapshot] = useState<MarketSnapshot>(initialSnapshot);
   // Derived from the live payload so a refresh/recovery that changes the
   // database state also changes the banner and footer — never stale labels.
-  const [demoReason, setDemoReason] = useState<string | null>(
-    initialSnapshot.dataOrigin === "demo-synthetic" ? (demoReasonProp ?? "database unavailable") : null,
-  );
+  const [unavailableReason, setUnavailableReason] = useState<string | null>(unavailableReasonProp ?? null);
   const [selectedSymbol, setSelectedSymbol] = useState(
     initialSnapshot.instruments.find((item) => item.market === "gold")?.symbol ??
       initialSnapshot.instruments[0]?.symbol ??
@@ -53,10 +48,10 @@ export function TerminalShell({
   );
   const [selectedMarket, setSelectedMarket] = useState<MarketKey>("gold");
   const [scanning, setScanning] = useState(false);
-  const [autoScan, setAutoScan] = useState(true);
+  const [autoScan, setAutoScan] = useState(false);
   const [drawerAgent, setDrawerAgent] = useState<number | null>(null);
   const [now, setNow] = useState<Date | null>(null);
-  const [connection, setConnection] = useState<"simulated" | "stale" | "offline">("simulated");
+  const [connection, setConnection] = useState<"available" | "stale" | "offline" | "unavailable">("unavailable");
   const [backend, setBackend] = useState<BackendSnapshot | null>(null);
   const [researchBars, setResearchBars] = useState<ResearchBarsResult | null>(null);
   const scanningRef = useRef(false);
@@ -82,20 +77,14 @@ export function TerminalShell({
     const poll = async () => {
       try {
         const response = await fetch("/api/market", { signal: controller.signal, cache: "no-store" });
-        if (!response.ok) throw new Error("snapshot failed");
-        const payload = (await response.json()) as MarketSnapshot & { demo?: boolean; demoReason?: string | null };
+        const payload = (await response.json()) as MarketSnapshot & { unavailable?: boolean; reason?: string | null };
         if (cancelled) return;
         setSnapshot(payload);
-        // Keep the demo banner and data-origin labels in sync with each poll.
-        setDemoReason(
-          payload.dataOrigin === "demo-synthetic"
-            ? (payload.demoReason ?? "database unavailable")
-            : null,
-        );
-        setConnection("simulated");
+        setUnavailableReason(payload.unavailable ? (payload.reason ?? "Market data unavailable") : null);
+        setConnection(payload.unavailable || payload.dataOrigin === "provider-unavailable" ? "unavailable" : "available");
       } catch (error) {
         if ((error as Error).name === "AbortError" || cancelled) return;
-        setConnection((current) => (current === "simulated" ? "stale" : "offline"));
+        setConnection((current) => (current === "available" ? "stale" : "offline"));
       }
     };
 
@@ -137,8 +126,13 @@ export function TerminalShell({
     const controller = new AbortController();
     const check = async () => {
       try {
-        const response = await fetch("/api/research-bars", { signal: controller.signal, cache: "no-store" });
-        if (response.ok && !cancelled) setResearchBars((await response.json()) as ResearchBarsResult);
+        const response = await fetch(
+          "/api/research-bars?symbols=BTCUSD,ETHUSD,SOLUSD,BNBUSD&interval=4h",
+          { signal: controller.signal, cache: "no-store" },
+        );
+        if (response.ok && !cancelled) {
+          setResearchBars((await response.json()) as ResearchBarsResult);
+        }
       } catch {
         /* optional research feed; never break the terminal */
       }
@@ -152,8 +146,9 @@ export function TerminalShell({
     };
   }, []);
 
+
   const runScan = useCallback(async () => {
-    if (scanningRef.current) return;
+    if (scanningRef.current || unavailableReason !== null) return;
     scanningRef.current = true;
     setScanning(true);
     try {
@@ -170,14 +165,14 @@ export function TerminalShell({
         consensus: payload.consensus.length > 0 ? payload.consensus : previous.consensus,
         asOf: new Date().toISOString(),
       }));
-      setConnection("simulated");
+      setConnection("unavailable");
     } catch (error) {
       console.error(error);
     } finally {
       scanningRef.current = false;
       setScanning(false);
     }
-  }, []);
+  }, [unavailableReason]);
 
   const scanRef = useRef(runScan);
 
@@ -186,12 +181,12 @@ export function TerminalShell({
   }, [runScan]);
 
   useEffect(() => {
-    if (!autoScan) return;
+    if (!autoScan || unavailableReason !== null) return;
     const timer = setInterval(() => {
       void scanRef.current();
     }, 11_000);
     return () => clearInterval(timer);
-  }, [autoScan]);
+  }, [autoScan, unavailableReason]);
 
   const handleSelectInstrument = useCallback((instrument: InstrumentView) => {
     setSelectedSymbol(instrument.symbol);
@@ -206,12 +201,6 @@ export function TerminalShell({
     },
     [snapshot.instruments],
   );
-
-  const agentCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const row of snapshot.agents.byFocus) counts[row.focus] = row.count;
-    return counts;
-  }, [snapshot.agents.byFocus]);
 
   const sessionStatus = snapshot.sessions;
   const activeSessions = sessionStatus.filter((session) => session.status === "open").length;
@@ -242,7 +231,7 @@ export function TerminalShell({
                   MARKET MIND <span className="text-iris">AI</span><span className="ml-1 text-aqua/70">Ω</span>
                 </h1>
                 <p className="mt-1 hidden font-mono text-[8px] tracking-[0.2em] text-muted uppercase sm:block">
-                  550-agent multi-market intelligence terminal
+                  multi-market research terminal
                 </p>
               </div>
             </div>
@@ -278,31 +267,26 @@ export function TerminalShell({
                   backend {backend?.status ?? "checking"}
                 </span>
               </div>
-              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Only active, scanning and debating profiles count as online. The rest are generated profiles, not autonomous agents.">
+              <IntegrationStatusPills integrations={backend?.integrations} />
+              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Agent records are shown only when loaded from a verified source.">
                 <span className="relative flex h-1.5 w-1.5">
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint opacity-70" />
                   <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-mint" />
                 </span>
                 <span className="font-mono text-[9px] tracking-[0.12em] text-ink/80">
-                  {(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} ONLINE / {snapshot.agents.total.toLocaleString()} PROFILES
+                  {unavailableReason !== null ? "AGENT DATA UNAVAILABLE" : `${snapshot.agents.total.toLocaleString()} AGENT RECORDS`}
                 </span>
               </div>
               <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 md:flex">
                 <span
                   className="h-1.5 w-1.5 rounded-full"
                   style={{
-                    background: connection === "offline" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#a78bfa",
+                    background: connection === "offline" || connection === "unavailable" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#5fe6a6",
                     boxShadow: `0 0 8px ${connection === "offline" ? "#fd7f95" : connection === "stale" ? "#fbbf24" : "#a78bfa"}`,
                   }}
                 />
                 <span className="font-mono text-[8.5px] tracking-[0.14em] text-muted uppercase">
-                  {connection === "offline"
-                    ? "offline · retrying"
-                    : connection === "stale"
-                      ? "stale feed · resyncing"
-                      : demoReason !== null
-                        ? "demo feed · synthetic"
-                        : "simulated feed"}
+                  {connection === "offline" ? "offline · retrying" : connection === "stale" ? "stale feed · resyncing" : connection === "unavailable" ? "market data unavailable" : "provider data available"}
                 </span>
               </div>
               <div className="hidden rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:block">
@@ -314,10 +298,10 @@ export function TerminalShell({
               <button
                 type="button"
                 onClick={runScan}
-                disabled={scanning}
+                disabled={scanning || unavailableReason !== null}
                 className="group relative overflow-hidden rounded-sm border border-iris/50 bg-gradient-to-b from-iris/20 to-iris/5 px-2.5 py-[7px] font-mono text-[9px] tracking-[0.16em] text-iris-bright uppercase transition-all hover:border-iris hover:shadow-[0_0_24px_-6px_rgba(242,196,107,0.6)] disabled:opacity-60"
               >
-                {scanning ? "scanning…" : demoReason !== null ? "simulate swarm" : "deploy swarm"}
+                {scanning ? "checking…" : "refresh research"}
               </button>
             </div>
           </div>
@@ -325,12 +309,12 @@ export function TerminalShell({
         <TickerTape instruments={snapshot.instruments} />
       </header>
 
-      {demoReason !== null && (
+      {unavailableReason !== null && (
         <div
           role="status"
           className="sticky top-[57px] z-30 border-b border-amber-400/30 bg-amber-400/10 px-3 py-2 text-center font-mono text-[9px] uppercase tracking-[0.14em] text-amber-200"
         >
-          read-only demo mode · database unavailable · synthetic sample data · not live market data
+          market data unavailable · {unavailableReason} · no values published
         </div>
       )}
 
@@ -338,29 +322,32 @@ export function TerminalShell({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="rounded-sm border border-iris/30 bg-iris/[0.07] px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.16em] text-iris uppercase">
-              research · simulated data
+              read-only research
             </span>
             <span className="font-mono text-[8.5px] tracking-[0.12em] text-muted uppercase">
-              gold · silver · crude · forex · usa · india · crypto · 550 generated profiles
+              gold · silver · crude · forex · usa · india · crypto
             </span>
           </div>
           <div className="flex items-center gap-2 font-mono text-[8.5px] tracking-[0.1em] text-muted uppercase">
-            <span className="hidden sm:inline">snapshot {new Date(snapshot.asOf).toISOString().slice(11, 19)} utc</span>
+            <span className="hidden sm:inline">snapshot {snapshot.asOf === new Date(0).toISOString() ? "unavailable" : new Date(snapshot.asOf).toISOString().slice(11, 19) + " utc"}</span>
             <span className="text-line-bright">|</span>
             <span className="text-iris/80">market mind core v4.2.1</span>
           </div>
         </div>
 
-        {researchBars ? <ResearchBarStrip data={researchBars} /> : null}
-
         <MarketStrip
           sessions={snapshot.sessions}
           instruments={snapshot.instruments}
           consensus={snapshot.consensus}
-          agentCounts={agentCounts}
           selectedMarket={selectedMarket}
           onMarketChange={handleMarketChange}
         />
+
+        {researchBars ? <ResearchBarStrip data={researchBars} /> : null}
+        {researchBars ? <MarketStructureResearchPanel data={researchBars} /> : null}
+
+        <FiveMarketQuotes />
+        <ResearchSkillLibrary />
 
         <div className="grid grid-cols-12 gap-3">
           <div className="order-2 col-span-12 xl:order-1 xl:col-span-3">
@@ -385,7 +372,7 @@ export function TerminalShell({
               scanning={scanning}
               autoScan={autoScan}
               onToggleAutoScan={() => setAutoScan((value) => !value)}
-              demoMode={demoReason !== null}
+              unavailable={unavailableReason !== null}
             />
             <CoreTelemetry
               stats={snapshot.agents}
@@ -411,7 +398,7 @@ export function TerminalShell({
               scanning={scanning}
               autoScan={autoScan}
               onToggleAutoScan={() => setAutoScan((value) => !value)}
-              demoMode={demoReason !== null}
+              unavailable={unavailableReason !== null}
             />
           </div>
           <div className="col-span-12 lg:col-span-7">
@@ -421,12 +408,12 @@ export function TerminalShell({
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 py-3 font-mono text-[8.5px] tracking-[0.12em] text-muted/70 uppercase">
           <span>
-            market mind ai · {demoReason !== null ? "synthetic demo data (no database)" : "simulated market data"} · {(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} online / {snapshot.agents.total.toLocaleString()} generated profiles · <span className="text-muted/50">not live data · not verified performance · not investment advice</span>
+            market mind ai · {unavailableReason !== null ? "market data unavailable" : "provider observations"} · {snapshot.agents.total > 0 ? snapshot.agents.total.toLocaleString() : "agent records unavailable"} · <span className="text-muted/50">research only</span>
           </span>
           <span className="flex items-center gap-2">
-            <span className="text-mint/80">{(snapshot.agents.active + snapshot.agents.scanning + snapshot.agents.debating).toLocaleString()} simulated online states</span>
+            <span className="text-mint/80">{unavailableReason !== null ? "provider connection unavailable" : "provider availability pending"}</span>
             <span className="text-line-bright">/</span>
-            <span className="text-aqua/80">{snapshot.agents.totalSignals.toLocaleString()} signals logged</span>
+            <span className="text-aqua/80">{snapshot.agents.totalSignals > 0 ? `${snapshot.agents.totalSignals.toLocaleString()} signals logged` : "no verified signal records"}</span>
             <span className="text-line-bright">/</span>
             <span>render: reactive 3d swarm</span>
           </span>
@@ -440,87 +427,29 @@ export function TerminalShell({
 
 function AssetCard({ instrument, onOpenDesk }: { instrument: InstrumentView; onOpenDesk: () => void }) {
   const accent = FOCUS_COLOR[instrument.market] ?? "#a78bfa";
-  const positive = instrument.changePct >= 0;
-  const position = Math.max(
-    0,
-    Math.min(100, ((instrument.price - instrument.dayLow) / Math.max(0.0000001, instrument.dayHigh - instrument.dayLow)) * 100),
-  );
-
   return (
     <div className="panel overflow-hidden rounded-xl">
       <div className="flex items-center justify-between border-b border-line/70 px-3 py-2">
         <div className="flex items-center gap-1.5">
           <span className="h-3 w-[2px] rounded-full" style={{ background: accent, boxShadow: `0 0 8px ${accent}` }} />
-          <span className="font-mono text-[9.5px] tracking-[0.16em] text-ink/90 uppercase">Asset telemetry</span>
+          <span className="font-mono text-[9.5px] tracking-[0.16em] text-ink/90 uppercase">Asset reference</span>
         </div>
-        <button
-          type="button"
-          onClick={onOpenDesk}
-          className="font-mono text-[8px] tracking-[0.12em] uppercase"
-          style={{ color: accent }}
-        >
+        <button type="button" onClick={onOpenDesk} className="font-mono text-[8px] tracking-[0.12em] uppercase" style={{ color: accent }}>
           {instrument.market} desk ↗
         </button>
       </div>
-      <div className="px-3 py-2">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="font-mono text-[13px] font-medium tracking-wide text-ink">{instrument.symbol}</div>
-            <div className="font-mono text-[8.5px] tracking-[0.08em] text-muted uppercase">
-              {instrument.name} · {instrument.unit}
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="font-mono text-[15px] tabular-nums" style={{ color: positive ? "#9af0c8" : "#ffb0bb" }}>
-              {formatPrice(instrument.price, instrument.decimals)}
-            </div>
-            <div className="font-mono text-[9px] tabular-nums" style={{ color: positive ? "#5fe6a6" : "#fd7f95" }}>
-              {formatSignedPct(instrument.changePct)}
-            </div>
-          </div>
+      <div className="space-y-2 px-3 py-3">
+        <div>
+          <div className="font-mono text-[13px] font-medium tracking-wide text-ink">{instrument.symbol}</div>
+          <div className="font-mono text-[8.5px] tracking-[0.08em] text-muted uppercase">{instrument.name} · {instrument.unit}</div>
         </div>
-
-        <div className="mt-2 flex justify-end">
-          <Sparkline
-            data={instrument.sparkline}
-            color={positive ? "#5fe6a6" : "#fd7f95"}
-            width={240}
-            height={38}
-            className="w-full"
-          />
+        <div className="rounded-md border border-amber-400/25 bg-amber-400/[0.06] px-3 py-3">
+          <div className="font-mono text-[11px] font-semibold tracking-[0.12em] text-amber-200 uppercase">No verified quote</div>
+          <p className="mt-1 font-mono text-[9px] leading-relaxed text-muted">No provider-backed observation is currently available. Values will appear only after source and timestamp validation.</p>
         </div>
-
-        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[9px]">
-          <Row label="Open" value={formatPrice(instrument.prevClose, instrument.decimals)} />
-          <Row label="Volume" value={formatCompact(instrument.volume)} />
-          <Row label="High" value={formatPrice(instrument.dayHigh, instrument.decimals)} valueColor="#5fe6a6" />
-          <Row label="Low" value={formatPrice(instrument.dayLow, instrument.decimals)} valueColor="#fd7f95" />
-        </div>
-
-        <div className="mt-2">
-          <div className="flex items-center justify-between font-mono text-[8px] tracking-[0.1em] text-muted/80 uppercase">
-            <span>session low</span>
-            <span>session high</span>
-          </div>
-          <div className="relative mt-1 h-[3px] w-full rounded-full bg-gradient-to-r from-rose/40 via-line to-mint/40">
-            <span
-              className="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-void"
-              style={{ left: `${position}%`, background: accent, boxShadow: `0 0 8px ${accent}` }}
-            />
-          </div>
-        </div>
+        <div className="font-mono text-[8px] tracking-[0.1em] text-muted/70 uppercase">Price, change, volume and OHLC values remain hidden until a provider observation is verified.</div>
       </div>
     </div>
   );
 }
 
-function Row({ label, value, valueColor }: { label: string; value: string; valueColor?: string }) {
-  return (
-    <div className="flex items-center justify-between border-b border-line/30 pb-0.5">
-      <span className="tracking-[0.08em] text-muted/80 uppercase">{label}</span>
-      <span className="tabular-nums" style={{ color: valueColor ?? "rgba(232,236,245,0.85)" }}>
-        {value}
-      </span>
-    </div>
-  );
-}

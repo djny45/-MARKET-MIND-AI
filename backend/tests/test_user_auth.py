@@ -69,10 +69,12 @@ class UserAuthTests(unittest.TestCase):
             "username": "other", "password_hash": self.password_hash, "role": "admin"
         }]))
         self.assertIsNone(user_auth.get_user_session(session["session_token"], removed))
-        # No configured users at all: keep the stored role as a safe fallback.
+        # No configured users at all (last admin removed / list unparseable):
+        # fail closed — the session is revoked, never honoured via stored role.
         fallback_env = {k: v for k, v in self.env.items() if k != "MARKET_MIND_USERS"}
-        fallback = user_auth.get_user_session(session["session_token"], fallback_env)
-        self.assertEqual(fallback["role"], "admin")
+        self.assertIsNone(user_auth.get_user_session(session["session_token"], fallback_env))
+        empty_env = dict(self.env, MARKET_MIND_USERS="[]")
+        self.assertIsNone(user_auth.get_user_session(session["session_token"], empty_env))
 
     def test_role_hierarchy(self):
         self.assertTrue(user_auth.role_allows("admin", "operator"))

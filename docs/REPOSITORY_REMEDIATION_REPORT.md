@@ -296,3 +296,31 @@ boundary unchanged.**
    ingestion stacks); coverage gates; SSRF redirect hardening on fixed-host
    adapters; Commodities (silver/crude) provider coverage remains
    quote-snapshot-only where unimplemented — never fabricated.
+
+## 12. Final status snapshot (2026-12-12,compact)
+
+`origin/main` still `6afaaa20`. **No PR below is merged; nothing deployed.**
+All are OPEN/draft/MERGEABLE at snapshot time. Full per-PR titles/SHAs in
+the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
+
+- **CI fully SUCCESS (9 checks):** #188, #189, #190, #191, #192, #193, #194,
+  #195, #196, #197, #198, #199, #201, #202.
+- **#200:** Backend initially **FAILED** — `test_sqlite_tuning` factory guard
+  flagged raw `sqlite3.connect` in new `db_migrations.py` (1,739 tests ran,
+  1 failure). Fixed by routing the backup destination through
+  `sqlite_tuning.connect` (local: 19 tests OK), pushed as `6795d768`;
+  CI rerun pending at snapshot time.
+- **#203:** Backend check still **pending** (all other checks SUCCESS).
+- **#204** (this report, stacked on #195): no quality checks reported yet.
+
+### Exact next three engineering tasks (priority order)
+1. Land the green, independent stack in safe order and rebase dependents:
+   #191/#188/#189 cleanups, #190 (before #159), #201 → #199, #203 → #193
+   rebase, #196/#197/#198/#200 (after its rerun is green)/#202. Human merge
+   approval required.
+2. Snapshot retirement steps 2–3: remove the import tree's CI audit step and
+   regenerated-lockfile path (after #199+#201), verify builds/audits with the
+   snapshot absent, then delete `motion-ai-3d-terminal-import/` in its own PR.
+3. Next `main.py` extraction domain (market-data routes) with
+   route-registration regression tests, preserving URLs/contracts/operation
+   IDs — small slices only.

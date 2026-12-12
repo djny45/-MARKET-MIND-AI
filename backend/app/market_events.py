@@ -15,7 +15,10 @@ from pathlib import Path
 from . import sqlite_tuning
 from .market_event_schemas import parse_market_event
 
-EVENT_TYPES = {"trade", "quote", "order_book_snapshot", "order_book_delta", "liquidation", "open_interest", "funding", "fx_rate"}
+EVENT_TYPES = {
+    "trade", "quote", "order_book_snapshot", "order_book_delta",
+    "liquidation", "open_interest", "funding", "fx_rate",
+}
 STATUSES = {"historical", "delayed", "end_of_day", "reference", "synthetic"}
 _ID = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
 
@@ -109,21 +112,22 @@ def _validate_payload(event_type, payload):
                 _number(level.get("price"), f"payload.{side}[{index}].price", 0, True)
                 _number(level.get("quantity"), f"payload.{side}[{index}].quantity", 0, True)
     elif event_type == "order_book_delta":
-        if p.get("side") not in {"bid", "ask"} or p.get("action") not in {"update", "delete"}:
-            raise ValueError("payload.side/action must be bid|ask and update|delete")
-        _number(p.get("price"), "payload.price", 0, True)
-        quantity = _number(p.get("quantity"), "payload.quantity", 0)
-        if p["action"] == "delete" and quantity != 0:
-            raise ValueError("delete delta quantity must be zero")
-        if p["action"] == "update" and quantity <= 0:
-            raise ValueError("update delta quantity must be greater than zero")
-    elif event_type == "liquidation":
-        if p.get("side", "unknown") not in {"long", "short", "unknown"}:
-            raise ValueError("payload.side must be long, short or unknown")
-        _number(p.get("price"), "payload.price", 0, True)
-        _number(p.get("quantity"), "payload.quantity", 0, True)
-        if not isinstance(p.get("currency"), str) or not p["currency"].strip():
-            raise ValueError("payload.currency is required")
+        previous = p.get("previous_sequence_number")
+        if isinstance(previous, bool) or not isinstance(previous, int) or previous < 0:
+            raise ValueError("payload.previous_sequence_number must be a non-negative integer")
+        for side in ("bids", "asks"):
+            levels = p.get(side, [])
+            if not isinstance(levels, list) or len(levels) > 5000:
+                raise ValueError(f"payload.{side} must be an array of at most 5000 updates")
+            seen = set()
+            for index, level in enumerate(levels):
+                if not isinstance(level, dict):
+                    raise ValueError(f"payload.{side}[{index}] must be an object")
+                price = _number(level.get("price"), f"payload.{side}[{index}].price", 0, True)
+                _number(level.get("quantity"), f"payload.{side}[{index}].quantity", 0)
+                if price in seen:
+                    raise ValueError(f"payload.{side} contains duplicate price levels")
+                seen.add(price)
     elif event_type == "open_interest":
         _number(p.get("value"), "payload.value", 0)
         if not isinstance(p.get("unit"), str) or not p["unit"].strip():
@@ -141,6 +145,14 @@ def _validate_payload(event_type, payload):
                 raise ValueError(f"payload.{field} is required")
         if p["base"].upper() == p["quote"].upper():
             raise ValueError("FX base and quote currencies must differ")
+    elif event_type == "liquidation":
+        _number(p.get("price"), "payload.price", 0, True)
+        _number(p.get("quantity"), "payload.quantity", 0, True)
+        # Two importer conventions are accepted: exchange-native long/short
+        # and generic buy/sell. Both are stored verbatim for attribution.
+        side = p.get("side")
+        if side not in {"long", "short", "buy", "sell"}:
+            raise ValueError("payload.side must be long, short, buy or sell")
     return p
 
 

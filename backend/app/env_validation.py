@@ -59,6 +59,16 @@ def allowed_origins(environ: Mapping[str, str] | None = None) -> list[str]:
     ]
 
 
+def cors_origins(environ: Mapping[str, str] | None = None) -> list[str]:
+    """Origins safe to hand to a credentialed CORS middleware.
+
+    Any entry containing ``*`` is dropped fail-closed: a credentialed
+    wildcard would let any site read authenticated responses. Validation
+    still reports the wildcard separately via :func:`allowed_origins`.
+    """
+    return [origin for origin in allowed_origins(environ) if "*" not in origin]
+
+
 def cookie_settings(environ: Mapping[str, str] | None = None) -> dict[str, Any]:
     """Return the cookie attributes used for session and CSRF cookies."""
     env = dict(os.environ if environ is None else environ)
@@ -104,6 +114,22 @@ def validate_environment(environ: Mapping[str, str] | None = None) -> dict[str, 
             issues.append("API_AUTH_REQUIRED must be true in production/strict mode")
         if not token_long_enough:
             issues.append("API_AUTH_TOKEN must be at least 32 characters in production/strict mode")
+
+    # Per-user auth with no parseable users can never log anyone in (and,
+    # after the session fail-closed fix, revokes every existing session).
+    # Surface it in every mode; require an admin specifically in strict mode.
+    if truthy(env.get("MARKET_MIND_USER_AUTH", "")):
+        from .user_auth import load_users
+
+        configured_users = load_users(env)
+        if not configured_users:
+            issues.append(
+                "MARKET_MIND_USER_AUTH is true but MARKET_MIND_USERS has no valid users"
+            )
+        elif strict and not any(u["role"] == "admin" for u in configured_users.values()):
+            issues.append(
+                "MARKET_MIND_USER_AUTH strict mode requires at least one admin user"
+            )
 
     origins = allowed_origins(env)
     if not origins:
@@ -182,6 +208,7 @@ __all__ = [
     "attested_data_sources",
     "allowed_origins",
     "cookie_settings",
+    "cors_origins",
     "enforce_environment",
     "is_strict",
     "origin_required",

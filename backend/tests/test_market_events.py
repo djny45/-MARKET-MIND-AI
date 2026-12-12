@@ -117,25 +117,28 @@ class HistoricalMarketEventTests(unittest.TestCase):
 
     def test_order_book_delta_and_liquidation_are_stored_with_quality(self):
         delta = event("order_book_delta", {
-            "side": "bid", "action": "update", "price": 60000, "quantity": 0.5,
+            "previous_sequence_number": 7,
+            "bids": [{"price": 60000, "quantity": 0.5}],
+            "asks": [{"price": 60010, "quantity": 0}],
         }, "delta-1")
         delta["quality"] = {"fixture": True, "sequence_complete": False}
         liquidation = event("liquidation", {
-            "side": "unknown", "price": 59900, "quantity": 0.3, "currency": "USDT",
+            "side": "buy", "price": 59900, "quantity": 0.3, "currency": "USDT",
         }, "liq-1")
         result = store_market_events([delta, liquidation])
         self.assertEqual(result["inserted"], 2)
         found = query_market_events(instrument_id="crypto:venue:BTCUSDT", limit=10)
         by_id = {item["event_id"]: item for item in found["events"]}
         self.assertEqual(by_id["delta-1"]["quality"]["sequence_complete"], False)
-        self.assertEqual(by_id["delta-1"]["payload"]["action"], "update")
-        self.assertEqual(by_id["liq-1"]["payload"]["side"], "unknown")
+        self.assertEqual(by_id["delta-1"]["payload"]["previous_sequence_number"], 7)
+        self.assertEqual(by_id["liq-1"]["payload"]["side"], "buy")
 
     def test_invalid_order_book_delta_is_rejected(self):
         item = event("order_book_delta", {
-            "side": "bid", "action": "delete", "price": 100, "quantity": 1,
+            "previous_sequence_number": 3,
+            "bids": [{"price": 100, "quantity": 1}, {"price": 100, "quantity": 2}],
         }, "delta-invalid")
-        with self.assertRaisesRegex(ValueError, "delete delta quantity"):
+        with self.assertRaisesRegex(ValueError, "duplicate price"):
             store_market_events([item])
 
     def test_timezone_is_mandatory_and_sequence_nonnegative(self):

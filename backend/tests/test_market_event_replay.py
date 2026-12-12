@@ -33,9 +33,18 @@ class MarketEventSchemaTests(unittest.TestCase):
     def test_order_book_delta_update_and_delete_contract(self):
         base = trade("d-1", 1, 1)
         base["event_type"] = "order_book_delta"
-        base["payload"] = {"side": "bid", "action": "update", "price": 100, "quantity": 2}
-        self.assertEqual(parse_market_event(base).payload.quantity, 2)
-        base["payload"] = {"side": "bid", "action": "delete", "price": 100, "quantity": 1}
+        base["payload"] = {
+            "previous_sequence_number": 0,
+            "bids": [{"price": 100, "quantity": 2}],
+            "asks": [{"price": 101, "quantity": 0}],
+        }
+        parsed = parse_market_event(base)
+        self.assertEqual(parsed.payload.bids[0].quantity, 2)
+        self.assertEqual(parsed.payload.asks[0].quantity, 0)
+        base["payload"] = {
+            "previous_sequence_number": 0,
+            "bids": [{"price": 100, "quantity": 1}, {"price": 100, "quantity": 2}],
+        }
         with self.assertRaises(ValueError):
             parse_market_event(base)
 

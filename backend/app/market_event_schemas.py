@@ -50,28 +50,37 @@ class OrderBookSnapshotPayload(EventPayload):
     asks: list[BookLevel] = Field(min_length=1, max_length=5000)
 
 
-class OrderBookDeltaPayload(EventPayload):
-    side: Literal["bid", "ask"]
-    action: Literal["update", "delete"]
+class DeltaBookLevel(StrictModel):
+    # Delta levels may carry quantity 0 (level removal), unlike snapshots.
     price: float = Field(gt=0, allow_inf_nan=False)
     quantity: float = Field(ge=0, allow_inf_nan=False)
 
-    @field_validator("quantity")
+
+class OrderBookDeltaPayload(EventPayload):
+    # Consolidated onto the live market_events contract (array form):
+    # previous_sequence_number plus per-side level updates, duplicate
+    # prices within a side rejected. Supersedes this branch's original
+    # single-side action form.
+    previous_sequence_number: int = Field(ge=0)
+    bids: list[DeltaBookLevel] = Field(default_factory=list, max_length=5000)
+    asks: list[DeltaBookLevel] = Field(default_factory=list, max_length=5000)
+
+    @field_validator("bids", "asks")
     @classmethod
-    def delete_has_zero_quantity(cls, value, info):
-        action = info.data.get("action")
-        if action == "delete" and value != 0:
-            raise ValueError("delete delta quantity must be zero")
-        if action == "update" and value <= 0:
-            raise ValueError("update delta quantity must be greater than zero")
+    def no_duplicate_prices(cls, value):
+        prices = [level.price for level in value]
+        if len(set(prices)) != len(prices):
+            raise ValueError("duplicate price levels")
         return value
 
 
 class LiquidationPayload(EventPayload):
-    side: Literal["long", "short", "unknown"] = "unknown"
+    # Consolidated onto the live contract: exchange-native long/short and
+    # generic buy/sell sides are accepted verbatim; currency optional.
+    side: Literal["long", "short", "buy", "sell"]
     price: float = Field(gt=0, allow_inf_nan=False)
     quantity: float = Field(gt=0, allow_inf_nan=False)
-    currency: str = Field(min_length=1, max_length=16)
+    currency: str | None = Field(default=None, max_length=16)
 
 
 class FundingPayload(EventPayload):

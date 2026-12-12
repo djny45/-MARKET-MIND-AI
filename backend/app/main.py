@@ -7,8 +7,8 @@ from .rate_limit import RateLimitMiddleware
 from .distributed_rate_limit import DistributedRateLimitMiddleware, client_key
 from . import login_guard
 from .env_validation import (
-    attested_data_sources, enforce_environment, trusted_proxy_settings,
-    validate_environment,
+    attested_data_sources, cors_origins, enforce_environment,
+    trusted_proxy_settings, validate_environment,
 )
 from .audit_events import audit_log, record_authorization_decision
 from .authorization import (
@@ -27,13 +27,13 @@ from .user_session_middleware import (
     clear_session_cookies,
     set_session_cookies,
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Any, Literal
 import hashlib
 import json
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
-from .workflow import NODE_TYPES, execute_workflow
+from .workflow import execute_workflow
 from .workers import list_workers
 from .worker_runtime import worker_runtime_status
 from .worker_memory import append_memory, read_memory, recall_memory, review_learning_candidate, list_learning_candidates, recall_approved_learning_candidates, review_improvement_proposal, list_improvement_proposals
@@ -51,7 +51,7 @@ from .research_quality_eval import evaluate_research_draft
 from .research_evidence_audit import audit_evidence
 from .research_citation_audit import audit_claim_citations
 from .research_benchmark import run_offline_research_benchmark
-from .skill_catalog import list_skills, load_skill, build_skill_protocol
+from .skill_catalog import load_skill, build_skill_protocol
 from .n8n_workflow_validation import validate_n8n_workflow
 from .n8n_workflow_lifecycle import submit_agent_workflow_draft, get_agent_workflow_draft, list_agent_workflow_drafts, record_agent_workflow_review
 from .n8n_workflow_authoring import generate_n8n_workflow
@@ -65,16 +65,21 @@ from .github_research_chunking import chunk_research_text
 from .github_research_quality import score_source_evidence
 from .github_research_review_bundle import build_review_bundle
 from .landing_page_builder import build_landing_page
-from .markets import market_catalog
-from .instruments import search_instruments
-from .instrument_master import search_instrument_master, sync_reference_catalogue, register_provider_identifier
-from .pipeline import system_capabilities
+from .four_market_terminal import (
+ cached_terminal_snapshot, clear_cache as clear_terminal_cache,
+ summarize_terminal,
+)
+from .market_quotes import MARKET_GROUPS as TERMINAL_MARKET_GROUPS, freshness_legend
+from .provider_adapters import adapter_manifest
 from .news import ingest_news
 from . import social_sources
 from pathlib import Path
 from urllib.parse import urlparse
 from . import indicators
+from .market_structure import analyze_market_structure
 from .volume_indicators import calculate_volume_indicators
+from .orderflow_research import aggregate_trade_footprint, order_book_imbalance
+from .binance_public_feed import BinancePublicTradeFeed
 from .liquidity_indicators import calculate_volume_profile
 from .performance import performance_metrics
 from . import workspace
@@ -82,14 +87,22 @@ from .market_data import (
     SyntheticFixtureAdapter, MarketDataBatch, status_allowed_for_source,
 )
 from .yahoo_finance_adapter import YahooFinanceAdapter
-from .market_data_validation import validate_market_data_payload
+from .four_market_bars import (
+    IngestionError as FourMarketIngestionError,
+    ingest_bars as ingest_four_market_bars,
+    interval_support as four_market_interval_support,
+)
+from .provider_policy import LIMITER as PROVIDER_LIMITER
 from . import market_store
 from .market_events import store_market_events, query_market_events
 from .market_event_quality import diagnose_market_events
 from .agent_network import publish_message, read_messages, network_topology
 from .agent_collaboration import build_collaboration_brief
 from .agent_council_api import router as agent_council_router
-from .trade_flow import build_trade_flow_buckets
+from .trade_flow import (
+    build_trade_flow_buckets, build_market_flow_summary,
+    build_visual_trade_dots, build_liquidation_summary,
+)
 from .cross_market_correlation import build_cross_market_correlation
 from . import watchlist
 from .model_registry import list_model_integrations
@@ -105,7 +118,7 @@ from .historical_quality import build_historical_quality_diagnostics
 from .source_comparison import compare_source_observations
 from .research_export import build_research_evidence_bundle
 from .research_export_compare import compare_research_exports
-import json
+
 import os
 import uuid
 from fastapi.responses import Response
@@ -120,7 +133,24 @@ async def lifespan(app: FastAPI):
   metadata={"strict_mode": report["strict_mode"], "issue_count": len(report["issues"])},
  )
  recover_stale_tasks_on_startup()
- yield
+ # The platform policy is research-only: do not initialize virtual portfolios,
+ # register paper-trading routes, or start a simulated execution loop.
+ app.state.paper_broker = None
+ app.state.paper_trader = None
+ public_feed = None
+ if os.getenv("BINANCE_PUBLIC_FEED_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}:
+  try:
+   public_feed = BinancePublicTradeFeed()
+   public_feed.start()
+  except Exception as exc:
+   # Public data is optional; a feed failure must not prevent research API startup.
+   app.state.binance_public_feed_startup_error = type(exc).__name__
+ app.state.binance_public_feed = public_feed
+ try:
+  yield
+ finally:
+  if public_feed is not None:
+   await public_feed.stop()
 
 
 app = FastAPI(
@@ -130,16 +160,17 @@ app = FastAPI(
  lifespan=lifespan,
 )
 app.add_middleware(ResearchAPIAuthMiddleware)
+# Starlette runs the most recently added middleware first. Rate limiting must
+# wrap session enforcement so rejected auth/CSRF/origin attempts are counted;
+# health/ready and OPTIONS remain exempt inside both limiters.
+app.add_middleware(UserSessionAuthMiddleware)
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(DistributedRateLimitMiddleware)
-app.add_middleware(UserSessionAuthMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 # Keep browser origins explicit using a comma-separated allowlist.
-_frontend_origins = [
-    origin.strip().rstrip("/")
-    for origin in os.getenv("FRONTEND_ORIGINS", "http://localhost:5173").split(",")
-    if origin.strip()
-]
+# cors_origins drops any wildcard entry fail-closed: credentialed CORS must
+# never reflect arbitrary origins (validation reports wildcards separately).
+_frontend_origins = cors_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_frontend_origins,
@@ -212,10 +243,6 @@ class ResearchOrchestrationRequest(BaseModel):
  evidence_claims: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
  citation_claims: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
  source_registry: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
-
-class ResearchSynthesisRequest(BaseModel):
- research: dict[str, Any]
-
 
 class ResearchQualityEvaluationRequest(BaseModel):
  draft: str = Field(min_length=1, max_length=20000)
@@ -337,12 +364,37 @@ class IndicatorRequest(BaseModel):
  values: list[float] = Field(min_length=2)
  period: int = Field(default=14, ge=1, le=10000)
 
+
+class MarketStructureRequest(BaseModel):
+ high: list[float] = Field(min_length=3, max_length=10000)
+ low: list[float] = Field(min_length=3, max_length=10000)
+ close: list[float] = Field(min_length=3, max_length=10000)
+ swing_length: int = Field(default=3, ge=1, le=100)
+
+ @model_validator(mode="after")
+ def validate_equal_lengths(self):
+  if len({len(self.high), len(self.low), len(self.close)}) != 1:
+   raise ValueError("high, low, and close must have equal lengths")
+  return self
+
 class VolumeIndicatorRequest(BaseModel):
  high: list[float] = Field(min_length=2, max_length=10000)
  low: list[float] = Field(min_length=2, max_length=10000)
  close: list[float] = Field(min_length=2, max_length=10000)
  volume: list[float] = Field(min_length=2, max_length=10000)
  period: int = Field(default=20, ge=1, le=10000)
+
+
+class OrderFlowFootprintRequest(BaseModel):
+ trades: list[dict[str, Any]] = Field(min_length=1, max_length=50000)
+ price_tick: float = Field(gt=0, le=1000000)
+ bucket_seconds: int = Field(default=60, ge=1, le=86400)
+
+
+class OrderBookImbalanceRequest(BaseModel):
+ bids: list[list[float]] = Field(min_length=1, max_length=1000)
+ asks: list[list[float]] = Field(min_length=1, max_length=1000)
+ depth_levels: int = Field(default=10, ge=1, le=1000)
 
 
 class LiquidityProfileRequest(BaseModel):
@@ -356,14 +408,6 @@ class LiquidityProfileRequest(BaseModel):
 
 class WatchlistRequest(BaseModel):
  symbol: str = Field(min_length=1, max_length=32)
-
-
-class ProviderIdentifierRequest(BaseModel):
- instrument_id: str = Field(min_length=1, max_length=128)
- provider: str = Field(min_length=1, max_length=128)
- venue: str = Field(min_length=1, max_length=128)
- external_id: str = Field(min_length=1, max_length=128)
- identifier_type: str = Field(default="provider_symbol", min_length=1, max_length=128)
 
 
 class HistoricalCSVImportRequest(BaseModel):
@@ -421,7 +465,7 @@ class StagingConfigPatchRequest(BaseModel):
 
 class AgentResearchMessageRequest(BaseModel):
  agent_id: str = Field(min_length=1, max_length=96)
- market_group: Literal["india", "us", "crypto", "forex"]
+ market_group: Literal["india", "us", "crypto", "forex", "commodities"]
  topic: Literal["macro", "correlation", "volatility", "liquidity", "breadth", "event", "data_quality", "research_note", "regime"]
  instrument_id: str | None = Field(default=None, max_length=96)
  source_refs: list[str] = Field(default_factory=list, max_length=20)
@@ -502,12 +546,16 @@ async def login(request: Request):
   raise HTTPException(status_code=400, detail="Invalid JSON body") from exc
  if not isinstance(body, dict):
   raise HTTPException(status_code=400, detail="Invalid login body")
+ content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+ if content_type != "application/json":
+  raise HTTPException(status_code=415, detail="Content-Type must be application/json")
  username = str(body.get("username", ""))
  client = client_ip(request)
  allowed, retry_after = login_guard.check_login(username, client)
  if not allowed:
-  audit_log.record("authentication", None, "/api/auth/login", "login", "throttled",
-                   metadata={"retry_after_seconds": retry_after})
+  audit_log.record("authentication", safe_actor({"username": username, "role": "unauthenticated"}),
+                   "/api/auth/login", "login", "throttled",
+                   metadata={"attempted_username": username, "retry_after_seconds": retry_after})
   raise HTTPException(
    status_code=429,
    detail="Too many failed login attempts; retry later",
@@ -516,8 +564,10 @@ async def login(request: Request):
  identity = user_auth.authenticate(username, str(body.get("password", "")))
  if identity is None:
   outcome = login_guard.record_login_failure(username, client)
-  audit_log.record("authentication", None, "/api/auth/login", "login", "denied",
-                   metadata={"failures": outcome["failures"],
+  audit_log.record("authentication", safe_actor({"username": username, "role": "unauthenticated"}),
+                   "/api/auth/login", "login", "denied",
+                   metadata={"attempted_username": username,
+                             "failures": outcome["failures"],
                              "locked_for_seconds": outcome["locked_for"]})
   raise HTTPException(status_code=401, detail="Invalid credentials")
  login_guard.record_login_success(username, client)
@@ -585,31 +635,260 @@ def system_configuration(_principal: Any = Depends(require_user_role("admin"))):
  return validate_environment()
 
 
+DEFAULT_BACKUP_MAX_AGE_SECONDS = 90000
+
+
+def _backup_max_age_seconds() -> int:
+  """Return the configured backup freshness threshold (seconds).
+
+  Invalid or non-positive values fall back to the default so a malformed
+  operator setting cannot silently make every backup look fresh.
+  """
+  try:
+   value = int(os.getenv("MARKET_MIND_BACKUP_MAX_AGE_SECONDS", DEFAULT_BACKUP_MAX_AGE_SECONDS))
+  except (TypeError, ValueError):
+   return DEFAULT_BACKUP_MAX_AGE_SECONDS
+  return value if 1 <= value <= 31536000 else DEFAULT_BACKUP_MAX_AGE_SECONDS
+
+
 @app.get("/api/backup/status")
 def backup_status(_principal: Any = Depends(require_user_role("admin"))):
-  """Report non-secret backup inventory; no restore or secret values are exposed."""
+  """Report non-secret backup inventory and freshness; no restore or secret values."""
   directory = Path(os.getenv("MARKET_MIND_BACKUP_DIR", "./data/backups"))
+  paths = sorted(directory.glob("*.db")) if directory.is_dir() else []
   backups = []
-  if directory.is_dir():
-   for path in sorted(directory.glob("*.db"))[:50]:
-    backups.append({
-     "name": path.name,
-     "bytes": path.stat().st_size,
-     "sha256_sidecar": path.with_suffix(path.suffix + ".sha256").is_file(),
-     "manifest": path.with_suffix(path.suffix + ".json").is_file(),
-    })
+  for path in paths[:50]:
+   backups.append({
+    "name": path.name,
+    "bytes": path.stat().st_size,
+    "sha256_sidecar": path.with_suffix(path.suffix + ".sha256").is_file(),
+    "manifest": path.with_suffix(path.suffix + ".json").is_file(),
+   })
+  max_age_seconds = _backup_max_age_seconds()
+  newest_mtime = max((path.stat().st_mtime for path in paths), default=None)
+  newest_age_seconds = (
+   max(0, int(datetime.now(timezone.utc).timestamp() - newest_mtime))
+   if newest_mtime is not None else None
+  )
+  if newest_age_seconds is None:
+   state = "never_run"
+  elif newest_age_seconds > max_age_seconds:
+   state = "stale"
+  else:
+   state = "ok"
   return {
-   "status": "ok", "directory": str(directory),
-   "backup_count": len(list(directory.glob("*.db"))) if directory.is_dir() else 0,
+   "status": "missing" if state == "never_run" else state,
+   "directory": str(directory),
+   "backup_count": len(paths),
+   "freshness": {
+    "state": state,
+    "newest_age_seconds": newest_age_seconds,
+    "max_age_seconds": max_age_seconds,
+   },
    "backups": backups,
-   "note": "Inventory only; integrity verification requires the local recovery scripts.",
+   "note": "Inventory and file-mtime freshness only; integrity verification requires local recovery scripts.",
   }
 
 
-@app.get("/api/health")
-def health():
- return {"status":"ok","service":"market-mind-ai","mode":"research-only",
-  "paper_trading":False,"broker_execution":False}
+@app.get("/api/daily/schedule")
+def daily_schedule(_principal: Any = Depends(require_user_role("operator"))):
+ """Persistent daily schedule state from the existing database."""
+ from .daily_intelligence import schedule_status
+
+ return schedule_status()
+
+
+@app.post("/api/daily/schedule/enable")
+def daily_schedule_enable(request: dict[str, Any],
+                          _principal: Any = Depends(require_user_role("operator"))):
+ from .daily_intelligence import set_schedule_enabled
+
+ return set_schedule_enabled(bool(request.get("enabled", True)))
+
+
+@app.get("/api/daily/status")
+def daily_cycle_status(_principal: Any = Depends(require_user_role("analyst"))):
+ """Daily intelligence cycle status and archive summary."""
+ from .daily_intelligence import read_archive
+ from .zulip_notifier import status as zulip_status
+
+ archive = read_archive(limit=10)
+ return {
+  "mode": "daily_intelligence_research_cycle",
+  "cycle_version": "1.0.0",
+  "archived_cycles": len({row["cycle_id"] for row in archive["rows"]}),
+  "latest_cycles": archive["rows"][:10],
+  "zulip": zulip_status(),
+  "execution": {"broker_execution": False, "real_money": False},
+ }
+
+
+@app.post("/api/daily/run")
+def daily_cycle_run(request: dict[str, Any] | None = None,
+                    _principal: Any = Depends(require_user_role("operator"))):
+ """Run one bounded daily cycle; task execution remains with existing supervisor."""
+ from .daily_intelligence import run_daily_cycle
+
+ options = request or {}
+ try:
+  return run_daily_cycle(
+   date=options.get("date"),
+   publish_zulip=bool(options.get("publish_zulip", True)),
+   enqueue_tasks=bool(options.get("enqueue_tasks", False)),
+  )
+ except (ValueError, TypeError) as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/daily/archive")
+def daily_cycle_archive(cycle_id: str | None = None, limit: int = 50,
+                        _principal: Any = Depends(require_user_role("analyst"))):
+ """Read append-only daily archive revisions."""
+ from .daily_intelligence import read_archive
+
+ try:
+  return read_archive(cycle_id, limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/daily/compare")
+def daily_cycle_compare(cycle_id: str, previous_cycle_id: str,
+                        _principal: Any = Depends(require_user_role("analyst"))):
+ """Compare two archived daily cycles by content hash."""
+ from .daily_intelligence import compare_cycles
+
+ return compare_cycles(cycle_id, previous_cycle_id)
+
+
+@app.get("/api/communication/status")
+def communication_status(_principal: Any = Depends(require_user_role("operator"))):
+ """Redacted optional communication-layer status; no credentials exposed."""
+ from .zulip_notifier import status as zulip_status
+
+ return zulip_status()
+
+
+@app.post("/api/communication/notify")
+def communication_notify(request: dict[str, Any],
+                         _principal: Any = Depends(require_user_role("operator"))):
+ """Publish a validated research/ops notification to the optional layer."""
+ from .zulip_notifier import publish_research_update
+
+ try:
+  return publish_research_update(
+   stream=str(request.get("stream") or ""),
+   topic=str(request.get("topic") or ""),
+   message_type=str(request.get("message_type") or "note")[:64],
+   data_status=str(request.get("data_status") or "HISTORICAL"),
+   source=str(request.get("source") or "operator_api")[:120],
+   content=str(request.get("content") or ""),
+   agent_id=request.get("agent_id"), task_id=request.get("task_id"),
+   market=request.get("market"), evidence=list(request.get("evidence") or []),
+  )
+ except (ValueError, TypeError) as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/communication/flush")
+def communication_flush(_principal: Any = Depends(require_user_role("operator"))):
+ """Bounded retry of queued notifications; never blocks research."""
+ from .zulip_notifier import flush_queue
+
+ return flush_queue()
+
+
+@app.get("/api/ops/status")
+def ops_status(_principal: Any = Depends(require_user_role("operator"))):
+ """Report local operational health without secrets or host command execution.
+
+ Read-only: inspects the local ops directory (PID files, backup status file)
+ plus the persisted supervisor heartbeat. It never shells out, never returns
+ file contents, and never exposes credentials.
+ """
+ import shutil
+ from pathlib import Path as _Path
+
+ ops_dir = _Path(os.getenv("MARKET_MIND_OPS_DIR", "/home/jovyan/.market-mind-ops"))
+ run_dir = ops_dir / "run"
+
+ def _valid_pid(pid: int) -> bool:
+  return isinstance(pid, int) and not isinstance(pid, bool) and 0 < pid <= 2**31 - 1
+
+ def _alive(pid: int) -> bool:
+  if not _valid_pid(pid):
+   return False
+  try:
+   os.kill(pid, 0)
+  except ProcessLookupError:
+   return False
+  except PermissionError:
+   return True
+  except OverflowError:
+   return False
+  try:
+   state = (_Path(f"/proc/{pid}/stat").read_text().split(") ", 1)[1].split()[0])
+   return state != "Z"
+  except (OSError, IndexError):
+   return True
+
+ services = {}
+ for name in ("backend", "proxy", "supervisor", "backup_scheduler"):
+  pid_file = run_dir / f"{name}.pid"
+  pid = None
+  if pid_file.is_file():
+   try:
+    candidate = int(pid_file.read_text().strip())
+    pid = candidate if _valid_pid(candidate) else None
+   except (ValueError, OSError):
+    pid = None
+  services[name] = {"pid": pid, "running": bool(pid) and _alive(pid)}
+
+ loop_pid = None
+ lock = run_dir / "supervisor-loop.lock"
+ if lock.is_file():
+  try:
+   candidate = int(lock.read_text().strip())
+   loop_pid = candidate if _valid_pid(candidate) else None
+  except (ValueError, OSError):
+   loop_pid = None
+ if loop_pid is not None and not _alive(loop_pid):
+  loop_pid = None
+
+ backups = {"status": "unknown"}
+ status_file = ops_dir / "backups" / "scheduler-status.json"
+ if status_file.is_file():
+  try:
+   payload = json.loads(status_file.read_text())
+   backups = {
+    "status": payload.get("status"),
+    "run_at": payload.get("run_at"),
+    "restore_verified": (payload.get("restore_test") or {}).get("status") == "verified",
+   }
+  except (ValueError, OSError):
+   backups = {"status": "unreadable"}
+
+ disk = {}
+ try:
+  total, used, free = shutil.disk_usage(str(ops_dir))
+  disk = {"used_pct": round(used / total * 100, 1), "free_gb": round(free / 1024**3, 1)}
+ except OSError:
+  disk = {}
+
+ supervisor = agent_supervisor_status()
+ return {
+  "services": services,
+  "supervision_loop_pid": loop_pid,
+  "backups": backups,
+  "supervisor": {
+   "health": supervisor.get("supervisor_health"),
+   "status_counts": supervisor.get("status_counts"),
+   "heartbeat_age_seconds": (supervisor.get("supervisor_heartbeat") or {}).get("heartbeat_age_seconds"),
+  },
+  "disk": disk,
+  "execution": {"paper_trading": False, "broker_execution": False},
+  "secret_values_exposed": False,
+ }
 
 @app.get("/api/environment-validation")
 def environment_validation(_actor: Any = Depends(require_user_role("admin"))):
@@ -657,16 +936,8 @@ def delete_watchlist_symbol(symbol: str):
  return {"deleted": True, "symbol": normalized}
 
 
-@app.get("/api/audit/events")
-def audit_events(symbol: str | None = None, interval: str | None = None, limit: int = 100):
- """List recent market-data ingestion audit events."""
- if symbol is not None and (not symbol.strip() or len(symbol) > 32):
-  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
- if interval is not None and (not interval.strip() or interval not in SUPPORTED_INTERVALS):
-  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
- if limit < 1 or limit > 500:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
- return market_store.get_audit_events(symbol, interval, limit)
+# GET /api/audit/events lives in app/market_audit_routes.py (extracted
+# without contract changes).
 
 
 @app.get("/api/security/audit-events")
@@ -731,59 +1002,59 @@ class AutonomousResearchFixtureRequest(BaseModel):
  use_shared_ai: bool = False
 
 
-class MarketDataValidationRequest(BaseModel):
- payload: Any
-
-
-@app.post("/api/market-data/validate")
-def validate_market_data(request: MarketDataValidationRequest):
- """Return a structural validation report for a supplied market-data payload."""
- return validate_market_data_payload(request.payload)
-
-
-@app.get("/api/market-data/overview")
-def market_data_overview(limit: int = 200):
- """Summarize locally stored instrument and timeframe coverage."""
- if limit < 1 or limit > 500:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
- return market_store.get_market_overview(limit)
-
-
-@app.get("/api/market-data/lineage")
-def market_data_lineage(symbol: str, interval: str = "1h", limit: int = 5000):
- """Summarize stored observations by source and status."""
- if not symbol.strip() or len(symbol) > 32:
-  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
- if interval not in SUPPORTED_INTERVALS:
-  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
- if limit < 1 or limit > 5000:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 5000")
- return market_store.get_data_lineage(symbol, interval, limit)
-
-
-@app.get("/api/ready")
-def readiness():
- """Report whether required local storage is reachable, writable and not full."""
- database = market_store.database_readiness()
- storage = market_store.storage_headroom()
- ready = database["status"] == "ready" and storage["status"] != "critical"
- checks = {"database": database, "storage": storage}
- result = {
-  "status": "ready" if ready else "not_ready",
-  "service": "market-mind-ai",
-  "checks": checks,
-  "execution": {"paper_trading": False, "broker_execution": False},
- }
- if not ready:
-  raise HTTPException(status_code=503, detail={
-   "status": "not_ready", "checks": checks,
-  })
- return result
+# /api/market-data/validate, /overview and /lineage live in
+# app/market_data_routes.py (extracted without contract changes).
 
 
 @app.get("/api/providers/status")
 def provider_status():
- """Describe implemented provider availability without implying live connectivity."""
+ """Describe implemented provider availability without implying live connectivity.
+
+ This used to assert "no live provider" unconditionally. That stopped being
+ true once the attested public feed (``MARKET_MIND_ATTESTED_DATA_SOURCES``)
+ began storing live bars, and a hardcoded claim that contradicts the stored
+ data is worse than no claim at all. Report what is actually attested and in
+ the store, and stay conservative when nothing is attested.
+ """
+ attested = sorted(attested_data_sources())
+ live_sources: set[str] = set()
+ try:
+  with market_store._connect() as connection:
+   live_sources = {
+    row["source"] for row in connection.execute(
+     "SELECT DISTINCT source FROM market_bars WHERE status = 'live'")
+    if row["source"]
+   }
+ except Exception:
+  live_sources = set()
+
+ # A source only counts as live if it is both attested and present as live rows.
+ live = sorted(s for s in live_sources if s in attested)
+ adapters = adapter_manifest()["adapters"]
+ if live:
+  return {
+   "status": "live_provider_configured",
+   "live_providers": live,
+   "available_adapters": [{
+    "name": SyntheticFixtureAdapter.name,
+    "status": "available",
+    "data_status": "synthetic",
+    "purpose": "development and integration testing only",
+   }, *[{
+    "name": item["name"],
+    "status": "available",
+    "data_status": item["preferred_status"],
+    "market_group": item["market_group"],
+    "requires_attestation": item["requires_attestation"],
+    "purpose": "four-market normalized quote adapter",
+   } for item in adapters]],
+   "market_data_note": (
+    "Live bars in the local store come from operator-attested public source(s): "
+    + ", ".join(live)
+    + ". These are public exchange endpoints, not a licensed real-time feed; "
+    "no redistribution or execution-grade guarantee is implied."
+   ),
+  }
  return {
   "status": "no_live_provider_configured",
   "live_providers": [],
@@ -792,15 +1063,499 @@ def provider_status():
    "status": "available",
    "data_status": "synthetic",
    "purpose": "development and integration testing only",
-  }],
-  "market_data_note": "No live or delayed market-data provider is currently configured.",
+  }, *[{
+   "name": item["name"],
+   "status": "available",
+   "data_status": item["preferred_status"],
+   "market_group": item["market_group"],
+   "requires_attestation": item["requires_attestation"],
+   "purpose": "four-market normalized quote adapter",
+  } for item in adapters]],
+  "market_data_note": (
+   "No live or delayed market-data provider is currently configured. The four "
+   "market adapters are public and unauthenticated; their observations are "
+   "labelled HISTORICAL until an operator attests the exact adapter name."
+  ),
  }
 
 
-@app.get("/api/nodes")
-def nodes():
- return {"nodes":list(NODE_TYPES.values())}
+# First incremental router extraction: keeps endpoint ownership in the
+# integration module while preserving the existing path and response contract.
+from .integration_status import router as integration_router
+from .skill_routes import router as skill_router
 
+app.include_router(integration_router)
+app.include_router(skill_router)
+
+
+from .terminal_routes import router as terminal_router
+
+app.include_router(terminal_router)
+
+from .operational_routes import broker_connection_status
+from .operational_routes import router as operational_router
+
+app.include_router(operational_router)
+
+from .market_data_routes import router as market_data_router
+
+app.include_router(market_data_router)
+
+from .market_audit_routes import router as market_audit_router
+
+app.include_router(market_audit_router)
+
+from .registry_routes import router as registry_router
+
+app.include_router(registry_router)
+
+from .catalog_routes import router as catalog_router
+
+app.include_router(catalog_router)
+
+
+# ---- Exchange intelligence (extends the existing provider registry) -------
+
+@app.get("/api/intelligence/exchanges")
+def exchange_intelligence_capabilities():
+ """Declared public venue adapters, licensing posture and research boundary."""
+ from .exchange_intelligence import capabilities_manifest, register_policies
+
+ register_policies()
+ return {
+  **capabilities_manifest(),
+  "provider_policy": PROVIDER_LIMITER.status(),
+  "licensing": {
+   "live_claims_require_attestation": True,
+   "unlicensed_sources_cannot_claim_live": True,
+   "tredye_endpoints_used": False,
+  },
+ }
+
+@app.get("/api/intelligence/venue/{venue}")
+def venue_intelligence(venue: str, symbol: str = "BTCUSDT"):
+ """One venue snapshot using the existing quote contract and policy limiter."""
+ from .exchange_intelligence import venue_quote
+ from .provider_adapters import ProviderError
+
+ if venue not in {"okx", "coinbase", "bybit", "kraken", "deribit", "hyperliquid"}:
+  raise HTTPException(status_code=400, detail="unsupported venue")
+ try:
+  quote = venue_quote(venue, symbol)
+ except ProviderError as exc:
+  raise HTTPException(status_code=502, detail=str(exc)) from exc
+ return quote.to_payload()
+
+@app.get("/api/intelligence/okx/derivatives")
+def okx_derivatives_intelligence(symbol: str = "BTC-USDT-SWAP"):
+ """Public OKX funding rate and open interest with event/retrieval timestamps."""
+ from .exchange_intelligence import funding_open_interest
+
+ return funding_open_interest(symbol)
+
+
+@app.get("/api/intelligence/hyperliquid/derivatives")
+def hyperliquid_derivatives_intelligence(symbol: str = "BTC"):
+ """Public Hyperliquid funding and open interest for one perpetual asset."""
+ from .exchange_intelligence import hyperliquid_funding_open_interest
+
+ return hyperliquid_funding_open_interest(symbol)
+
+@app.get("/api/intelligence/okx/depth")
+def okx_depth_intelligence(symbol: str = "BTC-USDT", depth: int = 20):
+ """Public OKX depth summary. Resting orders, not executed trades."""
+ from .exchange_intelligence import order_book_summary
+
+ if not 1 <= depth <= 20:
+  raise HTTPException(status_code=400, detail="depth must be between 1 and 20")
+ return order_book_summary(symbol, depth)
+
+@app.get("/api/intelligence/sentiment/fear-greed")
+def fear_greed_intelligence():
+ """Alternative.me Fear & Greed daily index, attributed and timestamped."""
+ from .exchange_intelligence import fear_greed_index
+
+ return fear_greed_index()
+
+@app.get("/api/intelligence/gold")
+def gold_intelligence():
+ """PAX Gold token quote — explicitly not spot or futures gold."""
+ from .exchange_intelligence import gold_token_quote
+
+ quote = gold_token_quote()
+ payload = quote.to_payload()
+ payload["instrument_class"] = "tokenized_gold"
+ payload["data_note"] = (
+  "Exchange-traded tokenized gold, not interchangeable with spot gold or "
+  "gold futures. No synthetic gold price is generated when data is unavailable."
+ )
+ return payload
+
+
+@app.get("/api/intelligence/gold/venues")
+def gold_venue_intelligence():
+ """Distinct gold perpetual and tokenized-gold venue snapshots.
+
+ Perpetual, XAUT and PAXG are separate instrument classes and are never merged
+ into a synthetic spot-gold price.
+ """
+ from .exchange_intelligence import gold_venue_quotes
+
+ return gold_venue_quotes()
+
+
+@app.get("/api/intelligence/backup-sources")
+def backup_sources_manifest():
+ """Static catalogue of verified public, keyless backup data sources.
+
+ Performs no network I/O. Use ``/api/intelligence/backup-sources/probe`` for a
+ bounded reachability check.
+ """
+ from .public_data_backups import backup_manifest
+
+ return backup_manifest()
+
+
+@app.get("/api/intelligence/backup-sources/probe")
+def backup_sources_probe(timeout: float = 8.0, workers: int = 8):
+ """Bounded, concurrent reachability probe of the backup sources.
+
+ Reachability is not an entitlement, a price feed or a live claim.
+ """
+ from .public_data_backups import probe_backup_sources
+
+ try:
+  return probe_backup_sources(timeout=timeout, max_workers=workers)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/intelligence/backup/commodities")
+def commodities_backup_quote(symbol: str = "GC=F"):
+ """Public listed-futures quote backup, explicitly not a spot substitute.
+
+ Unmapped symbols (including spot references such as XAUUSD) return an
+ explicit UNAVAILABLE quote. No bid/ask is invented when the provider omits it.
+ """
+ from .public_data_backups import yahoo_futures_quote
+
+ return yahoo_futures_quote(symbol).to_payload()
+
+
+@app.get("/api/intelligence/macro/backup")
+def macro_backup_series(source: str = "worldbank", country: str = "US",
+                        indicator: str = "NY.GDP.MKTP.CD", limit: int = 20):
+ """Keyless official macro series backup: worldbank, imf or treasury.
+
+ Each observation keeps its published period label; no intraday event time is
+ invented for a periodic series.
+ """
+ from .macro_backups import imf_series, treasury_series, world_bank_series
+ from .provider_adapters import ProviderError
+
+ try:
+  if source == "worldbank":
+   return world_bank_series(country, indicator, limit)
+  if source == "imf":
+   return imf_series(country, indicator, limit)
+  if source == "treasury":
+   return treasury_series(limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ except ProviderError as exc:
+  raise HTTPException(status_code=502, detail=str(exc)) from exc
+ raise HTTPException(status_code=400, detail="source must be one of worldbank, imf, treasury")
+
+@app.get("/api/intelligence/order-flow")
+def order_flow_intelligence(interval: str = "1d", limit: int = 200):
+ """Market-flow summary from existing stored microstructure events.
+
+ Extends the existing trade-flow aggregation with notional, relative size and
+ large-trade detection. Reads from the same event store as
+ ``/api/market-data/trade-flow``; no second analytics engine.
+ """
+ if interval not in SUPPORTED_INTERVALS:
+  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
+ if not 1 <= limit <= 500:
+  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
+ try:
+  events = query_market_events(event_type="trade", limit=limit)
+ except (ValueError, Exception) as exc:  # noqa: BLE001
+  raise HTTPException(status_code=503, detail=f"event store unavailable: {exc}") from exc
+ rows = events.get("events", events) if isinstance(events, dict) else events
+ return {
+  "mode": "existing_trade_flow_engine_extension",
+  "summary": build_market_flow_summary(rows, limit=limit),
+  "dots": build_visual_trade_dots(rows, limit=limit),
+  "buckets": build_trade_flow_buckets(rows, bucket_seconds={
+   "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400,
+  }[interval]),
+  "data_note": "Derived from stored events only. No exchange stream is implied.",
+  "execution": {"broker_execution": False, "real_money": False},
+ }
+
+@app.get("/api/intelligence/liquidations")
+def liquidation_intelligence(limit: int = 500):
+ """Liquidation summary from stored liquidation events in the existing store."""
+ if not 1 <= limit <= 5000:
+  raise HTTPException(status_code=400, detail="limit must be between 1 and 5000")
+ try:
+  events = query_market_events(event_type="liquidation", limit=limit)
+ except Exception as exc:  # noqa: BLE001
+  raise HTTPException(status_code=503, detail=f"event store unavailable: {exc}") from exc
+ rows = events.get("events", events) if isinstance(events, dict) else events
+ return build_liquidation_summary(rows, limit=limit)
+
+
+# ---- Broker connection boundary (research-only, credential-free) ----------
+
+@app.post("/api/intelligence/research/task")
+def intelligence_research_task(request: dict[str, Any]):
+    """Submit a market-structure research task to the EXISTING agent system."""
+    from .intelligence_research import submit_market_structure_research
+
+    credential_keys = {"token", "password", "secret", "api_key", "access_token", "session"}
+    if credential_keys & {str(key).lower() for key in request}:
+        raise HTTPException(status_code=400, detail="credentials are not accepted")
+    try:
+        return submit_market_structure_research(
+            agent_id=str(request.get("agent_id") or ""),
+            instrument=str(request.get("instrument") or ""),
+            market=str(request.get("market") or ""),
+            source=str(request.get("source") or ""),
+            event_timestamp=request.get("event_timestamp"),
+            retrieval_timestamp=request.get("retrieval_timestamp"),
+            observed_facts=list(request.get("observed_facts") or []),
+            calculated_indicators=request.get("calculated_indicators"),
+            interpretation=request.get("interpretation"),
+            limitations=list(request.get("limitations") or []),
+            confidence=str(request.get("confidence") or "low"),
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/intelligence/research/topics")
+def intelligence_research_topics():
+ """Existing-agent research topics mapped to existing allowlisted skills."""
+ from .intelligence_research import manifest
+
+ return manifest()
+
+
+@app.get("/api/intelligence/research/skill")
+def intelligence_research_skill(topic: str):
+ """Resolve a research topic to an existing skill; never create a new one."""
+ from .intelligence_research import resolve_skill
+
+ try:
+  return resolve_skill(topic)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/intelligence/research/finding")
+def intelligence_research_finding(request: dict[str, Any]):
+ """Build a finding payload for the existing worker_memory architecture.
+
+ The payload is returned, not persisted here: persistence remains with the
+ existing worker-memory API and ownership rules. No broker credential is
+ accepted, logged or stored.
+ """
+ from .intelligence_research import build_research_finding
+
+ credential_keys = {"token", "password", "secret", "api_key", "access_token", "session"}
+ if credential_keys & {str(key).lower() for key in request}:
+  raise HTTPException(status_code=400, detail=(
+   "credentials are not accepted by this research endpoint"
+  ))
+ try:
+  return build_research_finding(
+   topic=str(request.get("topic") or ""),
+   instrument=str(request.get("instrument") or ""),
+   market=str(request.get("market") or ""),
+   source=str(request.get("source") or ""),
+   event_timestamp=request.get("event_timestamp"),
+   retrieval_timestamp=request.get("retrieval_timestamp"),
+   observed_facts=list(request.get("observed_facts") or []),
+   calculated_indicators=request.get("calculated_indicators"),
+   interpretation=request.get("interpretation"),
+   evidence=list(request.get("evidence") or []),
+   confidence=str(request.get("confidence") or "low"),
+   limitations=list(request.get("limitations") or []),
+  )
+ except (ValueError, TypeError) as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/intelligence/relay/manifest")
+def exchange_relay_manifest():
+ """Declare the fixed-allowlist OKX relay boundary."""
+ from .exchange_relay import manifest
+
+ return manifest()
+
+
+@app.get("/api/intelligence/relay/okx")
+def exchange_relay_okx(request: Request, _principal: Any = Depends(require_user_role("analyst"))):
+ """Same-origin relay for fixed, allowlisted OKX public paths only."""
+ from .exchange_relay import RelayPolicyError, relay, validate_relay_request
+
+ path = request.query_params.get("path", "")
+ params = {key: value for key, value in request.query_params.items() if key != "path"}
+ try:
+  validate_relay_request(path, params)
+  return relay(path, params)
+ except RelayPolicyError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/api/intelligence/okx/market-structure")
+def okx_market_structure():
+ """Verified OKX public microstructure observations (all HISTORICAL)."""
+ from .exchange_intelligence import (
+  okx_candles, okx_funding_history, okx_liquidations, okx_mark_price,
+  UNAVAILABLE_EXCHANGE_ENDPOINTS,
+ )
+
+ return {
+  "mark_price": okx_mark_price(), "funding_history": okx_funding_history(),
+  "liquidations": okx_liquidations(), "candles": okx_candles(),
+  "unavailable_endpoints": UNAVAILABLE_EXCHANGE_ENDPOINTS,
+  "note": "Public REST snapshots only. No live claim, no fabricated values.",
+  "execution": {"broker_execution": False, "real_money": False},
+ }
+
+
+@app.get("/api/intelligence/deribit/options")
+def deribit_options_research():
+ """Deribit public options chain, DVOL index and perpetual summary."""
+ from .exchange_intelligence import (
+  deribit_options_chain, deribit_options_summary, deribit_perpetual_summary,
+  deribit_volatility_index,
+ )
+
+ return {
+  "options": deribit_options_summary(),
+  "chain": deribit_options_chain(),
+  "dvol": deribit_volatility_index(),
+  "perpetual": deribit_perpetual_summary(),
+  "note": (
+   "Public book-summary snapshots and published indices only; mark IV is "
+   "provider-published and no IV surface or Greeks are invented."
+  ),
+  "execution": {"broker_execution": False, "real_money": False},
+ }
+
+
+@app.get("/api/intelligence/fx/reference")
+def fx_reference_rate():
+ """Coinbase USD/INR reference rate; explicitly not an executable FX quote."""
+ from .exchange_intelligence import coinbase_usd_inr_reference
+
+ return coinbase_usd_inr_reference()
+
+
+@app.get("/api/intelligence/coinbase/trades")
+def coinbase_trades_snapshot(limit: int = 20):
+ """Bounded public Coinbase BTC-USD trade snapshot, not a live stream."""
+ from .exchange_intelligence import coinbase_recent_trades
+
+ if not 1 <= limit <= 100:
+  raise HTTPException(status_code=400, detail="limit must be between 1 and 100")
+ return coinbase_recent_trades(limit)
+
+
+@app.get("/api/intelligence/order-book/replay")
+def order_book_replay(instrument_id: str | None = None,
+                       event_type: str | None = None, depth_bps: float = 100.0,
+                       limit: int = 500):
+ """Deterministically replay stored book snapshots/deltas.
+
+ Uses the existing ``order_book_research.reconstruct_order_book`` library and
+ the existing event store. Sequence gaps are reported, never silently repaired.
+ """
+ from .order_book_research import reconstruct_order_book
+
+ if not 1 <= limit <= 5000:
+  raise HTTPException(status_code=400, detail="limit must be between 1 and 5000")
+ if depth_bps <= 0 or depth_bps > 10000:
+  raise HTTPException(status_code=400, detail="depth_bps must be greater than 0 and at most 10000")
+ try:
+  stored = query_market_events(instrument_id=instrument_id, limit=limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ except Exception as exc:  # noqa: BLE001
+  raise HTTPException(status_code=503, detail=f"event store unavailable: {exc}") from exc
+ events = stored.get("events", stored) if isinstance(stored, dict) else stored
+ if event_type:
+  events = [row for row in events if row.get("event_type") == event_type]
+ try:
+  result = reconstruct_order_book(events, depth_bps=depth_bps)
+ except (ValueError, TypeError) as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ # The library already computes metrics and returns explicit bids/asks.
+ return {
+  "source": "existing_market_event_store", "replay": result,
+  "data_note": (
+   "Replay is deterministic over supplied records. A sequence gap invalidates "
+   "the book until a fresh snapshot arrives; no missing level is inferred."
+  ),
+  "execution": {"broker_execution": False, "real_money": False},
+ }
+
+
+@app.get("/api/intelligence/board")
+def intelligence_board():
+ """One board payload combining the existing exchange intelligence outputs."""
+ from .exchange_intelligence import (
+     capabilities_manifest, fear_greed_index, funding_open_interest,
+     gold_token_quote, order_book_summary, register_policies, venue_quote,
+ )
+
+ register_policies()
+ venues = []
+ for venue, symbol in [
+  ("okx", "BTCUSDT"), ("coinbase", "BTCUSDT"), ("bybit", "BTCUSDT"),
+  ("kraken", "XBTUSD"), ("deribit", "BTC-INDEX"), ("hyperliquid", "BTC"),
+ ]:
+  quote = venue_quote(venue, symbol)
+  payload = quote.to_payload()
+  venues.append({
+   "venue": venue, "status": payload["status"], "status_label": payload["status_label"],
+   "last": payload["last"], "source": payload["source"], "reason": payload.get("reason"),
+   "age_seconds": payload["age_seconds"], "stale": payload["stale"],
+  })
+ events = []
+ try:
+  result = query_market_events(event_type="trade", limit=200)
+  events = result.get("events", result) if isinstance(result, dict) else result
+ except Exception:  # noqa: BLE001 - an empty event store is an honest result
+  events = []
+ return {
+  "generated_at": datetime.now(timezone.utc).isoformat(),
+  "mode": "existing_exchange_intelligence_extension",
+  "venues": venues,
+  "funding": funding_open_interest(),
+  "depth": order_book_summary(),
+  "sentiment": fear_greed_index(),
+  "gold": gold_token_quote().to_payload(),
+  "flow": {
+   "summary": build_market_flow_summary(events, limit=200),
+   "dots": build_visual_trade_dots(events, limit=200),
+  },
+  "brokers": broker_connection_status(),
+  "execution": {"broker_execution": False, "real_money": False},
+  "licensing": {
+   "live_claims_require_attestation": True,
+   "tredye_endpoints_used": False,
+   "adapters": len(capabilities_manifest()["adapters"]),
+  },
+ }
+
+
+# GET /api/brokers/status lives in app/operational_routes.py; the board
+# route below still calls broker_connection_status() imported there.
 @app.post("/api/workers/{worker_id}/memory")
 def add_worker_memory(worker_id: str, request: WorkerMemoryRequest):
  """Append an evidence-linked research note to one registered worker profile."""
@@ -1601,59 +2356,10 @@ def analytical_agent_review_update_proposal(
   "auto_apply": False,
  }
 
-@app.get("/api/worker-registry")
-def worker_registry():
- """Return the versioned 550-profile registry manifest and integrity evaluation."""
- return {"manifest": registry_manifest(), "evaluation": evaluate_registry()}
+# /api/worker-registry, /api/intelligence-core(+health/synthesize),
+# /api/worker-runtime and /api/workers live in app/registry_routes.py
+# (extracted without contract changes).
 
-
-@app.get("/api/intelligence-core")
-def intelligence_core():
- """Report shared-core provider configuration without probing or loading a model."""
- try:
-  return intelligence_core_status()
- except IntelligenceCoreError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-
-@app.post("/api/intelligence-core/synthesize")
-def intelligence_core_synthesis(request: ResearchSynthesisRequest):
- """Run optional bounded synthesis on caller-supplied research JSON only."""
- try:
-  return synthesize_research(request.research)
- except IntelligenceCoreError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-@app.get("/api/worker-runtime")
-def worker_runtime():
- """Report specialist routing coverage and the actual inference/execution boundary."""
- return worker_runtime_status()
-
-
-@app.get("/api/workers")
-def workers(department: str | None = None, limit: int = 550):
- items=list_workers()
- if department: items=[w for w in items if w["department"]==department]
- return {"count":len(items[:max(1,min(limit,550))]),"workers":items[:max(1,min(limit,550))]}
-
-
-@app.get("/api/skills")
-def skills():
- """List the allowlisted research playbooks available to worker profiles."""
- return {"count": len(list_skills()), "skills": list_skills(),
-         "execution": {"paper_trading": False, "broker_execution": False}}
-
-
-@app.get("/api/skills/{skill_id}")
-def skill_detail(skill_id: str):
- """Load one allowlisted research playbook; unknown or broker skills are rejected."""
- try:
-  return load_skill(skill_id)
- except KeyError as exc:
-  raise HTTPException(status_code=404, detail="Research skill not found") from exc
- except FileNotFoundError as exc:
-  raise HTTPException(status_code=404, detail="Research skill file is unavailable") from exc
 
 @app.post("/api/n8n/workflows/generate")
 def generate_n8n_workflow_draft(request: N8NWorkflowGenerateRequest):
@@ -1748,47 +2454,9 @@ def create_agent_landing_page(worker_id: str, request: AgentLandingPageRequest):
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-@app.get("/api/markets")
-def markets():
- return market_catalog()
-
-@app.get("/api/system/capabilities")
-def capabilities():
- return system_capabilities()
-
-@app.get("/api/instruments")
-def instruments(q: str = "", market: str | None = None, market_group: str | None = None, limit: int = 30):
- """Search reference instruments by asset class and requested market domain."""
- if market_group is not None and market_group not in {"india", "us", "crypto", "forex"}:
-  raise HTTPException(status_code=400, detail="market_group must be one of india,us,crypto,forex")
- if limit < 1 or limit > 100:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 100")
- return search_instruments(q, market, limit, market_group)
-
-@app.get("/api/instrument-master")
-def instrument_master(q: str = "", market_group: str | None = None,
-                      market: str | None = None, limit: int = 50):
- """Search persistent multi-market reference metadata; no quote data is implied."""
- try:
-  sync_reference_catalogue()
-  return search_instrument_master(q, market_group, market, limit)
- except ValueError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@app.post("/api/instrument-master/identifiers")
-def add_provider_identifier(request: ProviderIdentifierRequest):
- """Register a provider-native identifier against a canonical instrument ID."""
- try:
-  sync_reference_catalogue()
-  return register_provider_identifier(
-   request.instrument_id, request.provider, request.venue,
-   request.external_id, request.identifier_type,
-  )
- except KeyError as exc:
-  raise HTTPException(status_code=404, detail=str(exc)) from exc
- except ValueError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
+# /api/markets, /api/system/capabilities, /api/instruments,
+# /api/instrument-master(+identifiers) live in app/catalog_routes.py
+# (extracted without contract changes).
 
 
 
@@ -1915,6 +2583,62 @@ async def news():
  result=await ingest_news()
  return result
 
+@app.get("/api/research/orderflow/live/status")
+def research_orderflow_live_status():
+ """Report the actual state of the optional public Binance Spot trade feed."""
+ feed = getattr(app.state, "binance_public_feed", None)
+ if feed is None:
+  return {
+   "enabled": False, "connected": False, "symbols": [],
+   "source": "binance_spot_public_aggTrade",
+   "status": "unavailable",
+   "warning": "Public feed is disabled or failed to initialize.",
+   "research_only": True, "broker_execution": False,
+  }
+ return feed.status()
+
+
+@app.get("/api/research/orderflow/live")
+def research_orderflow_live(symbol: str = "BTCUSDT", limit: int = 200):
+ """Return buffered public exchange trade prints; never substitute sample data."""
+ feed = getattr(app.state, "binance_public_feed", None)
+ if feed is None:
+  return {
+   "symbol": symbol.strip().upper(), "status": "unavailable",
+   "source": "binance_spot_public_aggTrade", "feed_connected": False,
+   "trade_count": 0, "trades": [],
+   "warning": "Public feed is disabled or unavailable; no live trades are supplied.",
+   "research_only": True, "broker_execution": False,
+  }
+ try:
+  return feed.snapshot(symbol, limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/research/orderflow/footprint")
+def research_orderflow_footprint(request: OrderFlowFootprintRequest):
+ """Aggregate supplied exchange trades; this endpoint does not fetch market data."""
+ try:
+  return aggregate_trade_footprint(
+   request.trades, price_tick=request.price_tick,
+   bucket_seconds=request.bucket_seconds,
+  )
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/api/research/orderflow/book-imbalance")
+def research_orderbook_imbalance(request: OrderBookImbalanceRequest):
+ """Measure supplied Level-2 depth; this endpoint does not fetch market data."""
+ try:
+  return order_book_imbalance(
+   request.bids, request.asks, depth_levels=request.depth_levels,
+  )
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/indicators/volume")
 def calculate_volume(request: VolumeIndicatorRequest):
  """Calculate descriptive OHLCV volume indicators for historical research only."""
@@ -1946,6 +2670,16 @@ def calculate(request: IndicatorRequest):
    "realized_volatility":indicators.realized_volatility(values)}
  except ValueError as exc:
   raise HTTPException(status_code=400,detail=str(exc)) from exc
+
+@app.post("/api/research/market-structure")
+def research_market_structure(request: MarketStructureRequest):
+ """Calculate confirmed market-structure observations; no predictions or orders."""
+ try:
+  return analyze_market_structure(
+   request.high, request.low, request.close, swing_length=request.swing_length,
+  )
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 class PerformanceRequest(BaseModel):
  values: list[float] = Field(min_length=3)
@@ -2048,8 +2782,15 @@ async def fetch_yahoo_historical_data(
  """
  if not symbol.strip() or len(symbol.strip()) > 32:
   raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
- if interval not in {"15m", "1h", "4h", "1d"}:
-  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
+ # Yahoo exposes only native 15m/1h/1d intervals. Reject 4h here as a
+ # client error (400) before any provider call, instead of letting the
+ # adapter's rejection surface as a 502 provider failure. 1h candles are
+ # never relabelled as 4h.
+ if interval not in {"15m", "1h", "1d"}:
+  raise HTTPException(
+   status_code=400,
+   detail="interval must be one of 15m,1h,1d; 4h is not supported because Yahoo has no native 4h interval and 1h bars are never relabelled as 4h",
+  )
  if limit < 1 or limit > 5000:
   raise HTTPException(status_code=400, detail="limit must be between 1 and 5000")
  try:
@@ -2346,6 +3087,74 @@ def research_chart(symbol: str, interval: str = "1d", limit: int = 500):
   return build_chart_report(history)
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+@app.get("/api/terminal/research-bars")
+def terminal_research_bars(
+ symbol: str,
+ market_group: str,
+ interval: str = "15m",
+ limit: int = 500,
+):
+ """Read-only retrieval of stored historical OHLCV bars."""
+ if not symbol.strip() or len(symbol) > 32:
+  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
+ if interval not in ("15m", "1h", "4h", "1d"):
+  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
+ if not 1 <= limit <= 500:
+  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
+ if market_group not in ("india", "us", "crypto", "forex"):
+  raise HTTPException(status_code=400, detail="unsupported historical market group")
+ history = market_store.get_bars(symbol, interval, limit)
+ return {
+  "symbol": symbol.strip().upper(),
+  "interval": interval,
+  "available": bool(history.get("bars")),
+  **history,
+  "data_note": "Stored historical research bars only. No provider request is made by this GET route.",
+  "execution": {"broker_execution": False, "real_money": False, "order_routing": False},
+ }
+
+
+@app.post("/api/terminal/research-bars")
+def refresh_terminal_research_bars(
+ symbol: str,
+ market_group: str,
+ interval: str = "15m",
+ limit: int = 500,
+ venue: str = "",
+ _principal: Any = Depends(require_user_role("analyst")),
+):
+ """Explicitly refresh and persist historical bars; analyst access required."""
+ if not symbol.strip() or len(symbol) > 32:
+  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
+ if interval not in ("15m", "1h", "4h", "1d"):
+  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
+ if not 1 <= limit <= 500:
+  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
+ try:
+  ingestion = ingest_four_market_bars(
+   symbol, market_group, interval, limit, venue,
+  )
+  history = market_store.get_bars(symbol, interval, limit)
+ except (ValueError, FourMarketIngestionError) as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ except Exception as exc:  # noqa: BLE001 - provider or storage failures are explicit
+  raise HTTPException(status_code=502, detail="historical research provider/storage unavailable: " + str(exc)) from exc
+ return {
+  "symbol": symbol.strip().upper(),
+  "interval": interval,
+  "available": bool(history.get("bars")),
+  **history,
+  "ingestion": {
+   "source": ingestion.get("source"),
+   "status": ingestion.get("status"),
+   "retrieved_at": ingestion.get("retrieved_at"),
+   "warnings": ingestion.get("warnings", []),
+  },
+  "data_note": "Historical provider observations only. No LIVE status is inferred.",
+  "execution": {"broker_execution": False, "real_money": False, "order_routing": False},
+ }
+
 
 @app.get("/api/market-data/history")
 def market_data_history(symbol: str, interval: str = "1d", limit: int = 500):
@@ -2773,15 +3582,6 @@ def resume_workflow_run(run_id: str):
  }
  replay["resume_note"] = "Completed nodes from the last durable layer checkpoint were restored; incomplete nodes were scheduled again."
  return replay
-
-
-@app.get("/api/workers/{worker_id}/research-quality-dashboard")
-def get_worker_research_quality_dashboard(worker_id: str, limit: int = 100):
- """Combine staging gate, paired regression, provenance, and repeatability summaries."""
- try:
-  return summarize_research_quality_dashboard(worker_id, limit)
- except ValueError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/workers/{worker_id}/staging-experiments/audit-export")

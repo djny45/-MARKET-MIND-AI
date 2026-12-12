@@ -19,11 +19,18 @@ class InstrumentMasterTests(unittest.TestCase):
         self.env.stop()
         self.temp.cleanup()
 
-    def test_catalogue_is_seeded_for_all_four_markets(self):
+    def test_catalogue_is_seeded_for_all_five_markets(self):
         result = search_instrument_master(limit=200)
         groups = {item["market_group"] for item in result["instruments"]}
-        self.assertEqual(groups, {"india", "us", "crypto", "forex"})
+        self.assertEqual(groups, {"india", "us", "crypto", "forex", "commodities"})
         self.assertFalse(result["quotes_included"])
+
+    def test_commodity_metadata_persists_in_instrument_master(self):
+        result = search_instrument_master(market_group="commodities", limit=200)
+        by_symbol = {item["symbol"]: item for item in result["instruments"]}
+        for symbol in ("XAUUSD", "XAGUSD", "WTI", "BRENT"):
+            self.assertTrue(by_symbol[symbol]["price_unit"])
+            self.assertTrue(by_symbol[symbol]["benchmark"])
 
     def test_provider_identifier_is_namespaced_and_returned(self):
         item = search_instrument_master("EURUSD", market_group="forex")["instruments"][0]

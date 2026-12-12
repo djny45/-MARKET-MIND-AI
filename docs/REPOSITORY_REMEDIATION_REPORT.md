@@ -388,10 +388,9 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   `refreshAuthorized` kept as a compatible alias; the panel supplies the
   header from a password field persisted only in `sessionStorage`.
   Local: landing tests 9/9, `tsc --noEmit`, ESLint and `next build` clean.
-  Exact-SHA CI at `56e22d78` **SUCCESS** (run `48945122073`, all jobs
-  green); a follow-up blur-commit draft-token refinement (`615a5bad`,
-  prod build verified locally) superseded it — CI at `615a5bad` pending at
-  time of writing, do not merge #197 until green.
+  Exact-SHA CI at `56e22d78` **SUCCESS** (run `48945122073`); the follow-up
+  blur-commit draft-token refinement at `615a5bad` is likewise **SUCCESS**
+  (run `48945632788`, all jobs green) and supersedes it as #197's head.
 - **Production blockers unchanged:** no authorized Vercel/Cloudflare session
   in this shell; remote D1 migration/history/schema unverified and not
   applied; deployed Worker still runs the old fail-open read shape, not

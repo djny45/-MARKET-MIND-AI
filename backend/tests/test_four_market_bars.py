@@ -84,11 +84,11 @@ class ValidationTests(unittest.TestCase):
                 ingest_bars("AAPL", "us", "4h", store=False)
         fetch.assert_not_called()
 
-    def test_yahoo_adapter_rejects_non_native_four_hour(self):
+    def test_yahoo_adapter_rejects_unsupported_interval(self):
         from app.yahoo_finance_adapter import YahooFinanceAdapter
 
-        with self.assertRaisesRegex(ValueError, "4h is not supported"):
-            YahooFinanceAdapter().get_bars_sync("AAPL", "4h", 10)
+        with self.assertRaisesRegex(ValueError, "interval must be one of"):
+            YahooFinanceAdapter().get_bars_sync("AAPL", "5m", 10)
 
     def test_invalid_limit_rejected(self):
         with self.assertRaises(ValueError):

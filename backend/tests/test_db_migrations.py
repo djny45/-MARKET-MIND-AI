@@ -186,8 +186,8 @@ class DbMigrationBaselineTests(unittest.TestCase):
             with market_store._connect() as connection:
                 rows = connection.execute("SELECT symbol FROM market_bars").fetchall()
         self.assertEqual([row[0] for row in rows], ["BTCUSD"])
-        # v1 baseline adoption plus market_store's v2 lifecycle migration.
-        self.assertEqual(recorded_versions(self.db), [1, 2])
+        # v1 baseline + v2 lifecycle + v3 provider_symbol + v4 rebuild.
+        self.assertEqual(recorded_versions(self.db), [1, 2, 3, 4])
         self.assertEqual(len(self.backups()), 1)
 
 

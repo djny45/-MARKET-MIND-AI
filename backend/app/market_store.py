@@ -36,7 +36,8 @@ def _connect():
             status TEXT NOT NULL,
             source TEXT NOT NULL,
             retrieved_at TEXT NOT NULL,
-            PRIMARY KEY (symbol, interval, timestamp, source)
+            provider_symbol TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (symbol, interval, timestamp, source, provider_symbol)
         )
     """)
     connection.execute("""
@@ -66,7 +67,7 @@ def _connect():
     version = connection.execute(
         "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
     ).fetchone()[0]
-    if version > 2:
+    if version > 4:
         connection.close()
         raise sqlite3.DatabaseError("database_schema_version_is_newer_than_this_application")
     if version < 1:
@@ -76,6 +77,7 @@ def _connect():
         )
         version = 1
     if version < 2:
+        # v2: provider lifecycle events (merged #139).
         connection.execute("""
             CREATE TABLE IF NOT EXISTS provider_lifecycle_events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -98,6 +100,70 @@ def _connect():
             "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
             (2, datetime.now(timezone.utc).isoformat()),
         )
+        version = 2
+    # v3: provider_symbol column (renumbered from #122's original v2).
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(market_bars)")}
+    if "provider_symbol" not in columns:
+        connection.execute("ALTER TABLE market_bars ADD COLUMN provider_symbol TEXT")
+    if version < 3:
+        connection.execute(
+            "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+            (3, datetime.now(timezone.utc).isoformat()),
+        )
+        version = 3
+    # v4: observation identity includes provider_symbol; rebuild legacy
+    # tables so a provider remapping cannot overwrite prior observations.
+    # (Renumbered from #122's original v3; savepoint-guarded rebuild.)
+    # Schema v3 includes provider_symbol in observation identity. Rebuild
+    # legacy tables so a provider remapping cannot overwrite prior observations.
+    primary_key = [
+        row["name"] for row in sorted(
+            (row for row in connection.execute("PRAGMA table_info(market_bars)") if row["pk"]),
+            key=lambda row: row["pk"],
+        )
+    ]
+    if version < 4:
+        # SAVEPOINT makes the rebuild atomic whether earlier baseline/version
+        # inserts have already opened a transaction or not. SQLite DDL is
+        # transactional, so an interrupted rebuild cannot leave a committed
+        # staging table behind.
+        connection.execute("SAVEPOINT schema_v4_migration")
+        try:
+            if primary_key != ["symbol", "interval", "timestamp", "source", "provider_symbol"]:
+                # Recover from a staging table left by older, non-atomic
+                # migration attempts. The original table remains authoritative
+                # until the copy and swap complete inside this savepoint.
+                connection.execute("DROP TABLE IF EXISTS market_bars_v3")
+                connection.execute("""
+                    CREATE TABLE market_bars_v3 (
+                        symbol TEXT NOT NULL, interval TEXT NOT NULL, timestamp TEXT NOT NULL,
+                        open REAL NOT NULL, high REAL NOT NULL, low REAL NOT NULL,
+                        close REAL NOT NULL, volume REAL NOT NULL, status TEXT NOT NULL,
+                        source TEXT NOT NULL, retrieved_at TEXT NOT NULL,
+                        provider_symbol TEXT NOT NULL DEFAULT '',
+                        PRIMARY KEY (symbol, interval, timestamp, source, provider_symbol)
+                    )
+                """)
+                connection.execute("""
+                    INSERT INTO market_bars_v3 (
+                        symbol, interval, timestamp, open, high, low, close, volume,
+                        status, source, retrieved_at, provider_symbol
+                    )
+                    SELECT symbol, interval, timestamp, open, high, low, close, volume,
+                           status, source, retrieved_at, COALESCE(provider_symbol, '')
+                    FROM market_bars
+                """)
+                connection.execute("DROP TABLE market_bars")
+                connection.execute("ALTER TABLE market_bars_v3 RENAME TO market_bars")
+            connection.execute(
+                "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+                (4, datetime.now(timezone.utc).isoformat()),
+            )
+            connection.execute("RELEASE SAVEPOINT schema_v4_migration")
+        except Exception:
+            connection.execute("ROLLBACK TO SAVEPOINT schema_v4_migration")
+            connection.execute("RELEASE SAVEPOINT schema_v4_migration")
+            raise
     connection.execute(
         "CREATE INDEX IF NOT EXISTS idx_market_bars_lookup "
         "ON market_bars(symbol, interval, timestamp)"
@@ -112,7 +178,7 @@ def store_batch(batch: MarketDataBatch) -> dict:
         (
             batch.symbol.upper(), batch.interval, bar.timestamp.isoformat(),
             bar.open, bar.high, bar.low, bar.close, bar.volume,
-            batch.status.value, batch.source, batch.retrieved_at.isoformat(),
+            batch.status.value, batch.source, batch.retrieved_at.isoformat(), batch.provider_symbol or "",
         )
         for bar in batch.bars
     ]
@@ -120,9 +186,9 @@ def store_batch(batch: MarketDataBatch) -> dict:
         connection.executemany("""
             INSERT INTO market_bars (
                 symbol, interval, timestamp, open, high, low, close, volume,
-                status, source, retrieved_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(symbol, interval, timestamp, source) DO UPDATE SET
+                status, source, retrieved_at, provider_symbol
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(symbol, interval, timestamp, source, provider_symbol) DO UPDATE SET
                 open=excluded.open, high=excluded.high, low=excluded.low,
                 close=excluded.close, volume=excluded.volume,
                 status=excluded.status, retrieved_at=excluded.retrieved_at
@@ -158,7 +224,7 @@ def get_bars(symbol: str, interval: str, limit: int = 500) -> dict:
     with _connect() as connection:
         rows = connection.execute("""
             SELECT timestamp, open, high, low, close, volume,
-                   status, source, retrieved_at
+                   status, source, retrieved_at, provider_symbol
             FROM market_bars
             WHERE symbol=? AND interval=?
             ORDER BY timestamp DESC, source DESC LIMIT ?
@@ -332,19 +398,19 @@ def get_data_lineage(symbol: str, interval: str, limit: int = 5000) -> dict:
     safe_limit = max(1, min(int(limit), 5000))
     with _connect() as connection:
         rows = connection.execute("""
-            SELECT source, status, COUNT(*) AS observation_count,
+            SELECT source, provider_symbol, status, COUNT(*) AS observation_count,
                    MIN(timestamp) AS first_timestamp,
                    MAX(timestamp) AS last_timestamp,
                    MAX(retrieved_at) AS latest_retrieval
             FROM (
-                SELECT source, status, timestamp, retrieved_at
+                SELECT source, provider_symbol, status, timestamp, retrieved_at
                 FROM market_bars
                 WHERE symbol=? AND interval=?
                 ORDER BY timestamp DESC
                 LIMIT ?
             )
-            GROUP BY source, status
-            ORDER BY source, status
+            GROUP BY source, provider_symbol, status
+            ORDER BY source, provider_symbol, status
         """, (symbol.strip().upper(), interval, safe_limit)).fetchall()
     entries = [dict(row) for row in rows]
     return {

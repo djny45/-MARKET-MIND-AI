@@ -18,8 +18,47 @@ from typing import Any
 
 from .market_data import DataStatus, MarketDataBatch, OHLCVBar
 
-_INTERVALS = {"15m": "15m", "1h": "1h", "1d": "1d"}
-_PERIODS = {"15m": "5d", "1h": "1mo", "1d": "5y"}
+_INTERVALS = {"15m": "15m", "1h": "1h", "4h": "1h", "1d": "1d"}
+_PERIODS = {"15m": "5d", "1h": "1mo", "4h": "3mo", "1d": "5y"}
+
+
+def _aggregate_complete_utc_4h_bars(hourly_bars: list[OHLCVBar]) -> list[OHLCVBar]:
+    """Aggregate complete four-hour buckets aligned to UTC epoch boundaries.
+
+    Incomplete buckets are omitted rather than filling or interpolating missing
+    hours. Duplicate hourly timestamps are rejected.
+    """
+    ordered = sorted(hourly_bars, key=lambda bar: bar.timestamp.astimezone(timezone.utc))
+    timestamps = [bar.timestamp.astimezone(timezone.utc) for bar in ordered]
+    if len(timestamps) != len(set(timestamps)):
+        raise ValueError("Yahoo 4h aggregation rejected duplicate hourly timestamps")
+    buckets: dict[int, dict[int, OHLCVBar]] = {}
+    for bar, stamp in zip(ordered, timestamps):
+        if stamp.minute or stamp.second or stamp.microsecond:
+            raise ValueError("Yahoo 4h aggregation requires hourly timestamps on exact UTC hour boundaries")
+        epoch = int(stamp.timestamp())
+        bucket_start = (epoch // 14400) * 14400
+        hour_offset = (epoch - bucket_start) // 3600
+        buckets.setdefault(bucket_start, {})[hour_offset] = bar
+
+    aggregated: list[OHLCVBar] = []
+    for bucket_start in sorted(buckets):
+        hours = buckets[bucket_start]
+        if set(hours) != {0, 1, 2, 3}:
+            continue
+        first, second, third, fourth = (hours[index] for index in range(4))
+        aggregated.append(OHLCVBar(
+            timestamp=datetime.fromtimestamp(bucket_start, tz=timezone.utc),
+            open=first.open,
+            high=max(bar.high for bar in (first, second, third, fourth)),
+            low=min(bar.low for bar in (first, second, third, fourth)),
+            close=fourth.close,
+            volume=sum(bar.volume for bar in (first, second, third, fourth)),
+            adjusted_close=fourth.adjusted_close,
+        ))
+    if not aggregated:
+        raise ValueError("No complete UTC-aligned 4h candles returned; missing hourly intervals are not filled")
+    return aggregated
 
 
 class YahooFinanceAdapter:
@@ -37,7 +76,7 @@ class YahooFinanceAdapter:
         if not symbol or len(symbol) > 32:
             raise ValueError("symbol must contain 1 to 32 characters")
         if interval not in _INTERVALS:
-            raise ValueError("interval must be one of 15m, 1h, 1d; 4h is not supported")
+            raise ValueError("interval must be one of 15m, 1h, 4h, 1d")
         if not 1 <= limit <= 5000:
             raise ValueError("limit must be between 1 and 5000")
         payload = await asyncio.to_thread(self._fetch_chart, symbol, interval)
@@ -73,6 +112,8 @@ class YahooFinanceAdapter:
                 ))
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise ValueError("Yahoo response did not contain valid OHLCV chart data") from exc
+        if interval == "4h":
+            bars = _aggregate_complete_utc_4h_bars(bars)
         bars = bars[-limit:]
         if not bars:
             raise ValueError(f"No OHLCV bars returned for {symbol}; verify symbol and provider availability")
@@ -86,7 +127,10 @@ class YahooFinanceAdapter:
             warnings=[
                 "Best-effort Yahoo Finance chart data; provider availability and licensing may change.",
                 "Historical research data only; not guaranteed real-time or suitable for execution.",
-            ],
+            ] + (
+                ["4h candles aggregated from complete UTC-aligned 1h bars; incomplete buckets omitted, never filled."]
+                if interval == "4h" else []
+            ),
         )
 
     def get_bars_sync(self, symbol: str, interval: str = "1d", limit: int = 100) -> MarketDataBatch:

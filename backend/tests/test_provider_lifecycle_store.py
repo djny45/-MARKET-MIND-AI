@@ -25,7 +25,9 @@ class ProviderLifecycleStoreTests(unittest.TestCase):
 
     def test_empty_database_migrates_to_schema_v2(self):
         readiness = database_readiness()
-        self.assertEqual(readiness["schema_version"], 2)
+        # Chain after #122 renumbering: v1 baseline, v2 lifecycle,
+        # v3 provider_symbol, v4 observation-identity rebuild.
+        self.assertEqual(readiness["schema_version"], 4)
         with sqlite3.connect(self.database) as connection:
             columns = {
                 row[1] for row in connection.execute(

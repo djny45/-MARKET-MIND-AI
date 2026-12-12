@@ -356,3 +356,42 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
 3. Next `main.py` extraction domain (market-data routes) with
    route-registration regression tests, preserving URLs/contracts/operation
    IDs — small slices only.
+
+### Session-recovery reconciliation (later 2026-12-12 pass)
+- **Recovery verified:** `git fetch origin`; every preserved worktree is
+  clean except the PR #197 worktree, whose unfinished gate edit was completed
+  and pushed on its existing branch (below). No branches merged, no new PRs.
+- **#203 SHA discrepancy resolved from GitHub metadata:** the originally
+  reported head `8bb0264d` does not exist in the fetched repo. Actual chain:
+  `b37de2f6` (backend FAILED) → `9b5c264d` (import fix; run `48942739878`
+  SUCCESS) → current head `f48aad32` (market-data slice; run `48944155523`
+  SUCCESS, Backend "Ran 1743 tests"). PR #203 is MERGEABLE/CLEAN at
+  `f48aad32`; the `9b5c264d` figure was a superseded intermediate head, not
+  a divergence.
+- **Test counts reconciled against exact-SHA Actions logs** (Dependency
+  audit job carries the landing + Worker `node:test` TAP suites):
+  - PR #180 @ `ddbbe1d6` (run `48268066362`): Backend **1734** passed;
+    landing 30/30; Worker **21/21**. All 8 quality checks SUCCESS.
+  - Phase 5 @ `60f30334` (run `48268105702`): Backend **1770** passed;
+    landing 41/41; Worker **34/34**.
+  - The user-reported "Worker: 29 passed" matches **no** verified head
+    (21 and 34 are the exact-SHA figures); earlier checkpoint values
+    (PR Worker 20 / Phase 5 Worker 33) were one commit stale.
+  - PR #201 @ `203c07d3`: Backend 1734 passed (run `48944069927` SUCCESS).
+  - PR #200 @ `15e026c7` and PR #202 @ `f0ae07ed`: all checks SUCCESS
+    (duplicate entries are the `pull_request` + branch re-runs).
+- **#197 gate completed** (`0feea88c` → `b33de082` → `56e22d78`, existing
+  branch, no new PR): token-bearing `POST /api/research/market-structure`
+  now requires the operator credential when the terminal holds
+  `MARKET_MIND_API_TOKEN` (fail-closed when the operator token is unset);
+  `operatorGate.ts` exports the shared `operatorAuthorized` gate with
+  `refreshAuthorized` kept as a compatible alias; the panel supplies the
+  header from a password field persisted only in `sessionStorage`.
+  Local: landing tests 9/9, `tsc --noEmit` and ESLint clean. Exact-SHA CI
+  at `56e22d78` pending at time of writing — do not merge #197 until green.
+- **Production blockers unchanged:** no authorized Vercel/Cloudflare session
+  in this shell; remote D1 migration/history/schema unverified and not
+  applied; deployed Worker still runs the old fail-open read shape, not
+  PR #180 code; production persistence unproven until an approved
+  authenticated POST + GET read-back succeeds. Stop before any migration,
+  secret change, deployment or production POST pending explicit approval.

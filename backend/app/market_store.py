@@ -5,7 +5,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
-from . import sqlite_tuning
+from . import db_migrations, sqlite_tuning
 
 from .market_data import MarketDataBatch
 
@@ -17,6 +17,10 @@ def _database_path() -> Path:
 
 
 def _connect():
+    # Versioned baseline adoption (with pre-change backup for legacy
+    # databases) runs before any table DDL. Idempotent and a no-op once
+    # version 1 is recorded; see app/db_migrations.py.
+    db_migrations.ensure_baseline(_database_path())
     connection = sqlite_tuning.connect(_database_path(), timeout=10)
     connection.row_factory = sqlite3.Row
     connection.execute("""

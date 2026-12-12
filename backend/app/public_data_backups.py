@@ -217,8 +217,15 @@ def _bar(timestamp: datetime, o: Any, h: Any, l: Any, c: Any, v: Any) -> OHLCVBa
     )
 
 
-def _get_json(provider: str, url: str, *, accept: str = "application/json") -> Any:
-    """Fetch JSON under the shared limiter. This is the single test seam."""
+def fetch_limited_json(provider: str, url: str, *, accept: str = "application/json") -> Any:
+    """Fetch and parse JSON under the shared provider limiter.
+
+    Single implementation shared by this module and ``macro_backups``
+    (previously duplicated bodies with identical timeout, byte cap,
+    limiter routing and ``ProviderError`` taxonomy). Characterization
+    tests in ``test_public_data_backups.SharedLimitedJsonTests`` pin the
+    behaviour of both seams.
+    """
     from .provider_policy import LIMITER
 
     register_backup_policies()
@@ -244,6 +251,11 @@ def _get_json(provider: str, url: str, *, accept: str = "application/json") -> A
             raise ProviderError(f"{provider} returned invalid JSON") from exc
 
     return LIMITER.call(provider, (provider, url), call)
+
+
+def _get_json(provider: str, url: str, *, accept: str = "application/json") -> Any:
+    """Fetch JSON under the shared limiter. This is the single test seam."""
+    return fetch_limited_json(provider, url, accept=accept)
 
 
 # ---------------------------------------------------------------------------

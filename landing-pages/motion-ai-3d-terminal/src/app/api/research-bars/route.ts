@@ -6,6 +6,7 @@ import {
   parseSymbols,
   readResearchBars,
 } from "../../../lib/researchBars.ts";
+import { refreshAuthorized } from "../../../lib/operatorGate";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,23 @@ export async function GET(request: Request) {
   const interval = intervalFrom(request);
   if (!interval) return unsupportedInterval();
 
+  // Ordinary reads must never trigger ingestion. A refresh=true read is an
+  // explicit operator action and stays fail-closed behind the operator
+  // credential; it still only reads stored D1 bars here — ingestion is the
+  // separate POST operation below (MARKET_MIND_INGEST_TOKEN).
+  const refresh = url.searchParams.get("refresh") === "true";
+  if (refresh && !refreshAuthorized(request.headers)) {
+    return Response.json(
+      {
+        status: "unavailable",
+        bars: [],
+        errors: [
+          "Provider refresh requires operator authorization (x-terminal-operator-token). Stored research bars remain available without refresh.",
+        ],
+      },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const result = await readResearchBars(parseSymbols(url.searchParams.get("symbols")), interval);
   return Response.json(result, {
     status: 200,

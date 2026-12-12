@@ -54,6 +54,7 @@ describe("Cloudflare D1 historical bars contract", () => {
   const originalApiToken = process.env.MARKET_MIND_API_TOKEN;
   const originalIngestToken = process.env.MARKET_MIND_INGEST_TOKEN;
   const originalApiUrl = process.env.MARKET_MIND_API_URL;
+  const originalOperatorToken = process.env.TERMINAL_REFRESH_OPERATOR_TOKEN;
 
   beforeEach(() => {
     process.env.MARKET_MIND_HISTORY_API_URL = "https://market-mind-research-api.market-mind-research.workers.dev";
@@ -61,6 +62,8 @@ describe("Cloudflare D1 historical bars contract", () => {
     process.env.MARKET_MIND_API_TOKEN = "fastapi-token";
     process.env.MARKET_MIND_INGEST_TOKEN = "operator-secret";
     process.env.MARKET_MIND_API_URL = "https://api.example.test";
+    // Token-bearing market-structure POSTs require the operator credential.
+    process.env.TERMINAL_REFRESH_OPERATOR_TOKEN = "operator-secret";
   });
 
   afterEach(() => {
@@ -74,6 +77,7 @@ describe("Cloudflare D1 historical bars contract", () => {
     restore("MARKET_MIND_API_TOKEN", originalApiToken);
     restore("MARKET_MIND_INGEST_TOKEN", originalIngestToken);
     restore("MARKET_MIND_API_URL", originalApiUrl);
+    restore("TERMINAL_REFRESH_OPERATOR_TOKEN", originalOperatorToken);
   });
 
   it("normalizes and deduplicates requested symbols, including slash pairs", () => {
@@ -252,6 +256,7 @@ describe("Cloudflare D1 historical bars contract", () => {
       "http://localhost/api/research/market-structure",
       {
         method: "POST",
+        headers: { "x-terminal-operator-token": "operator-secret" },
         body: JSON.stringify({ high: [10, 11, 12], low: [9, 10, 11], close: [9.5, 10.5, 11.5] }),
       },
     ));

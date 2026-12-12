@@ -15,21 +15,25 @@ async function json(path, init) {
   return { status: response.status, body };
 }
 async function main() {
-  // 0. Schema parity: the imported snapshot's copy of the terminal DB schema
-  // must not diverge silently from the active app's copy.
+  // 0. Schema parity: the active app's DB schema must match the extracted
+  // parity fixture (scripts/fixtures/imported-schema.ts, copied byte-for-byte
+  // from the imported snapshot at extraction time). The verifier no longer
+  // depends on the motion-ai-3d-terminal-import tree existing, so the
+  // snapshot can be retired in a separate, deliberate change. Updating the
+  // schema requires consciously updating the fixture in the same change.
   try {
-    const [activeSchema, importedSchema] = await Promise.all([
+    const [activeSchema, fixtureSchema] = await Promise.all([
       readFile(new URL("../src/db/schema.ts", import.meta.url), "utf8"),
-      readFile(new URL("../../motion-ai-3d-terminal-import/src/db/schema.ts", import.meta.url), "utf8"),
+      readFile(new URL("./fixtures/imported-schema.ts", import.meta.url), "utf8"),
     ]);
     check(
-      "terminal DB schema matches imported snapshot",
-      activeSchema === importedSchema,
-      "src/db/schema.ts differs from the motion-ai-3d-terminal-import copy; sync the copies consciously",
+      "terminal DB schema matches parity fixture",
+      activeSchema === fixtureSchema,
+      "src/db/schema.ts differs from scripts/fixtures/imported-schema.ts; sync the fixture consciously",
     );
   } catch (error) {
     check(
-      "terminal DB schema matches imported snapshot",
+      "terminal DB schema matches parity fixture",
       false,
       `unable to read a schema copy: ${error?.code ?? error}`,
     );

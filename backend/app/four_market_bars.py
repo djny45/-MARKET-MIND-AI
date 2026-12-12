@@ -205,11 +205,11 @@ def _ecb_bars(symbol: str, interval: str, limit: int) -> MarketDataBatch:
 def _ecb_get(url: str) -> str:
     import urllib.request
 
-    from .provider_adapters import USER_AGENT
+    from .provider_adapters import USER_AGENT, open_no_redirect
 
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/csv"})
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with open_no_redirect(request, 10) as response:
             return response.read(4_000_000).decode("utf-8")
     except urllib.error.HTTPError as exc:
         raise ProviderError(f"ecb-reference-rates returned HTTP {exc.code}") from exc
@@ -245,6 +245,23 @@ def _coingecko_bars(symbol: str, interval: str, limit: int) -> MarketDataBatch:
     if not bars:
         raise IngestionError("CoinGecko returned no usable OHLC candles")
     bars.sort(key=lambda bar: bar.timestamp)
+    # CoinGecko's OHLC granularity is a function of the requested day window,
+    # not of our interval label. Refuse to relabel candles whose actual
+    # spacing does not match the requested interval (fail closed): a median
+    # delta is robust to occasional missing candles (gaps) in the series.
+    expected_seconds = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}[interval]
+    if len(bars) >= 2:
+        deltas = sorted(
+            int((later.timestamp - earlier.timestamp).total_seconds())
+            for earlier, later in zip(bars, bars[1:])
+        )
+        median_delta = deltas[len(deltas) // 2]
+        if median_delta != expected_seconds:
+            raise IngestionError(
+                f"CoinGecko returned candles spaced {median_delta}s apart but "
+                f"interval '{interval}' ({expected_seconds}s) was requested; "
+                "refusing to relabel provider candles as a different interval"
+            )
     bars = bars[-limit:]
     return MarketDataBatch(
         symbol=symbol.strip().upper(), interval=interval, status=DataStatus.HISTORICAL,
@@ -262,11 +279,11 @@ def _coingecko_bars(symbol: str, interval: str, limit: int) -> MarketDataBatch:
 def _get_json(url: str) -> Any:
     import urllib.request
 
-    from .provider_adapters import USER_AGENT
+    from .provider_adapters import USER_AGENT, open_no_redirect
 
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with open_no_redirect(request, 10) as response:
             return json.loads(response.read(4_000_000).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         retry_after = exc.headers.get("Retry-After") if exc.headers else None

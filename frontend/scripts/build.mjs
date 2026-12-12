@@ -1,4 +1,4 @@
-import { cp, copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { build } from 'esbuild'
 import { normalizeBasePath, rewriteHtmlRefs } from './path-utils.mjs'
@@ -9,13 +9,12 @@ const normalizedBase = normalizeBasePath(process.env.VITE_BASE_PATH)
 await rm(outdir, { recursive: true, force: true })
 await mkdir(outdir, { recursive: true })
 await copyFile('index.html', `${outdir}/index.html`)
-await cp('public', outdir, { recursive: true, force: true })
 
 await build({
   entryPoints: ['src/main.tsx'],
   bundle: true,
   minify: true,
-  sourcemap: true,
+  sourcemap: false,
   format: 'esm',
   target: ['es2020'],
   outdir: `${outdir}/assets`,

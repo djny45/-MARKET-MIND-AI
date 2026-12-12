@@ -330,9 +330,11 @@ jobs:
     name: Dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # Read-only: this job audits and validates. It must never commit,
+    # push, or re-dispatch workflows from a contributor's PR branch
+    # (and must work on fork PRs, where write access is unavailable).
     permissions:
-      contents: write
-      actions: write
+      contents: read
     defaults:
       run:
         shell: bash
@@ -432,20 +434,12 @@ jobs:
           path: landing-pages/motion-ai-3d-terminal/drizzle
           if-no-files-found: error
 
-      - name: Audit imported terminal dependency snapshot
-        working-directory: landing-pages/motion-ai-3d-terminal-import
-        run: |
-          npm install --package-lock-only --ignore-scripts
-          npm ci --ignore-scripts
-          npm audit --audit-level=moderate
-
       - name: Capture dependency audit diagnostics
         if: failure()
         run: |
           pip-audit -r backend/requirements.txt --progress-spinner off --format json > backend-pip-audit.json 2>&1 || true
           (cd frontend && npm audit --json > frontend-npm-audit.json 2>&1) || true
           (cd landing-pages/motion-ai-3d-terminal && npm audit --json > ../active-next-npm-audit.json 2>&1) || true
-          (cd landing-pages/motion-ai-3d-terminal-import && npm audit --json > ../imported-next-npm-audit.json 2>&1) || true
 
       - name: Upload dependency audit diagnostics
         if: failure()
@@ -456,7 +450,6 @@ jobs:
             backend-pip-audit.json
             frontend/frontend-npm-audit.json
             landing-pages/active-next-npm-audit.json
-            landing-pages/imported-next-npm-audit.json
           if-no-files-found: warn
 
       - name: Upload regenerated terminal lockfiles
@@ -466,42 +459,34 @@ jobs:
           name: terminal-lockfiles
           path: |
             landing-pages/motion-ai-3d-terminal/package-lock.json
-            landing-pages/motion-ai-3d-terminal-import/package-lock.json
           if-no-files-found: warn
+      # Note: the imported snapshot (motion-ai-3d-terminal-import) is no longer
+      # audited or lockfile-regenerated here — snapshot retirement step 2
+      # (verifier parity fixture extraction is PR #201; tree deletion follows
+      # once both land).
 
-      - name: Commit regenerated lockfiles and dispatch full validation
-        if: success() && github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_BRANCH: ${{ github.head_ref }}
+      - name: Fail if regenerated lockfiles or Drizzle history drift from committed files
+        if: success()
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add landing-pages/motion-ai-3d-terminal/package-lock.json landing-pages/motion-ai-3d-terminal-import/package-lock.json
-          # Drizzle v1's offline "up" command also converts the tracked
-          # migration-history files; stage additions, modifications and deletions
-          # so the following rebase has a clean worktree.
-          git add -A landing-pages/motion-ai-3d-terminal/drizzle/
-          if git diff --cached --quiet; then
-            echo "Generated lockfiles already match the committed lockfiles."
+          # Audit/validation steps above regenerate terminal lockfiles in the
+          # workspace (and may convert Drizzle history). This job is
+          # read-only: it never commits or pushes to the PR branch. If the
+          # regenerated files differ from what is committed, fail here and
+          # let the contributor regenerate and commit them locally — the
+          # regenerated files remain available in the uploaded artifacts.
+          drift_paths=(
+            landing-pages/motion-ai-3d-terminal/package-lock.json
+            landing-pages/motion-ai-3d-terminal/drizzle
+          )
+          if [ -z "$(git status --porcelain -- "${drift_paths[@]}")" ]; then
+            echo "Regenerated lockfiles and Drizzle history match the committed files."
             exit 0
           fi
-          git commit -m "chore(deps): sync patched terminal lockfiles"
-          pushed=0
-          for attempt in 1 2 3; do
-            git fetch origin "${PR_BRANCH}"
-            git rebase FETCH_HEAD
-            if git push origin "HEAD:${PR_BRANCH}"; then
-              pushed=1
-              break
-            fi
-            echo "Branch advanced during lockfile push; retrying fast-forward rebase (${attempt}/3)."
-          done
-          if [ "$pushed" -ne 1 ]; then
-            echo "Could not safely push regenerated lockfiles after three non-forced attempts."
-            exit 1
-          fi
-          gh workflow run quality.yml --ref "${PR_BRANCH}"
+          echo "::error::Regenerated terminal lockfiles/Drizzle history drift from the committed files."
+          echo "Run 'npm install --package-lock-only --ignore-scripts' in landing-pages/motion-ai-3d-terminal (and re-run drizzle-kit up if prompted), review the diff, and commit the result on your branch. This workflow is read-only and will not push for you."
+          git status --porcelain -- "${drift_paths[@]}"
+          git diff --stat -- "${drift_paths[@]}" || true
+          exit 1
 
   trivy-security:
     name: Trivy filesystem security scan

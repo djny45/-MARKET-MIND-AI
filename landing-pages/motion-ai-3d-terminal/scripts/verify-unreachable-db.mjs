@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Regression: an unreachable DATABASE_URL must not hang browser-facing routes.
- * Every unavailable dataset must fail closed with empty results; there is no generated fallback.
+ * Every DB-dependent unavailable dataset must fail closed with empty results;
+ * the template registry is DB-independent and stays bounded/available.
  * Uses RFC 5737 TEST-NET space and a bounded database timeout.
  */
 import { spawn } from "node:child_process";
@@ -69,10 +70,13 @@ try {
           check("market API origin is provider-unavailable", body?.dataOrigin === "provider-unavailable", `origin=${body?.dataOrigin}`);
           check("market API publishes no instruments/signals/agents", Array.isArray(body?.instruments) && body.instruments.length === 0 && Array.isArray(body?.signals) && body.signals.length === 0 && body?.agents?.total === 0);
         } else if (route.kind === "agents") {
-          check("agent list returns unavailable", result.status === 503 && body?.unavailable === true, `status=${result.status}`);
-          check("agent list is empty", Array.isArray(body?.items) && body.items.length === 0);
+          // Template registry is DB-independent by design: with an unreachable
+          // database it still serves bounded template profiles (status
+          // "template", null performance) instead of hanging or failing.
+          check("agent list serves templates without the database", result.status === 200 && body?.total === 550, `status=${result.status} total=${body?.total}`);
+          check("agent templates carry no invented performance", Array.isArray(body?.items) && body.items.every((item) => item.status === "template" && item.accuracy === null && item.pnl === null));
         } else if (route.kind === "detail") {
-          check("agent detail returns unavailable", result.status === 503 && body?.error === "agent_data_unavailable", `status=${result.status}`);
+          check("agent detail resolves template without the database", result.status === 200 && body?.status === "template" && body?.accuracy === null, `status=${result.status}`);
         } else if (route.kind === "signals") {
           check("signal API returns unavailable", result.status === 503 && body?.unavailable === true, `status=${result.status}`);
           check("signal API returns no rows", Array.isArray(body?.signals) && body.signals.length === 0);

@@ -69,7 +69,9 @@ def backup_database(path: Path, *, from_version: int) -> Path:
     backup_path = path.with_name(f"{path.name}.bak-v{from_version}-{stamp}")
     source = sqlite_tuning.connect(path, timeout=10)
     try:
-        destination = sqlite3.connect(backup_path)
+        # Via the tuned factory like every other file database in the app
+        # (test_sqlite_tuning enforces no raw sqlite3.connect bypasses).
+        destination = sqlite_tuning.connect(backup_path, timeout=10)
         try:
             source.backup(destination)
         finally:

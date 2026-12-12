@@ -31,6 +31,8 @@ def _offline():
               side_effect=ProviderError("offline")),
         patch("app.provider_adapters.CoinGeckoCryptoAdapter._get_json",
               side_effect=ProviderError("offline")),
+        patch("app.provider_adapters.BinanceCryptoAdapter._get_json",
+              side_effect=ProviderError("offline")),
     ]
 
 
@@ -54,26 +56,44 @@ class FourMarketTerminalApiTests(unittest.TestCase):
         self.tmp.cleanup()
         four_market_terminal.clear_cache()
 
-    def test_board_returns_four_markets_with_attribution(self):
+    def test_board_returns_five_markets_with_attribution(self):
         response = self.client.get("/api/terminal/four-market?refresh=true")
         self.assertEqual(response.status_code, 200)
         body = response.json()
-        self.assertEqual(body["mode"], "four_market_research_terminal")
+        self.assertEqual(body["mode"], "five_market_research_terminal")
         self.assertEqual(
             [m["market_group"] for m in body["markets"]],
-            ["us", "india", "forex", "crypto"],
+            ["us", "india", "forex", "crypto", "commodities"],
         )
         for market in body["markets"]:
             self.assertTrue(market["adapter"]["name"])
             self.assertIn("market_status", market)
             for quote in market["quotes"]:
                 self.assertTrue(quote["source"])
+                self.assertEqual(quote["provider"], quote["source"])
                 self.assertIn(quote["status"], {
                     "live", "delayed", "historical", "synthetic", "unavailable",
                 })
                 self.assertEqual(quote["status_label"], quote["status"].upper())
+                self.assertIn("quote_type", quote)
+                self.assertIn("exchange", quote)
+                self.assertIn("stale", quote)
+                self.assertIn("age_seconds", quote)
                 self.assertIn("timestamp", quote)
                 self.assertIn("retrieved_at", quote)
+
+    def test_five_market_route_alias_matches_legacy_board(self):
+        legacy = self.client.get("/api/terminal/four-market?refresh=true").json()
+        canonical = self.client.get("/api/terminal/five-market?refresh=true").json()
+        self.assertEqual(canonical["mode"], "five_market_research_terminal")
+        self.assertEqual(canonical["market_groups"], legacy["market_groups"])
+        self.assertEqual(canonical["totals"], legacy["totals"])
+
+    def test_five_market_summary_route_alias_matches_legacy_summary(self):
+        legacy = self.client.get("/api/terminal/four-market/summary").json()
+        canonical = self.client.get("/api/terminal/five-market/summary").json()
+        self.assertEqual(canonical["markets"], legacy["markets"])
+        self.assertEqual(canonical["totals"], legacy["totals"])
 
     def test_offline_board_never_invents_a_price(self):
         body = self.client.get("/api/terminal/four-market?refresh=true").json()
@@ -125,8 +145,8 @@ class FourMarketTerminalApiTests(unittest.TestCase):
 
     def test_provider_endpoint_exposes_legend_and_capabilities(self):
         body = self.client.get("/api/terminal/providers").json()
-        self.assertEqual(body["market_groups"], ["india", "us", "crypto", "forex"])
-        self.assertFalse(body["credentials_required"])
+        self.assertEqual(body["market_groups"], ["india", "us", "crypto", "forex", "commodities"])
+        self.assertTrue(body["credentials_required"])
         self.assertTrue(body["providers"]["live_claims_require_attestation"])
         labels = {item["label"] for item in body["legend"]["labels"]}
         self.assertEqual(

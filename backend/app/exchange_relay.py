@@ -21,6 +21,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from .http_guard import open_no_redirect
 from datetime import datetime, timezone
 from typing import Any
 
@@ -89,7 +90,7 @@ def _raw_fetch(url: str) -> dict[str, Any]:
         url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
     )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with open_no_redirect(request, timeout=TIMEOUT_SECONDS) as response:
             raw = response.read(MAX_RESPONSE_BYTES)
     except urllib.error.HTTPError as exc:
         retry_after = exc.headers.get("Retry-After") if exc.headers else None

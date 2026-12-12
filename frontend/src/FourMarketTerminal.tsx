@@ -18,6 +18,8 @@ export type TerminalQuote = {
   exchange: string
   currency: string
   instrument_id: string | null
+  price_unit: string | null
+  benchmark: string | null
   last: number | null
   bid: number | null
   ask: number | null
@@ -76,6 +78,7 @@ const MARKET_TITLES: Record<string, string> = {
   india: 'INDIA · NSE / BSE',
   forex: 'FOREX · OTC',
   crypto: 'CRYPTOCURRENCY',
+  commodities: 'COMMODITIES · GOLD / SILVER / CRUDE',
 }
 
 const MARKET_SUBTITLES: Record<string, string> = {
@@ -83,6 +86,7 @@ const MARKET_SUBTITLES: Record<string, string> = {
   india: 'NSE · BSE equities and indices',
   forex: 'ECB daily reference fixing',
   crypto: 'Aggregated public spot snapshot',
+  commodities: 'Spot metals · WTI / Brent · MCX contract references',
 }
 
 /** Map a status to the CSS class used for its badge. */
@@ -159,13 +163,13 @@ export default function FourMarketTerminal({ api, onSelectSymbol }: Props) {
   const marketRows = useMemo(() => snapshot?.markets ?? [], [snapshot])
 
   return (
-    <section className="four-market" aria-label="Four-market research terminal">
+    <section className="four-market" aria-label="Multi-market research terminal">
       <div className="four-market-head">
         <div>
-          <span className="eyebrow">MARKET-MIND-AI / FOUR-MARKET TERMINAL</span>
-          <h1>United States · India · Forex · Crypto</h1>
+          <span className="eyebrow">MARKET-MIND-AI / MULTI-MARKET TERMINAL</span>
+          <h1>United States · India · Forex · Crypto · Commodities</h1>
           <p>
-            Verified observations from four public adapters. Every row shows its source,
+            Verified observations and explicit unavailable states across five research groups. Every row shows its source,
             event time, retrieval time and a status label bound to operator attestation.
           </p>
         </div>
@@ -265,6 +269,8 @@ export default function FourMarketTerminal({ api, onSelectSymbol }: Props) {
                               {quote.symbol}
                             </button>
                             <small>{quote.exchange} · {quote.quote_type}</small>
+                            {quote.benchmark && <small>{quote.benchmark}</small>}
+                            {quote.price_unit && <small>{quote.price_unit}</small>}
                           </th>
                           <td>{formatLast(quote)}</td>
                           <td className={quote.change_pct !== null && quote.change_pct < 0 ? 'neg' : 'pos'}>

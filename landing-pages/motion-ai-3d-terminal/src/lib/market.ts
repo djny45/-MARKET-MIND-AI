@@ -1,4 +1,4 @@
-export type MarketKey = "gold" | "forex" | "us" | "india";
+export type MarketKey = "gold" | "silver" | "crude" | "forex" | "us" | "india" | "crypto";
 
 export type MarketMeta = {
   key: MarketKey;
@@ -12,11 +12,27 @@ export type MarketMeta = {
 export const MARKETS: MarketMeta[] = [
   {
     key: "gold",
-    label: "Gold & Metals",
+    label: "Gold",
     short: "GOLD",
     timezoneLabel: "XAU / COMEX / MCX",
     accent: "#F2C46B",
-    description: "Spot bullion, silver and MCX contracts",
+    description: "Spot bullion and MCX gold contracts",
+  },
+  {
+    key: "silver",
+    label: "Silver",
+    short: "SILVER",
+    timezoneLabel: "XAG / COMEX / MCX",
+    accent: "#C7D0DB",
+    description: "Spot silver, MCX silver and the gold/silver ratio",
+  },
+  {
+    key: "crude",
+    label: "Crude Oil",
+    short: "CRUDE",
+    timezoneLabel: "WTI / BRENT / MCX",
+    accent: "#E07A5F",
+    description: "WTI, Brent and MCX crude research panels",
   },
   {
     key: "forex",
@@ -42,6 +58,14 @@ export const MARKETS: MarketMeta[] = [
     accent: "#5BE39A",
     description: "Nifty, Sensex and Bank Nifty",
   },
+  {
+    key: "crypto",
+    label: "Crypto (Research)",
+    short: "CRYPTO",
+    timezoneLabel: "24/7 SPOT",
+    accent: "#F7931A",
+    description: "BTC/ETH spot research instruments",
+  },
 ];
 
 export const MARKET_MAP: Record<MarketKey, MarketMeta> = MARKETS.reduce(
@@ -50,7 +74,7 @@ export const MARKET_MAP: Record<MarketKey, MarketMeta> = MARKETS.reduce(
 );
 
 export function isMarketKey(value: string | null | undefined): value is MarketKey {
-  return value === "gold" || value === "forex" || value === "us" || value === "india";
+  return ["gold", "silver", "crude", "forex", "us", "india", "crypto"].includes(value ?? "");
 }
 
 export type InstrumentDefinition = {
@@ -61,9 +85,6 @@ export type InstrumentDefinition = {
   currency: string;
   unit: string;
   decimals: number;
-  basePrice: number;
-  volatility: number;
-  volumeBase: number;
 };
 
 export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
@@ -75,21 +96,51 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "per troy oz",
     decimals: 2,
-    basePrice: 2648.4,
-    volatility: 0.0011,
-    volumeBase: 184_000,
   },
   {
     symbol: "XAG/USD",
     name: "Silver Spot",
-    market: "gold",
+    market: "silver",
     kind: "spot",
     currency: "USD",
     unit: "per troy oz",
     decimals: 3,
-    basePrice: 31.42,
-    volatility: 0.0018,
-    volumeBase: 96_000,
+  },
+  {
+    symbol: "MCX:SILVER",
+    name: "MCX Silver Mar",
+    market: "silver",
+    kind: "future",
+    currency: "INR",
+    unit: "per kg",
+    decimals: 0,
+  },
+  {
+    symbol: "WTI",
+    name: "WTI Crude",
+    market: "crude",
+    kind: "future",
+    currency: "USD",
+    unit: "per barrel",
+    decimals: 2,
+  },
+  {
+    symbol: "BRENT",
+    name: "Brent Crude",
+    market: "crude",
+    kind: "future",
+    currency: "USD",
+    unit: "per barrel",
+    decimals: 2,
+  },
+  {
+    symbol: "MCX:CRUDE",
+    name: "MCX Crude",
+    market: "crude",
+    kind: "future",
+    currency: "INR",
+    unit: "per barrel",
+    decimals: 1,
   },
   {
     symbol: "MCX:GOLD",
@@ -99,9 +150,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "per 10g",
     decimals: 0,
-    basePrice: 78_940,
-    volatility: 0.0012,
-    volumeBase: 42_500,
   },
   {
     symbol: "EUR/USD",
@@ -111,9 +159,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "per EUR",
     decimals: 5,
-    basePrice: 1.0842,
-    volatility: 0.00042,
-    volumeBase: 512_000,
   },
   {
     symbol: "USD/JPY",
@@ -123,9 +168,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "JPY",
     unit: "per USD",
     decimals: 3,
-    basePrice: 156.284,
-    volatility: 0.00055,
-    volumeBase: 388_000,
   },
   {
     symbol: "USD/INR",
@@ -135,9 +177,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "per USD",
     decimals: 3,
-    basePrice: 84.612,
-    volatility: 0.00028,
-    volumeBase: 274_000,
   },
   {
     symbol: "NDX",
@@ -147,9 +186,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "index",
     decimals: 2,
-    basePrice: 21_412.8,
-    volatility: 0.0013,
-    volumeBase: 624_000,
   },
   {
     symbol: "SPX",
@@ -159,9 +195,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "index",
     decimals: 2,
-    basePrice: 5_982.4,
-    volatility: 0.0011,
-    volumeBase: 712_000,
   },
   {
     symbol: "NVDA",
@@ -171,9 +204,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "per share",
     decimals: 2,
-    basePrice: 146.28,
-    volatility: 0.0024,
-    volumeBase: 348_000,
   },
   {
     symbol: "NIFTY",
@@ -183,9 +213,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "index",
     decimals: 2,
-    basePrice: 24_118.35,
-    volatility: 0.0011,
-    volumeBase: 288_000,
   },
   {
     symbol: "SENSEX",
@@ -195,9 +222,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "index",
     decimals: 2,
-    basePrice: 79_402.16,
-    volatility: 0.0011,
-    volumeBase: 194_000,
   },
   {
     symbol: "BANKNIFTY",
@@ -207,9 +231,24 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "index",
     decimals: 2,
-    basePrice: 51_684.7,
-    volatility: 0.0015,
-    volumeBase: 168_000,
+  },
+  {
+    symbol: "BTC/USD",
+    name: "Bitcoin",
+    market: "crypto",
+    kind: "spot",
+    currency: "USD",
+    unit: "per BTC",
+    decimals: 2,
+  },
+  {
+    symbol: "ETH/USD",
+    name: "Ethereum",
+    market: "crypto",
+    kind: "spot",
+    currency: "USD",
+    unit: "per ETH",
+    decimals: 2,
   },
 ];
 
@@ -229,9 +268,12 @@ type SessionWindow = {
 
 const SESSION_WINDOWS: Record<MarketKey, SessionWindow> = {
   gold: { open: 23 * 60, close: 21 * 60, weekdayOnly: false },
+  silver: { open: 23 * 60, close: 21 * 60, weekdayOnly: false },
+  crude: { open: 23 * 60, close: 21 * 60, weekdayOnly: false },
   forex: { open: 22 * 60, close: 21 * 60, weekdayOnly: false },
   us: { open: 14 * 60 + 30, close: 21 * 60, weekdayOnly: true },
   india: { open: 3 * 60 + 45, close: 10 * 60, weekdayOnly: true },
+  crypto: { open: 0, close: 24 * 60, weekdayOnly: false },
 };
 
 function pad(value: number): string {
@@ -250,6 +292,16 @@ export function marketSessions(now: Date = new Date()): MarketSession[] {
   return MARKETS.map((market) => {
     const window = SESSION_WINDOWS[market.key];
     const weekend = day === 6 || day === 0;
+
+    if (market.key === "crypto") {
+      // Crypto spot trades continuously; no exchange-hours claim is made.
+      return {
+        market: market.key,
+        status: "open" as const,
+        label: "24/7",
+        detail: "continuous market session",
+      } satisfies MarketSession;
+    }
 
     if (window.weekdayOnly) {
       const open = !weekend && utcMinutes >= window.open && utcMinutes < window.close;

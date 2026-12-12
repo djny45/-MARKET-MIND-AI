@@ -22,15 +22,15 @@ describe('AgentPositionMonitor component', () => {
 
   it('assigning a stance updates the row badge, the summary count and the filtered view', async () => {
     const { user } = setupAgentPositions(agents)
-    const row = await screen.findByRole('row', { name: /Analyst 1 agent-001/ })
+    const row = await screen.findByRole('row', { name: /Analyst 1\s*agent-001/ })
     expect(within(row).getByText(/NOT TAGGED/)).toBeInTheDocument()
     await user.click(within(row).getByRole('button', { name: 'LONG' }))
 
     expect(within(row).getByText('LONG', { selector: '.stance-badge' })).toBeInTheDocument()
-    const longSummary = screen.getByRole('button', { name: /1 LONG \/ BULLISH/ })
+    const longSummary = screen.getByRole('button', { name: /1\s*LONG \/ BULLISH/ })
     await user.click(longSummary)
     expect(screen.getAllByRole('row')).toHaveLength(2) // header + the one tagged row
-    await user.click(screen.getByRole('button', { name: /1 LONG \/ BULLISH/ }))
+    await user.click(screen.getByRole('button', { name: /1\s*LONG \/ BULLISH/ }))
     expect(screen.getAllByRole('row').length).toBeGreaterThan(2)
   })
 
@@ -45,11 +45,11 @@ describe('AgentPositionMonitor component', () => {
     expect(screen.getByText(/2 matching profiles/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /TAG FILTERED NEUTRAL/ }))
-    expect(screen.getByRole('button', { name: /2 NEUTRAL/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /2\s*NEUTRAL/ })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /RESET/ }))
     expect(screen.getByText(/4 matching profiles/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /0 NEUTRAL/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /0\s*NEUTRAL/ })).toBeInTheDocument()
     expect((search as HTMLInputElement).value).toBe('')
   })
 
@@ -59,12 +59,12 @@ describe('AgentPositionMonitor component', () => {
     await user.click(await screen.findByRole('button', { name: /LOAD NEXT 50 PROFILES/ }))
     expect(screen.getAllByRole('row')).toHaveLength(61)
 
-    const row = screen.getByRole('row', { name: /Analyst 55 agent-055/ })
+    const row = screen.getByRole('row', { name: /Analyst 55\s*agent-055/ })
     await user.click(row)
     const inspector = await screen.findByRole('complementary')
     expect(inspector).toHaveTextContent('Analyst 55')
     await user.selectOptions(within(inspector).getByRole('combobox'), 'SHORT')
-    expect(within(screen.getByRole('row', { name: /Analyst 55 agent-055/ })).getByText('SHORT', { selector: '.stance-badge' })).toBeInTheDocument()
+    expect(within(screen.getByRole('row', { name: /Analyst 55\s*agent-055/ })).getByText('SHORT', { selector: '.stance-badge' })).toBeInTheDocument()
     await user.click(within(inspector).getByRole('button', { name: 'CLOSE' }))
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument()
   })

@@ -24,12 +24,12 @@ class DailyApiTests(unittest.TestCase):
             "date": "2026-11-19", "publish_zulip": False,
         }).json()
         self.assertIn(body["status"], {"completed", "partial"})
-        self.assertEqual(len(body["observations"]), 5)
+        self.assertEqual(len(body["observations"]), 6)
         self.assertTrue(body["quality_scorecard"]["data_labels_verified"])
         accounting = body["execution"]
         self.assertEqual(accounting["registered_agents"], 550)
         self.assertLessEqual(accounting["agents_executed_tasks"], 550)
-        self.assertEqual(len(body["archive"]["archived"]), 5)
+        self.assertEqual(len(body["archive"]["archived"]), 6)
 
     def test_duplicate_run_is_suppressed(self):
         self.client.post("/api/daily/run", json={
@@ -48,11 +48,11 @@ class DailyApiTests(unittest.TestCase):
             "date": "2026-11-16", "publish_zulip": False,
         })
         archive = self.client.get("/api/daily/archive?cycle_id=daily-2026-11-17").json()
-        self.assertEqual(archive["count"], 5)
+        self.assertEqual(archive["count"], 6)
         compare = self.client.get("/api/daily/compare", params={
             "cycle_id": "daily-2026-11-17", "previous_cycle_id": "daily-2026-11-16",
         }).json()
-        self.assertEqual(len(compare["comparisons"]), 5)
+        self.assertEqual(len(compare["comparisons"]), 6)
 
     def test_invalid_limit_rejected(self):
         response = self.client.get("/api/daily/archive?limit=0")

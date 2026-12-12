@@ -1,15 +1,3 @@
-import { getSnapshot } from "@/lib/engine";
-
-export const dynamic = "force-dynamic";
-
-export async function GET() {
-  try {
-    const snapshot = await getSnapshot();
-    return Response.json(snapshot, {
-      headers: { "Cache-Control": "no-store, max-age=0" },
-    });
-  } catch (error) {
-    console.error("market snapshot failed", error);
-    return Response.json({ error: "market_unavailable" }, { status: 500 });
-  }
-}
+import {loadSnapshot} from "@/lib/snapshot";
+export const dynamic="force-dynamic";
+export async function GET(){const {snapshot,unavailable,reason}=await loadSnapshot();return Response.json({...snapshot,unavailable,reason},{status:unavailable?503:200,headers:{"Cache-Control":"no-store, max-age=0"}});}

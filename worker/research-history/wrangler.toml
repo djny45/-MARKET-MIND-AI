@@ -1,0 +1,12 @@
+# Cloudflare Worker deployment template for historical research OHLCV bars.
+# This config is pinned to the confirmed marketmindai D1 database.
+# Do not commit tokens or secret values.
+
+name = "market-mind-research-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-07"
+
+[[d1_databases]]
+binding = "RESEARCH_DB"
+database_name = "marketmindai"
+database_id = "af320e4a-4142-419e-aa26-bd988c8077b0"

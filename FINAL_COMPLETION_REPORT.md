@@ -1,5 +1,8 @@
 # FINAL COMPLETION REPORT — MARKET-MIND-AI
 
+> **Historical snapshot.** This file records a past validation date and is kept for provenance. For the current branch, tests and feature boundary, see [docs/CURRENT-IMPLEMENTATION-STATUS.md](docs/CURRENT-IMPLEMENTATION-STATUS.md).
+
+
 Date: 2026-11-22
 Repository: `https://github.com/djny45/-MARKET-MIND-AI`
 Branch: `main`

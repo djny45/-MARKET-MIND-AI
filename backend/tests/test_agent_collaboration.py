@@ -17,16 +17,17 @@ class AgentCollaborationBriefTests(unittest.TestCase):
             },
         }
 
-    def test_roundtable_compares_findings_across_all_four_markets(self):
+    def test_roundtable_compares_findings_across_all_five_markets(self):
         messages = [
             self.message("india", 4.2, "verified_by_importer"),
             self.message("us", 3.1, "partial"),
             self.message("crypto", 4.2, "unverified"),
             self.message("forex", 4.2, "synthetic"),
+            self.message("commodities", 4.2, "partial"),
         ]
         brief = build_collaboration_brief(messages)
-        self.assertEqual(brief["messages_reviewed"], 4)
-        self.assertEqual(set(brief["participating_market_groups"]), {"india", "us", "crypto", "forex"})
+        self.assertEqual(brief["messages_reviewed"], 5)
+        self.assertEqual(set(brief["participating_market_groups"]), {"india", "us", "crypto", "forex", "commodities"})
         self.assertTrue(brief["cross_market_context_available"])
         comparison = brief["finding_comparisons"][0]
         self.assertEqual(comparison["matching_value_groups"], 2)

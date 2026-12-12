@@ -1,6 +1,6 @@
 import type { MarketKey } from "./market";
 
-export type AgentStatus = "active" | "scanning" | "debating" | "idle" | "risk-hold";
+export type AgentStatus = "active" | "scanning" | "debating" | "idle" | "risk-hold" | "template";
 
 export type InstrumentView = {
   id: number;

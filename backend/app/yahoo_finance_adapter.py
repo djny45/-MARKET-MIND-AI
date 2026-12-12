@@ -123,9 +123,21 @@ class YahooFinanceAdapter:
 
                 raise ProviderError(f"yahoo-chart request failed: {exc}") from exc
             try:
-                return json.loads(raw.decode("utf-8"))
+                data = json.loads(raw.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise RuntimeError("Yahoo Finance returned invalid JSON") from exc
+            # Validate chart.error inside fetch() so cached responses are
+            # checked too; previously this ran only on unreachable code
+            # after the limiter return, so error payloads bypassed it.
+            if isinstance(data, dict):
+                chart_error = (data.get("chart") or {}).get("error")
+                if chart_error:
+                    description = (
+                        chart_error.get("description", "unknown error")
+                        if isinstance(chart_error, dict) else str(chart_error)
+                    )
+                    raise RuntimeError(f"Yahoo Finance chart error: {description}")
+            return data
 
         from .provider_policy import LIMITER
 
@@ -139,11 +151,3 @@ class YahooFinanceAdapter:
         if isinstance(cached, dict):
             return cached
         raise RuntimeError("Yahoo Finance returned an unexpected response type")
-        try:
-            data = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RuntimeError("Yahoo Finance returned invalid JSON") from exc
-        chart_error = data.get("chart", {}).get("error")
-        if chart_error:
-            raise RuntimeError(f"Yahoo Finance chart error: {chart_error.get('description', 'unknown error')}")
-        return data

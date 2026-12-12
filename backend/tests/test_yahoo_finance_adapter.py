@@ -72,6 +72,22 @@ class YahooFinanceAdapterTests(unittest.IsolatedAsyncioTestCase):
                 await adapter.get_bars("AAPL", "4h", 100)
         fetch.assert_not_called()
 
+    def test_chart_error_payload_is_rejected_by_fetch(self):
+        """chart.error must be rejected in _fetch_chart, not bypassed via cache."""
+        import io
+        import json as _json
+
+        adapter = YahooFinanceAdapter()
+        error_payload = _json.dumps(
+            {"chart": {"error": {"description": "No data found"}, "result": None}}
+        ).encode("utf-8")
+        mock_response = io.BytesIO(error_payload)
+        mock_response.__enter__ = lambda self: mock_response
+        mock_response.__exit__ = lambda self, *exc: False
+        with patch("urllib.request.urlopen", return_value=mock_response):
+            with self.assertRaisesRegex(RuntimeError, "Yahoo Finance chart error: No data found"):
+                adapter._fetch_chart("ZZZZTEST", "1d")
+
     def test_timeout_bounds_are_validated(self):
         with self.assertRaises(ValueError):
             YahooFinanceAdapter(timeout_seconds=0.1)

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from app.main import (
+from app.catalog_routes import (
     ProviderIdentifierRequest, add_provider_identifier, instrument_master,
 )
 

@@ -1,8 +1,11 @@
 import unittest
 
+import json
+
 from app.env_validation import (
     EnvironmentValidationError,
     cookie_settings,
+    cors_origins,
     enforce_environment,
     is_strict,
     origin_required,
@@ -25,6 +28,43 @@ class EnvironmentValidationTests(unittest.TestCase):
         good = validate_environment({"API_AUTH_REQUIRED": "true", "API_AUTH_TOKEN": "s" * 48})
         self.assertTrue(good["ok"])
         self.assertTrue(good["checks"]["auth_token_configured"])
+
+    def test_cors_origins_drops_wildcards_fail_closed(self):
+        self.assertEqual(cors_origins({"FRONTEND_ORIGINS": "*"}), [])
+        self.assertEqual(
+            cors_origins({"FRONTEND_ORIGINS": "https://example.com, https://*.evil.example"}),
+            ["https://example.com"],
+        )
+        self.assertEqual(cors_origins({}), ["http://localhost:5173"])
+
+    def test_user_auth_without_valid_users_is_flagged(self):
+        result = validate_environment({"MARKET_MIND_USER_AUTH": "true"})
+        self.assertTrue(any("MARKET_MIND_USERS" in issue for issue in result["issues"]))
+        result = validate_environment({
+            "MARKET_MIND_USER_AUTH": "true",
+            "MARKET_MIND_USERS": "[]",
+        })
+        self.assertTrue(any("MARKET_MIND_USERS" in issue for issue in result["issues"]))
+
+    def test_strict_user_auth_requires_an_admin(self):
+        base = {
+            "ENV_VALIDATION_STRICT": "1",
+            "API_AUTH_REQUIRED": "true",
+            "API_AUTH_TOKEN": "s" * 48,
+            "FRONTEND_ORIGINS": "https://example.com",
+            "MARKET_MIND_SECURE_COOKIES": "true",
+            "MARKET_MIND_COOKIE_SAMESITE": "strict",
+            "MARKET_MIND_REQUIRE_ORIGIN": "true",
+            "MARKET_MIND_USER_AUTH": "true",
+        }
+        viewer_only = dict(base, MARKET_MIND_USERS=json.dumps([
+            {"username": "v", "password_hash": "h" * 64, "role": "viewer"},
+        ]))
+        self.assertTrue(any("admin" in issue for issue in validate_environment(viewer_only)["issues"]))
+        with_admin = dict(base, MARKET_MIND_USERS=json.dumps([
+            {"username": "a", "password_hash": "h" * 64, "role": "admin"},
+        ]))
+        self.assertNotIn("admin", str(validate_environment(with_admin)["issues"]))
 
     def test_cors_origins_are_validated(self):
         wildcard = validate_environment({"FRONTEND_ORIGINS": "*"})

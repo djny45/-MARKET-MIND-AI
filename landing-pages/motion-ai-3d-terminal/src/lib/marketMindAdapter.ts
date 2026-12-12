@@ -5,7 +5,7 @@
  * disabled unless MARKET_MIND_API_URL is set; the landing page stays fully
  * runnable on its own. Only documented, read-only endpoints are used:
  *   GET /api/health, /api/providers/status, /api/workers,
- *       /api/daily/status, /api/daily/schedule
+ *       /api/integrations/status, /api/daily/status, /api/daily/schedule
  *
  * No broker, order-routing, wallet or trading endpoint is referenced.
  */
@@ -15,12 +15,24 @@ export type BackendStatus =
   | "unavailable"
   | "authentication_required";
 
+export type IntegrationKeyStatus = {
+  name: string;
+  label: string;
+  status: "configured" | "not_configured";
+  credential_configured: boolean;
+  connection_verified: boolean;
+  env_vars: string[];
+  purpose: string;
+  boundary: string;
+};
+
 export type BackendSnapshot = {
   status: BackendStatus;
   detail?: string;
   checkedAt: string;
   workers?: number;
   providers?: string[];
+  integrations?: IntegrationKeyStatus[];
   dataOrigin: "market-mind-backend" | "local-simulation";
 };
 
@@ -73,16 +85,39 @@ export async function probeMarketMindBackend(signal?: AbortSignal): Promise<Back
   try {
     const health = asRecord(await getJson("/api/health", signal));
     if (!health || health.status !== "ok") throw new Error("backend_unhealthy");
-    const [workers, providers] = await Promise.all([
+    const [workers, providers, integrations] = await Promise.all([
       getJson("/api/workers", signal).catch(() => null),
       getJson("/api/providers/status", signal).catch(() => null),
+      getJson("/api/integrations/status", signal).catch(() => null),
     ]);
     const workerRecord = asRecord(workers);
     const providerRecord = asRecord(providers);
+    const integrationRecord = asRecord(integrations);
+    const integrationList: IntegrationKeyStatus[] = Array.isArray(integrationRecord?.integrations)
+      ? (integrationRecord.integrations as unknown[])
+          .map((item) => {
+            const row = asRecord(item);
+            if (!row || typeof row.name !== "string" || typeof row.label !== "string") return null;
+            return {
+              name: row.name,
+              label: row.label,
+              status: row.status === "configured" ? "configured" : "not_configured",
+              credential_configured: row.credential_configured === true,
+              connection_verified: row.connection_verified === true,
+              env_vars: Array.isArray(row.env_vars)
+                ? (row.env_vars as unknown[]).filter((value): value is string => typeof value === "string")
+                : [],
+              purpose: typeof row.purpose === "string" ? row.purpose : "",
+              boundary: typeof row.boundary === "string" ? row.boundary : "",
+            };
+          })
+          .filter((item): item is IntegrationKeyStatus => item !== null)
+      : [];
     return {
       status: "connected",
       checkedAt,
       workers: typeof workerRecord?.count === "number" ? workerRecord.count : undefined,
+      integrations: integrationList,
       providers: Array.isArray(providerRecord?.live_providers)
         ? (providerRecord.live_providers as unknown[]).filter((p): p is string => typeof p === "string")
         : Array.isArray(providerRecord?.available_adapters)

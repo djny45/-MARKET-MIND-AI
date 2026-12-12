@@ -12,13 +12,14 @@ import math
 import urllib.error
 import urllib.parse
 import urllib.request
+from .http_guard import open_no_redirect
 from datetime import datetime, timezone
 from typing import Any
 
 from .market_data import DataStatus, MarketDataBatch, OHLCVBar
 
-_INTERVALS = {"15m": "15m", "1h": "1h", "4h": "1h", "1d": "1d"}
-_PERIODS = {"15m": "5d", "1h": "1mo", "4h": "3mo", "1d": "5y"}
+_INTERVALS = {"15m": "15m", "1h": "1h", "1d": "1d"}
+_PERIODS = {"15m": "5d", "1h": "1mo", "1d": "5y"}
 
 
 class YahooFinanceAdapter:
@@ -36,7 +37,7 @@ class YahooFinanceAdapter:
         if not symbol or len(symbol) > 32:
             raise ValueError("symbol must contain 1 to 32 characters")
         if interval not in _INTERVALS:
-            raise ValueError("interval must be one of 15m, 1h, 4h, 1d")
+            raise ValueError("interval must be one of 15m, 1h, 1d; 4h is not supported")
         if not 1 <= limit <= 5000:
             raise ValueError("limit must be between 1 and 5000")
         payload = await asyncio.to_thread(self._fetch_chart, symbol, interval)
@@ -85,10 +86,6 @@ class YahooFinanceAdapter:
             warnings=[
                 "Best-effort Yahoo Finance chart data; provider availability and licensing may change.",
                 "Historical research data only; not guaranteed real-time or suitable for execution.",
-                "Requested 4h bars are sourced from 1h data and are not aggregated.",
-            ] if interval == "4h" else [
-                "Best-effort Yahoo Finance chart data; provider availability and licensing may change.",
-                "Historical research data only; not guaranteed real-time or suitable for execution.",
             ],
         )
 
@@ -112,7 +109,7 @@ class YahooFinanceAdapter:
                 url, headers={"User-Agent": "MARKET-MIND-AI research adapter/1.0"}
             )
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+                with open_no_redirect(request, timeout=self.timeout_seconds) as response:
                     raw = response.read(8_000_000)
             except urllib.error.HTTPError as exc:
                 from .provider_adapters import ProviderError
@@ -127,9 +124,21 @@ class YahooFinanceAdapter:
 
                 raise ProviderError(f"yahoo-chart request failed: {exc}") from exc
             try:
-                return json.loads(raw.decode("utf-8"))
+                data = json.loads(raw.decode("utf-8"))
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise RuntimeError("Yahoo Finance returned invalid JSON") from exc
+            # Validate chart.error inside fetch() so cached responses are
+            # checked too; previously this ran only on unreachable code
+            # after the limiter return, so error payloads bypassed it.
+            if isinstance(data, dict):
+                chart_error = (data.get("chart") or {}).get("error")
+                if chart_error:
+                    description = (
+                        chart_error.get("description", "unknown error")
+                        if isinstance(chart_error, dict) else str(chart_error)
+                    )
+                    raise RuntimeError(f"Yahoo Finance chart error: {description}")
+            return data
 
         from .provider_policy import LIMITER
 
@@ -143,11 +152,3 @@ class YahooFinanceAdapter:
         if isinstance(cached, dict):
             return cached
         raise RuntimeError("Yahoo Finance returned an unexpected response type")
-        try:
-            data = json.loads(raw.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise RuntimeError("Yahoo Finance returned invalid JSON") from exc
-        chart_error = data.get("chart", {}).get("error")
-        if chart_error:
-            raise RuntimeError(f"Yahoo Finance chart error: {chart_error.get('description', 'unknown error')}")
-        return data

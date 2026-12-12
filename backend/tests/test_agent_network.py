@@ -49,9 +49,16 @@ class AgentNetworkTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             publish_message(invalid)
 
+    def test_commodities_research_messages_are_supported(self):
+        published = publish_message(self.message("commodity-research", "commodities"))
+        self.assertEqual(published["market_group"], "commodities")
+        self.assertEqual(read_messages(market_group="commodities")["count"], 1)
+        request = AgentResearchMessageRequest(**self.message("api-commodities", "commodities"))
+        self.assertEqual(request.market_group, "commodities")
+
     def test_network_topology_is_full_mesh(self):
         topology = network_topology()
-        self.assertEqual(len(topology["connections"]), 12)
+        self.assertEqual(len(topology["connections"]), 20)
         self.assertEqual(topology["agent_runtime"], "analytical modules only; no LLM inference")
 
     def test_api_publish_and_read(self):

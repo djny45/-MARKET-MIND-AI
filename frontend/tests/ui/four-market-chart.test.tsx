@@ -142,4 +142,21 @@ describe('Four-market OHLCV chart', () => {
     expect(call!.url).toContain('symbol=RELIANCE')
     expect(call!.url).toContain('interval=1h')
   })
+
+  it('disables candle requests when provider interval capabilities are unavailable', async () => {
+    const { user, calls } = setupApp({
+      ...BOARD,
+      'GET /api/terminal/bars/intervals': () => json({ detail: 'unavailable' }, 503),
+      'POST /api/terminal/bars/ingest': () => json(ingestion()),
+    })
+    await clickTab(user, 'FOUR MARKETS')
+    const chart = await screen.findByRole('region', { name: 'Four-market OHLCV chart' })
+
+    expect(await within(chart).findByRole('alert')).toHaveTextContent(
+      'Provider interval capabilities unavailable',
+    )
+    expect(within(chart).getByRole('button', { name: 'LOAD CANDLES' })).toBeDisabled()
+    expect(within(chart).getByLabelText('Chart interval')).toBeDisabled()
+    expect(calls.some(c => c.url.includes('/api/terminal/bars/ingest'))).toBe(false)
+  })
 })

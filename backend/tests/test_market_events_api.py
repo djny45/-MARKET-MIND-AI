@@ -6,7 +6,9 @@ from unittest.mock import patch
 from fastapi import HTTPException
 
 from app.main import (HistoricalMarketEventsRequest, import_historical_market_events,
-                      historical_market_events, historical_market_event_quality, historical_trade_flow)
+                      historical_market_events, historical_market_event_quality, historical_trade_flow,
+                      OrderFlowFootprintRequest, OrderBookImbalanceRequest,
+                      research_orderflow_footprint, research_orderbook_imbalance)
 
 
 class HistoricalMarketEventsApiTests(unittest.TestCase):
@@ -70,6 +72,43 @@ class HistoricalMarketEventsApiTests(unittest.TestCase):
         self.assertFalse(result["cvd_available"])
         self.assertEqual(result["buckets"][0]["unknown_volume"], 3)
         self.assertIsNone(result["buckets"][0]["cumulative_volume_delta"])
+
+
+    def test_orderflow_footprint_api_function_aggregates_buy_sell_prints(self):
+        result = research_orderflow_footprint(OrderFlowFootprintRequest(
+            price_tick=0.5,
+            bucket_seconds=60,
+            trades=[
+                {"timestamp": "2026-12-01T10:00:01Z", "price": 100.0, "quantity": 2.0, "aggressor_side": "buy"},
+                {"timestamp": "2026-12-01T10:00:02Z", "price": 100.0, "quantity": 1.0, "aggressor_side": "sell"},
+            ],
+        ))
+        self.assertEqual(result["summary"]["delta"], 1.0)
+        self.assertTrue(result["research_only"])
+        self.assertFalse(result["broker_execution"])
+
+    def test_orderflow_footprint_api_function_rejects_unknown_side(self):
+        with self.assertRaises(HTTPException) as error:
+            research_orderflow_footprint(OrderFlowFootprintRequest(
+                price_tick=1,
+                trades=[{"timestamp": "2026-12-01T10:00:01Z", "price": 100.0, "quantity": 2.0, "aggressor_side": "unknown"}],
+            ))
+        self.assertEqual(error.exception.status_code, 400)
+
+    def test_order_book_imbalance_api_function(self):
+        result = research_orderbook_imbalance(OrderBookImbalanceRequest(
+            bids=[[100.0, 8.0], [99.5, 4.0]],
+            asks=[[100.5, 6.0], [101.0, 2.0]],
+            depth_levels=2,
+        ))
+        self.assertAlmostEqual(result["imbalance"], 0.2)
+
+    def test_order_book_imbalance_api_rejects_crossed_book(self):
+        with self.assertRaises(HTTPException) as error:
+            research_orderbook_imbalance(OrderBookImbalanceRequest(
+                bids=[[101.0, 2.0]], asks=[[100.5, 3.0]]
+            ))
+        self.assertEqual(error.exception.status_code, 400)
 
     def test_invalid_event_returns_http_400(self):
         with self.assertRaises(HTTPException) as error:

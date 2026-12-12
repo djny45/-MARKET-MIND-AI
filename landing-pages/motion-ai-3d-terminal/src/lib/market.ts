@@ -64,7 +64,7 @@ export const MARKETS: MarketMeta[] = [
     short: "CRYPTO",
     timezoneLabel: "24/7 SPOT",
     accent: "#F7931A",
-    description: "Synthetic BTC/ETH spot research panels — not live prices",
+    description: "BTC/ETH spot research instruments",
   },
 ];
 
@@ -85,9 +85,6 @@ export type InstrumentDefinition = {
   currency: string;
   unit: string;
   decimals: number;
-  basePrice: number;
-  volatility: number;
-  volumeBase: number;
 };
 
 export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
@@ -99,9 +96,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "per troy oz",
     decimals: 2,
-    basePrice: 2648.4,
-    volatility: 0.0011,
-    volumeBase: 184_000,
   },
   {
     symbol: "XAG/USD",
@@ -111,9 +105,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "per troy oz",
     decimals: 3,
-    basePrice: 31.42,
-    volatility: 0.0018,
-    volumeBase: 96_000,
   },
   {
     symbol: "MCX:SILVER",
@@ -123,9 +114,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "per kg",
     decimals: 0,
-    basePrice: 92_450,
-    volatility: 0.0021,
-    volumeBase: 38_000,
   },
   {
     symbol: "WTI",
@@ -135,9 +123,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "per barrel",
     decimals: 2,
-    basePrice: 71.35,
-    volatility: 0.0026,
-    volumeBase: 214_000,
   },
   {
     symbol: "BRENT",
@@ -147,9 +132,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "per barrel",
     decimals: 2,
-    basePrice: 74.82,
-    volatility: 0.0024,
-    volumeBase: 186_000,
   },
   {
     symbol: "MCX:CRUDE",
@@ -159,9 +141,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "per barrel",
     decimals: 1,
-    basePrice: 6_124.5,
-    volatility: 0.0027,
-    volumeBase: 74_000,
   },
   {
     symbol: "MCX:GOLD",
@@ -171,9 +150,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "per 10g",
     decimals: 0,
-    basePrice: 78_940,
-    volatility: 0.0012,
-    volumeBase: 42_500,
   },
   {
     symbol: "EUR/USD",
@@ -183,9 +159,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "per EUR",
     decimals: 5,
-    basePrice: 1.0842,
-    volatility: 0.00042,
-    volumeBase: 512_000,
   },
   {
     symbol: "USD/JPY",
@@ -195,9 +168,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "JPY",
     unit: "per USD",
     decimals: 3,
-    basePrice: 156.284,
-    volatility: 0.00055,
-    volumeBase: 388_000,
   },
   {
     symbol: "USD/INR",
@@ -207,9 +177,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "per USD",
     decimals: 3,
-    basePrice: 84.612,
-    volatility: 0.00028,
-    volumeBase: 274_000,
   },
   {
     symbol: "NDX",
@@ -219,9 +186,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "index",
     decimals: 2,
-    basePrice: 21_412.8,
-    volatility: 0.0013,
-    volumeBase: 624_000,
   },
   {
     symbol: "SPX",
@@ -231,9 +195,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "index",
     decimals: 2,
-    basePrice: 5_982.4,
-    volatility: 0.0011,
-    volumeBase: 712_000,
   },
   {
     symbol: "NVDA",
@@ -243,9 +204,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "USD",
     unit: "per share",
     decimals: 2,
-    basePrice: 146.28,
-    volatility: 0.0024,
-    volumeBase: 348_000,
   },
   {
     symbol: "NIFTY",
@@ -255,9 +213,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "index",
     decimals: 2,
-    basePrice: 24_118.35,
-    volatility: 0.0011,
-    volumeBase: 288_000,
   },
   {
     symbol: "SENSEX",
@@ -267,9 +222,6 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "index",
     decimals: 2,
-    basePrice: 79_402.16,
-    volatility: 0.0011,
-    volumeBase: 194_000,
   },
   {
     symbol: "BANKNIFTY",
@@ -279,35 +231,24 @@ export const INSTRUMENT_DEFINITIONS: InstrumentDefinition[] = [
     currency: "INR",
     unit: "index",
     decimals: 2,
-    basePrice: 51_684.7,
-    volatility: 0.0015,
-    volumeBase: 168_000,
   },
-  // Synthetic crypto research panels. Base prices are static demo anchors,
-  // not live quotes; the terminal labels all values demo-synthetic.
   {
     symbol: "BTC/USD",
-    name: "Bitcoin (Synthetic)",
+    name: "Bitcoin",
     market: "crypto",
     kind: "spot",
     currency: "USD",
     unit: "per BTC",
     decimals: 2,
-    basePrice: 96_420.5,
-    volatility: 0.0028,
-    volumeBase: 128_000,
   },
   {
     symbol: "ETH/USD",
-    name: "Ethereum (Synthetic)",
+    name: "Ethereum",
     market: "crypto",
     kind: "spot",
     currency: "USD",
     unit: "per ETH",
     decimals: 2,
-    basePrice: 3_412.75,
-    volatility: 0.0034,
-    volumeBase: 96_000,
   },
 ];
 
@@ -358,7 +299,7 @@ export function marketSessions(now: Date = new Date()): MarketSession[] {
         market: market.key,
         status: "open" as const,
         label: "24/7",
-        detail: "continuous synthetic research panel",
+        detail: "continuous market session",
       } satisfies MarketSession;
     }
 

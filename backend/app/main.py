@@ -1083,13 +1083,14 @@ def readiness():
   "checks": checks,
   # `paper_trading`/`broker_execution` are the stable execution-boundary
   # contract: both stay False because no real order ever reaches a broker and
-  # no real money moves. The virtual simulation that is actually running is
-  # reported separately as `paper_trading_simulated`, and /api/health carries
-  # the live paper-engine state.
+  # no real money moves. `paper_trading_simulated` must also stay False:
+  # lifespan deliberately never initialises the paper engine
+  # (app.state.paper_broker/paper_trader = None, routes never registered),
+  # so claiming a running simulation here would be false readiness.
   "execution": {
    "paper_trading": False,
    "broker_execution": False,
-   "paper_trading_simulated": True,
+   "paper_trading_simulated": False,
    "real_money": False,
   },
  }

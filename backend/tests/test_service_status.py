@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from app.main import provider_status, readiness
+from app.main import provider_status
+from app.operational_routes import readiness
 from app import market_store
 
 

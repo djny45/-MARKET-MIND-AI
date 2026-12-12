@@ -673,3 +673,66 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   human merge sequencing + rebase execution remain. Production readiness
   **~40%** — zero production steps executed; legacy fail-open Worker
   still live; every production action gated on explicit approval.
+
+### Phase 5 self-improvement audit (2026-12-12; PR #203 branch `0673a568`)
+Truth boundary re-verified on a fresh DB: **550 profiles / 20 departments**,
+`execution_mode=deterministic_analytical_handlers`,
+`llm_inference_enabled=False`, supervisor `not_started`, 0 tasks, heartbeat
+`None`, `continuous_daemon=separate_supervisor_process_required`. There are
+**not** 550 independent autonomous agents; profiles are templates routed to
+deterministic handlers/shared core. Nothing below is model-weight training.
+
+- **A. Fully operational:** persistent per-worker memory
+  (`worker_memory.py`: append-only SQLite, worker-scoped read/recall,
+  evidence refs, quality labels; ownership tests green); task queue with
+  lease/heartbeat/fencing + per-worker reliability fields
+  (`analytical_agent_tasks.list_recent_task_activity`: completion/failure
+  rates, attempts, failure-class counts) and per-task quality evaluation;
+  recurring-issue detection (`learning_engine.run_feedback_improvement_cycle`:
+  dominant reviewer category, fingerprinted deduped proposals);
+  paired baseline/candidate staging benchmarks with regression flags,
+  repeatability and provenance summaries (`staging_experiments.py`);
+  promotion gate recomputing deltas and rejecting forged/missing metrics
+  (`research_promotion_review.py`); human-approval proposal/skill-promotion
+  lifecycles with JSONL audit (`skill_promotion.py`); supervisor permission
+  enforcement (role-gated routes + ownership, existing suites green).
+- **B. Partially implemented:** feedback scoring is reviewer-label only
+  (descriptive trends, `unverified` excluded — no independent verification);
+  skill "promotion" is record-only (approving does not modify catalog
+  files); benchmark append-only enforcement lives on unmerged draft #134;
+  scheduler/supervisor daemons exist as separate processes but are not
+  started by default (fresh-DB evidence above).
+- **C. Implemented this pass (were missing):**
+  1. **Agent configuration versioning** — new `backend/app/agent_config.py`:
+     append-only per-worker version records in the existing DB
+     (`agent_config_versions`, PK `(worker_id, version)`), monotonic
+     allocation in `BEGIN IMMEDIATE` transactions, mandatory
+     human-source linkage (`source_kind`/`source_ref`/`actor`), history
+     preserved, reads worker-scoped. Recording a version changes no
+     runtime behaviour by itself.
+  2. **Automatic post-promotion regression rollback** —
+     `PromotionEngine.monitor_promotions()` re-scores approved skills and
+     auto-rolls-back (persisted audit event) on score drop ≥ threshold
+     (default 10) or status-rank regression vs proposal time; idempotent.
+  3. **Index-replacement bug fix** in approve/reject/rollback (matched
+     proposal replaced, not `_promotion_events[-1]`) + regression test.
+  Tests: `test_agent_config.py` (7: monotonic/history, isolation,
+  persistence recovery, validation, missing-version, 16-way concurrent
+  writers) + 4 new `test_skill_promotion.py` tests — local targeted run
+  **92 tests OK** (incl. memory/ownership/feedback/staging/promotion-review
+  suites); exact-SHA CI **SUCCESS** (run `48951871291`, Backend "Ran 1765
+  tests" = 1754 + 11 new).
+- **D. Remaining engineering work:** HTTP routes for `agent_config`
+  (module-only this pass; ownership enforcement at API layer to follow the
+  `worker_memory` pattern); wire `monitor_promotions` into the supervisor
+  cycle (currently callable, not scheduled); planner-only staging plans
+  executed by callers (by design); `sqlite_tuning` path/row-factory helper
+  for `_connect` boilerplate (DB branch #200); correlation-module
+  convergence (API decision); starting supervisor/scheduler daemons in any
+  real deployment (operator action, not done here — no production changes).
+- **Estimates:** self-improvement engine **~80% operational within its
+  stated research-only boundary** (memory/feedback/proposals/evaluation/
+  approval/promotion/rollback all test-covered; gaps are API wiring for
+  config versions + scheduled monitoring). Production readiness unchanged
+  at **~40%**; repository remediation ~90%. No merge/deploy/secret action
+  taken; stopped at approval gates.

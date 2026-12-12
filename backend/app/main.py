@@ -97,7 +97,6 @@ from .four_market_bars import (
     interval_support as four_market_interval_support,
 )
 from .provider_policy import LIMITER as PROVIDER_LIMITER
-from .market_data_validation import validate_market_data_payload
 from . import market_store
 from .market_events import store_market_events, query_market_events
 from .market_event_quality import diagnose_market_events
@@ -1029,34 +1028,8 @@ class AutonomousResearchFixtureRequest(BaseModel):
  use_shared_ai: bool = False
 
 
-class MarketDataValidationRequest(BaseModel):
- payload: Any
-
-
-@app.post("/api/market-data/validate")
-def validate_market_data(request: MarketDataValidationRequest):
- """Return a structural validation report for a supplied market-data payload."""
- return validate_market_data_payload(request.payload)
-
-
-@app.get("/api/market-data/overview")
-def market_data_overview(limit: int = 200):
- """Summarize locally stored instrument and timeframe coverage."""
- if limit < 1 or limit > 500:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
- return market_store.get_market_overview(limit)
-
-
-@app.get("/api/market-data/lineage")
-def market_data_lineage(symbol: str, interval: str = "1h", limit: int = 5000):
- """Summarize stored observations by source and status."""
- if not symbol.strip() or len(symbol) > 32:
-  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
- if interval not in SUPPORTED_INTERVALS:
-  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
- if limit < 1 or limit > 5000:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 5000")
- return market_store.get_data_lineage(symbol, interval, limit)
+# /api/market-data/validate, /overview and /lineage live in
+# app/market_data_routes.py (extracted without contract changes).
 
 
 @app.get("/api/providers/status")
@@ -1152,6 +1125,10 @@ app.include_router(terminal_router)
 from .operational_routes import router as operational_router
 
 app.include_router(operational_router)
+
+from .market_data_routes import router as market_data_router
+
+app.include_router(market_data_router)
 
 
 # ---- Exchange intelligence (extends the existing provider registry) -------

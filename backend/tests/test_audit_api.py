@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from app.main import audit_events, market_data_lineage, market_data_overview
+from app.main import audit_events
+from app.market_data_routes import market_data_lineage, market_data_overview
 from app.market_data import SyntheticFixtureAdapter
 from app.market_store import store_batch
 

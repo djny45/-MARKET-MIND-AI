@@ -2962,8 +2962,15 @@ async def fetch_yahoo_historical_data(
  """
  if not symbol.strip() or len(symbol.strip()) > 32:
   raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
- if interval not in {"15m", "1h", "4h", "1d"}:
-  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
+ # Yahoo exposes only native 15m/1h/1d intervals. Reject 4h here as a
+ # client error (400) before any provider call, instead of letting the
+ # adapter's rejection surface as a 502 provider failure. 1h candles are
+ # never relabelled as 4h.
+ if interval not in {"15m", "1h", "1d"}:
+  raise HTTPException(
+   status_code=400,
+   detail="interval must be one of 15m,1h,1d; 4h is not supported because Yahoo has no native 4h interval and 1h bars are never relabelled as 4h",
+  )
  if limit < 1 or limit > 5000:
   raise HTTPException(status_code=400, detail="limit must be between 1 and 5000")
  try:

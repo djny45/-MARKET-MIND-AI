@@ -127,7 +127,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
     const check = async () => {
       try {
         const response = await fetch(
-          "/api/research-bars?symbols=BTCUSD,ETHUSD,SOLUSD,BNBUSD&interval=4h&refresh=false",
+          "/api/research-bars?symbols=BTCUSD,ETHUSD,SOLUSD,BNBUSD&interval=4h",
           { signal: controller.signal, cache: "no-store" },
         );
         if (response.ok && !cancelled) {

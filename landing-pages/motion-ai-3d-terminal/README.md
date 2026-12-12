@@ -18,7 +18,12 @@ The terminal retains its 3D visual design and provides multi-market research pan
 
 - `DATABASE_URL`: optional PostgreSQL connection string. Database connectivity alone does not establish market-data provenance.
 - `MARKET_MIND_API_URL`: optional read-only research backend base URL.
-- `MARKET_MIND_API_TOKEN`: optional bearer token for the backend.
+- `MARKET_MIND_API_TOKEN`: optional bearer token for the FastAPI backend only.
+  It is not used by the historical D1 Worker.
+- `MARKET_MIND_HISTORY_API_TOKEN`: dedicated server-side bearer token matching
+  the Worker `API_TOKEN` secret. Required for historical bar reads.
+- `MARKET_MIND_INGEST_TOKEN`: separate server-only operator token for explicit
+  ingestion POSTs; keep unset until ingestion is intentionally enabled.
 - `TERMINAL_REFRESH_OPERATOR_TOKEN`: optional operator credential for
   credentialed proxy actions (`x-terminal-operator-token` header). Required
   for provider-ingestion refresh and, when the backend token is configured,
@@ -43,6 +48,32 @@ this app: `EXOCHART_API_KEY` / `EXOCHARTS_API_KEY` and `MARKETLAB_API_KEY` /
 terminal renders masked `keys` badges from it; a green dot means a variable is
 non-empty, **not** a verified connection, an entitlement, a live price or a
 trading capability. Secret values are never returned to the browser.
+
+## Historical research bars (Cloudflare D1)
+
+The optional research strip reads stored OHLCV observations from the approved
+Cloudflare Worker at `MARKET_MIND_HISTORY_API_URL`. Reads use
+`GET /api/terminal/research-bars?symbol=BTCUSD&interval=4h&limit=500` and the
+Worker's `research_ohlcv_bars` D1 table. The terminal's `GET /api/research-bars`
+is a read-only proxy and is safe for normal polling. Empty storage is reported
+as unavailable; no generated or demo candles are substituted.
+
+- `MARKET_MIND_HISTORY_API_URL`: approved Worker origin, HTTPS only.
+- `MARKET_MIND_HISTORY_API_TOKEN`: dedicated bearer token matching the Worker
+  `API_TOKEN` secret. Required for history reads; never expose it to the browser.
+- `MARKET_MIND_API_TOKEN`: FastAPI backend token only; never reuse it for D1.
+- `MARKET_MIND_INGEST_TOKEN`: separate server-only gate for the terminal's
+  `POST /api/research-bars`. Keep unset until ingestion is explicitly enabled.
+
+Ingestion is an explicit operator POST, never part of page loading. The Worker
+must enforce its own `API_TOKEN`; the Vercel route's ingest-token check is an
+additional gate. Correct GET/POST behavior is covered by unit tests, but no
+end-to-end persistence claim is made here: ingestion is verified only when rows
+are actually written and read back from the Worker/D1 deployment.
+
+Each observation retains provider `source`, interval, `status: "historical"`
+and `retrieved_at`. This is historical research data, not a live quote feed,
+not execution-grade data and not a trading signal.
 
 ## Verification
 

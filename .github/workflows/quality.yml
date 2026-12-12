@@ -388,6 +388,7 @@ jobs:
             test -f "$(dirname "$converted_sql")/snapshot.json"
           fi
           npx drizzle-kit check
+          npm test
           npm run typecheck
           npm run lint
           npm run build
@@ -416,6 +417,14 @@ jobs:
           cleanup_terminal_server
           trap - EXIT
           node scripts/verify-unreachable-db.mjs
+
+      - name: Validate Cloudflare history Worker contract
+        working-directory: worker/research-history
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=moderate
+          npm test
+          npm run typecheck
 
       - name: Upload converted Drizzle v1 migration history
         if: always()

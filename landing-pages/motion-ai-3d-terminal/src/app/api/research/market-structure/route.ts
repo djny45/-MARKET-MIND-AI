@@ -1,4 +1,4 @@
-import { handleMarketStructureRequest } from "@/lib/marketStructureProxy";
+import { handleMarketStructureRequest } from "../../../../lib/marketStructureProxy";
 
 export const dynamic = "force-dynamic";
 

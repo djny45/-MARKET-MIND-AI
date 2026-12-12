@@ -46,8 +46,8 @@ Verified relationships:
 ### Client contract verified from PR #180 source
 - Base URL must be HTTPS and exactly
   `https://market-mind-research-api.market-mind-research.workers.dev`.
-- `MARKET_MIND_API_TOKEN` is sent as `Authorization: Bearer ...` for GET and
-  POST. It must match the Worker `API_TOKEN` secret.
+- `MARKET_MIND_HISTORY_API_TOKEN` is sent as `Authorization: Bearer ...` for
+  D1 GET and POST. It must match the Worker `API_TOKEN` secret.
 - `MARKET_MIND_INGEST_TOKEN` is a separate server-side token checked by the
   Next.js POST route via `x-market-mind-ingest-token`; mismatch returns 401.
 - Reads use GET; ingestion is explicit POST. Empty reads return
@@ -64,7 +64,7 @@ From an authorized operator shell with the bearer token already exported:
 ```bash
 curl -sS \
   -H "Accept: application/json" \
-  -H "Authorization: Bearer $MARKET_MIND_API_TOKEN" \
+  -H "Authorization: Bearer $MARKET_MIND_HISTORY_API_TOKEN" \
   "https://market-mind-research-api.market-mind-research.workers.dev/api/terminal/research-bars?symbol=BTCUSD&interval=4h&limit=500"
 ```
 
@@ -79,8 +79,21 @@ Interpretation:
 ### Write/ingestion procedure (operator approval required, not executed)
 1. Confirm the GET procedure succeeds with a valid token.
 2. Set a distinct server-side `MARKET_MIND_INGEST_TOKEN`.
-3. POST to `/api/research-bars` with `x-market-mind-ingest-token` and an
-   approved symbol/interval; expect 200 for nonempty, 502 for unavailable.
+3. POST to `/api/research-bars?symbols=BTCUSD&interval=4h` with
+   `x-market-mind-ingest-token` and a JSON `{"bars":[...]}` body containing
+   historical observations. Exactly one `symbols` value is required per
+   ingestion request; omitting it or supplying multiple symbols is rejected so
+   the same bars cannot be duplicated across instruments. Interpret the route
+   response as follows:
+   - HTTP 200: the route returned without an upstream failure; inspect
+     `enabled` and the payload before claiming a D1 read. An empty result is
+     not proof of global zero rows.
+   - HTTP 400: missing/multiple/invalid `symbols`, unsupported `interval`,
+     malformed JSON, or a missing `bars` array.
+   - HTTP 401: missing or mismatched `x-market-mind-ingest-token` at the
+     Next.js route.
+   - HTTP 502: a Worker request or response failure, including a rejected
+     Worker bearer token; no success is implied.
 4. Query the D1 row count through the Worker or Cloudflare console.
 5. Repeat the GET and verify matching source, timestamps and row count.
 6. Record operator identity, request ID and outcome; never record token values.
@@ -91,7 +104,7 @@ No D1 endpoint, secret, row count or deployment was touched in this phase.
 
 | Area | Exact owner action |
 | --- | --- |
-| Secrets | Create/rotate Worker `API_TOKEN`; set Vercel encrypted `MARKET_MIND_API_TOKEN`; set separate server-only `MARKET_MIND_INGEST_TOKEN` only when ingestion is enabled; never use `NEXT_PUBLIC_*`; never echo values into logs/history |
+| Secrets | Create/rotate Worker `API_TOKEN`; set Vercel encrypted `MARKET_MIND_HISTORY_API_TOKEN` for D1; keep `MARKET_MIND_API_TOKEN` for FastAPI only; set separate server-only `MARKET_MIND_INGEST_TOKEN` only when ingestion is enabled; never use `NEXT_PUBLIC_*`; never echo values into logs/history |
 | D1 | Verify binding, database ID/name, schema/DDL and row count; authorize one ingestion POST; confirm non-zero rows |
 | TLS | Obtain and install certificates for the chosen public host; verify renewal and cipher policy externally |
 | Ingress | Configure WAF/firewall rate limits, origin allowlists, proxy headers and CORS exactly; the #180 POST route has no app-level limiter or user authorization |
@@ -118,8 +131,9 @@ Therefore:
   are labelled `binance-public-research` and not execution-grade.
 - Generated agent metrics are labelled generated; no broker execution, wallet
   signing or order routing exists.
-- The current integration `researchBars.ts` reads local SQLite via
-  `MARKET_MIND_RESEARCH_DB`; that variable is unset locally.
+- The current `researchBars.ts` is the Worker-backed Cloudflare D1 bridge;
+  `MARKET_MIND_RESEARCH_DB` is no longer used for terminal history reads. The
+  D1 bridge requires `MARKET_MIND_HISTORY_API_TOKEN` instead.
 
 No code change was needed to eliminate fabricated live prices; none were found
 in production claims. No external evidence exists to support a live-feed claim.

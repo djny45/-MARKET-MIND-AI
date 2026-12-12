@@ -146,12 +146,13 @@ export function parseBinanceTicker(raw: unknown, spec: CryptoSpec, now: Date): D
   };
 }
 
-export function parseYahooMeta(raw: unknown, spec: YahooSpec, now: Date): DirectQuote {
+function parseYahooFields(
+  meta: Record<string, unknown>,
+  spec: YahooSpec,
+  now: Date,
+  source: string,
+): DirectQuote {
   const retrievedAt = now.toISOString();
-  const meta = ((raw as any)?.chart?.result?.[0]?.meta ?? null) as Record<string, unknown> | null;
-  if (!meta || meta.symbol !== spec.provider) {
-    return { ...unavailableQuote(spec, "Yahoo chart identity mismatch"), retrieved_at: retrievedAt };
-  }
   const price = finitePositive(meta.regularMarketPrice);
   const eventSec = typeof meta.regularMarketTime === "number" ? meta.regularMarketTime : Number(meta.regularMarketTime);
   const currency = typeof meta.currency === "string" && meta.currency.trim() ? meta.currency : null;
@@ -216,13 +217,100 @@ export function parseYahooMeta(raw: unknown, spec: YahooSpec, now: Date): Direct
     price,
     change_pct: Number.isFinite(changePct) ? changePct : null,
     status,
-    source: "yahoo-finance-chart",
+    source,
     timestamp: new Date(eventMs).toISOString(),
     event_at: new Date(eventMs).toISOString(),
     retrieved_at: retrievedAt,
     stale: false,
     reason: null,
   };
+}
+
+export function parseYahooMeta(raw: unknown, spec: YahooSpec, now: Date): DirectQuote {
+  const meta = ((raw as any)?.chart?.result?.[0]?.meta ?? null) as Record<string, unknown> | null;
+  if (!meta || meta.symbol !== spec.provider) {
+    return { ...unavailableQuote(spec, "Yahoo chart identity mismatch"), retrieved_at: now.toISOString() };
+  }
+  return parseYahooFields(meta, spec, now, "yahoo-finance-chart");
+}
+
+export function parseYahooQuote(row: unknown, spec: YahooSpec, now: Date): DirectQuote {
+  const quoteRow = row as Record<string, unknown> | null;
+  if (!quoteRow || quoteRow.symbol !== spec.provider) {
+    return { ...unavailableQuote(spec, "Yahoo quote identity mismatch"), retrieved_at: now.toISOString() };
+  }
+  return parseYahooFields(quoteRow, spec, now, "yahoo-finance-quote");
+}
+
+// --- Yahoo v7 quote session (cookie + crumb bootstrap, REA-verified) ---
+let yahooSessionCache: { cookie: string; crumb: string } | null = null;
+
+function collectCookies(response: Response, prior = ""): string {
+  const pairs: string[] = prior ? prior.split("; ").filter(Boolean) : [];
+  const seen = new Set(pairs.map((pair) => pair.split("=")[0]));
+  for (const raw of (response.headers as any).getSetCookie?.() ?? []) {
+    const pair = raw.split(";")[0];
+    const name = pair.split("=")[0];
+    if (name && !seen.has(name)) { pairs.push(pair); seen.add(name); }
+  }
+  return pairs.join("; ");
+}
+
+async function bootstrapYahooSession(signal: AbortSignal): Promise<{ cookie: string; crumb: string }> {
+  const headers: Record<string, string> = {
+    Accept: "*/*",
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
+  };
+  const boot = await fetch("https://fc.yahoo.com/", { headers, cache: "no-store", redirect: "follow", signal });
+  let cookie = collectCookies(boot);
+  const crumbResp = await fetch(`${YAHOO_CHART_HOST.replace("query1", "query2")}/v1/test/getcrumb`, {
+    headers: { ...headers, ...(cookie ? { Cookie: cookie } : {}) },
+    cache: "no-store",
+    redirect: "error",
+    signal,
+  });
+  cookie = collectCookies(crumbResp, cookie);
+  if (!crumbResp.ok) throw new Error(`Yahoo crumb HTTP ${crumbResp.status}`);
+  const crumb = (await crumbResp.text()).trim();
+  if (!crumb || crumb.toLowerCase().startsWith("too many") || crumb.startsWith("<")) {
+    throw new Error("Yahoo crumb unavailable");
+  }
+  yahooSessionCache = { cookie, crumb };
+  return yahooSessionCache;
+}
+
+const YAHOO_QUOTE_FIELDS = [
+  "symbol", "shortName", "longName", "regularMarketPrice", "regularMarketChange",
+  "regularMarketChangePercent", "regularMarketTime", "currency", "fullExchangeName",
+  "exchange", "marketState", "quoteType", "regularMarketPreviousClose",
+].join(",");
+
+async function fetchYahooV7Quotes(specs: YahooSpec[], signal: AbortSignal): Promise<Map<string, unknown>> {
+  const session = yahooSessionCache ?? (await bootstrapYahooSession(signal));
+  const symbols = specs.map((s) => s.provider).join(",");
+  const url = `${YAHOO_CHART_HOST.replace("query1", "query2")}/v7/finance/quote?symbols=${encodeURIComponent(symbols)}&fields=${encodeURIComponent(YAHOO_QUOTE_FIELDS)}&lang=en-US&region=US&crumb=${encodeURIComponent(session.crumb)}`;
+  const doFetch = (active: { cookie: string; crumb: string }, activeUrl: string) => fetch(activeUrl, {
+    headers: {
+      Accept: "application/json",
+      "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
+      ...(active.cookie ? { Cookie: active.cookie } : {}),
+    },
+    cache: "no-store",
+    redirect: "error",
+    signal,
+  });
+  let response = await doFetch(session, url);
+  if (response.status === 401 || response.status === 403) {
+    yahooSessionCache = null;
+    const refreshed = await bootstrapYahooSession(signal);
+    const retryUrl = url.replace(/crumb=[^&]+/, `crumb=${encodeURIComponent(refreshed.crumb)}`);
+    response = await doFetch(refreshed, retryUrl);
+  }
+  if (!response.ok) throw new Error(`Yahoo v7 quote HTTP ${response.status}`);
+  const payload: any = await response.json();
+  const rows = payload?.quoteResponse?.result;
+  if (!Array.isArray(rows)) throw new Error("Yahoo v7 quote malformed payload");
+  return new Map(rows.filter((r: any) => r && typeof r.symbol === "string").map((r: any) => [r.symbol, r]));
 }
 
 async function fetchJsonNoRedirect(url: string, signal: AbortSignal): Promise<unknown> {
@@ -265,19 +353,35 @@ export async function fetchDirectFiveMarket(now: Date = new Date()): Promise<{
     } catch {
       for (const spec of CRYPTO_SPECS) put(spec.group, unavailableQuote(spec, "Binance public ticker request failed"));
     }
-    // Equities/indices/FX/commodities via Yahoo chart meta (parallel, bounded by the shared timeout).
-    await Promise.all(YAHOO_SPECS.map(async (spec) => {
-      try {
-        const encoded = encodeURIComponent(spec.provider);
-        const payload = await fetchJsonNoRedirect(
-          `${YAHOO_CHART_HOST}/v8/finance/chart/${encoded}?interval=1d&range=5d&events=history`,
-          controller.signal,
-        );
-        put(spec.group, parseYahooMeta(payload, spec, new Date()));
-      } catch {
-        put(spec.group, unavailableQuote(spec, "Yahoo chart request failed"));
+    // Equities/indices/FX/commodities via Yahoo v7 quote (marketState
+    // included; cookie+crumb bootstrapped server-side, no credentials).
+    // Any failure falls back to per-symbol chart meta below.
+    let v7Rows: Map<string, unknown> | null = null;
+    try {
+      v7Rows = await fetchYahooV7Quotes(YAHOO_SPECS, controller.signal);
+    } catch {
+      v7Rows = null;
+    }
+    if (v7Rows) {
+      const receivedAt = new Date();
+      for (const spec of YAHOO_SPECS) {
+        const row = v7Rows.get(spec.provider);
+        put(spec.group, row ? parseYahooQuote(row, spec, receivedAt) : unavailableQuote(spec, "Yahoo quote missing from provider response"));
       }
-    }));
+    } else {
+      await Promise.all(YAHOO_SPECS.map(async (spec) => {
+        try {
+          const encoded = encodeURIComponent(spec.provider);
+          const payload = await fetchJsonNoRedirect(
+            `${YAHOO_CHART_HOST}/v8/finance/chart/${encoded}?interval=1d&range=5d&events=history`,
+            controller.signal,
+          );
+          put(spec.group, parseYahooMeta(payload, spec, new Date()));
+        } catch {
+          put(spec.group, unavailableQuote(spec, "Yahoo chart request failed"));
+        }
+      }));
+    }
   } finally {
     clearTimeout(timer);
   }

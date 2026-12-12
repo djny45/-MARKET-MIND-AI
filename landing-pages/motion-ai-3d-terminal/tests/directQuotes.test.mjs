@@ -9,7 +9,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { parseBinanceTicker, parseYahooMeta, fetchDirectFiveMarket, CRYPTO_SPECS, YAHOO_SPECS } =
+const { parseBinanceTicker, parseYahooMeta, parseYahooQuote, fetchDirectFiveMarket, CRYPTO_SPECS, YAHOO_SPECS } =
   await import("../src/lib/directQuotes.ts");
 
 const NOW = new Date("2026-12-12T13:00:00.000Z");
@@ -90,6 +90,19 @@ test("Yahoo CLOSED session becomes HISTORICAL last close", () => {
   assert.equal(quote.last, 338.65);
 });
 
+test("Yahoo v7 quote row parses with marketState source label", () => {
+  const spec = YAHOO_SPECS.find((s) => s.display === "AAPL");
+  const row = {
+    symbol: "AAPL", regularMarketPrice: 338.65, currency: "USD",
+    fullExchangeName: "NasdaqGS", marketState: "REGULAR",
+    regularMarketTime: NOW.getTime() / 1000 - 60, regularMarketChangePercent: -0.814,
+  };
+  const quote = parseYahooQuote(row, spec, NOW);
+  assert.equal(quote.status, "DELAYED");
+  assert.equal(quote.source, "yahoo-finance-quote");
+  assert.equal(quote.exchange, "NasdaqGS");
+});
+
 test("Yahoo missing price is refused", () => {
   const spec = YAHOO_SPECS.find((s) => s.display === "AAPL");
   const quote = parseYahooMeta(yahooPayload({ regularMarketPrice: undefined }), spec, NOW);
@@ -114,6 +127,21 @@ test("fetchDirectFiveMarket returns usable quotes and blocks redirects", async (
   globalThis.fetch = async (url, init) => {
     seenRedirectModes.push(init?.redirect);
     const text = String(url);
+    if (text.includes("fc.yahoo.com")) {
+      return new Response("", { status: 200, headers: { "set-cookie": "A1=test-cookie; Path=/; HttpOnly" } });
+    }
+    if (text.includes("/v1/test/getcrumb")) {
+      assert.ok(String(init?.headers?.Cookie ?? init?.headers?.cookie ?? "").includes("A1=test-cookie"), "crumb call must carry bootstrap cookie");
+      return new Response("crumb123", { status: 200 });
+    }
+    if (text.includes("/v7/finance/quote")) {
+      assert.ok(text.includes("crumb=crumb123"), "quote call must carry crumb");
+      const symbols = decodeURIComponent(text.split("symbols=")[1].split("&")[0]).split(",");
+      return Response.json({ quoteResponse: { result: symbols.map((symbol) => ({
+        symbol, currency: "USD", fullExchangeName: "NasdaqGS", marketState: "REGULAR",
+        regularMarketPrice: 100, regularMarketTime: Date.now() / 1000 - 60, regularMarketChangePercent: 0.5,
+      })) } });
+    }
     const body = text.includes("data-api.binance.vision")
       ? CRYPTO_SPECS.map((s) => binanceRow({ symbol: s.provider, closeTime: Date.now() - 1000 }))
       : { chart: { result: [{ meta: {
@@ -133,9 +161,13 @@ test("fetchDirectFiveMarket returns usable quotes and blocks redirects", async (
     const usable = result.markets.flatMap((m) => m.quotes).filter((q) => q.status !== "UNAVAILABLE");
     assert.ok(usable.length >= 4, `expected usable quotes, got ${usable.length}`);
     assert.ok(usable.some((q) => q.source === "binance-public-spot" && q.status === "LIVE"));
-    assert.ok(usable.some((q) => q.source === "yahoo-finance-chart" && q.status === "DELAYED"));
+    assert.ok(usable.some((q) => q.source === "yahoo-finance-quote" && q.status === "DELAYED"));
     assert.ok(seenRedirectModes.length > 0);
-    assert.ok(seenRedirectModes.every((mode) => mode === "error"), "redirects must be blocked (mode=error)");
+    // Every provider call blocks redirects; the sole exception is the fixed
+    // fc.yahoo.com cookie bootstrap, which legitimately follows redirects.
+    const follows = seenRedirectModes.filter((mode) => mode === "follow");
+    assert.equal(follows.length, 1, "only the fc.yahoo.com bootstrap may follow redirects");
+    assert.ok(seenRedirectModes.filter((mode) => mode !== "follow").every((mode) => mode === "error"), "provider calls must block redirects (mode=error)");
   } finally {
     globalThis.fetch = originalFetch;
   }

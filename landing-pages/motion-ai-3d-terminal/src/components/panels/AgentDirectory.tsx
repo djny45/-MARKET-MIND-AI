@@ -11,6 +11,7 @@ type AgentListResponse = {
   page: number;
   perPage: number;
   totalPages: number;
+  dataOrigin?: string;
 };
 
 const FOCUS_FILTERS = [
@@ -82,7 +83,7 @@ export function AgentDirectory({
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
       <PanelHeader
         title="Agent Grid"
-        subtitle={unavailable ? "Agent records unavailable" : `${total.toLocaleString()} verified agent records`}
+        subtitle={unavailable ? "Agent records unavailable" : data?.dataOrigin ? `${total.toLocaleString()} template profiles · shared core · no execution records` : `${total.toLocaleString()} verified agent records`}
         accent="#5fe6a6"
         right={
           <span className="flex items-center gap-1.5 font-mono text-[8.5px] tracking-[0.12em] uppercase">
@@ -129,6 +130,7 @@ export function AgentDirectory({
           <option value="debating">debating</option>
           <option value="idle">idle</option>
           <option value="risk-hold">risk-hold</option>
+          <option value="template">template</option>
         </select>
       </div>
 
@@ -210,7 +212,7 @@ export function AgentDirectory({
                   <td className="px-2 py-1.5">
                     <StatusPill status={agent.status} />
                   </td>
-                  <td className="px-2 py-1.5 font-mono text-[9px] text-muted">source verification pending</td>
+                  <td className="px-2 py-1.5 font-mono text-[9px] text-muted">{agent.status === "template" ? "template registry" : "source verification pending"}</td>
                 </tr>
               );
             })}

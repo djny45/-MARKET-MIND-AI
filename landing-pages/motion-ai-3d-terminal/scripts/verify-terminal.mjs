@@ -59,10 +59,11 @@ async function main() {
     Array.isArray(market.body?.signals) && market.body.signals.length === 0 && market.body?.agents?.total === 0);
 
   const agents = await json("/api/agents?page=1&perPage=6");
-  check("agent directory unavailable until records are verified", [200, 503].includes(agents.status) && agents.body?.unavailable === true);
-  check("agent directory returns empty rows", Array.isArray(agents.body?.items) && agents.body.items.length === 0);
-  const detail = await json("/api/agents/1");
-  check("agent detail unavailable until records are verified", [404, 503].includes(detail.status));
+  check("agent directory serves the template registry", agents.status === 200 && agents.body?.total === 550 && Array.isArray(agents.body?.items) && agents.body.items.length === 6);
+  check("agent templates carry no invented performance",
+    Array.isArray(agents.body?.items) && agents.body.items.every((item) => item.status === "template" && item.accuracy === null && item.pnl === null));
+  const detail = await json("/api/agents/worker_001");
+  check("agent detail resolves template callsign", detail.status === 200 && detail.body?.codename === "Trend Analyst 001" && detail.body?.status === "template");
 
   const signals = await json("/api/signals?limit=5");
   check("signal endpoint unavailable until records are verified", [200, 503].includes(signals.status) && signals.body?.unavailable === true);

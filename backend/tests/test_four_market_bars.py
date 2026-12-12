@@ -208,7 +208,7 @@ class IngestionTests(unittest.TestCase):
 
     def test_crypto_ohlc_without_volume_is_handled(self):
         payload = [
-            [int((NOW - timedelta(hours=i)).timestamp() * 1000),
+            [int((NOW - timedelta(days=i)).timestamp() * 1000),
              100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i]
             for i in range(5, 0, -1)
         ]
@@ -222,7 +222,7 @@ class IngestionTests(unittest.TestCase):
 
     def test_bnb_crypto_symbol_is_mapped_to_binancecoin(self):
         payload = [
-            [int((NOW - timedelta(hours=i)).timestamp() * 1000),
+            [int((NOW - timedelta(days=i)).timestamp() * 1000),
              600.0 + i, 605.0 + i, 598.0 + i, 602.0 + i]
             for i in range(5, 0, -1)
         ]
@@ -233,6 +233,30 @@ class IngestionTests(unittest.TestCase):
         self.assertEqual(result["source"], "coingecko-public")
         self.assertEqual(result["status"], "historical")
         self.assertEqual(result["observation_count"], 5)
+
+    def test_coingecko_candles_with_mismatched_spacing_are_rejected(self):
+        """Hourly-spaced candles must never be relabelled as 1d (or vice versa)."""
+        payload = [
+            [int((NOW - timedelta(hours=i)).timestamp() * 1000),
+             100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i]
+            for i in range(5, 0, -1)
+        ]
+        with patch("app.four_market_bars._get_json", return_value=payload), \
+             patch("app.four_market_bars.market_store.store_batch", return_value={}):
+            with self.assertRaises(IngestionError):
+                ingest_bars("BTCUSD", "crypto", "1d", store=False)
+
+    def test_coingecko_candles_matching_requested_spacing_are_accepted(self):
+        payload = [
+            [int((NOW - timedelta(hours=4 * i)).timestamp() * 1000),
+             100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i]
+            for i in range(5, 0, -1)
+        ]
+        with patch("app.four_market_bars._get_json", return_value=payload), \
+             patch("app.four_market_bars.market_store.store_batch", return_value={}):
+            result = ingest_bars("BTCUSD", "crypto", "4h", store=False)
+        self.assertEqual(result["observation_count"], 5)
+        self.assertEqual(result["interval"], "4h")
 
     def test_crypto_unmapped_symbol_is_rejected(self):
         with self.assertRaises(IngestionError):

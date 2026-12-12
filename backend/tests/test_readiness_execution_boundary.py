@@ -16,10 +16,10 @@ from app.main import app
 class ReadinessExecutionBoundaryTests(unittest.TestCase):
     def test_ready_does_not_claim_running_paper_simulation(self):
         with patch(
-            "app.main.market_store.database_readiness",
+            "app.operational_routes.market_store.database_readiness",
             return_value={"status": "ready"},
         ), patch(
-            "app.main.market_store.storage_headroom",
+            "app.operational_routes.market_store.storage_headroom",
             return_value={"status": "ok"},
         ):
             with TestClient(app) as client:

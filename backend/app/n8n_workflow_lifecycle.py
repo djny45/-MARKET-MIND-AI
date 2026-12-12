@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from . import sqlite_tuning
+from .n8n_workflow_schema import N8N_WORKFLOW_DRAFTS_DDL, N8N_WORKFLOW_REVIEWS_DDL
 
 from .n8n_workflow_validation import validate_n8n_workflow
 
@@ -27,28 +28,8 @@ def _connect():
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite_tuning.connect(path, timeout=10)
     db.row_factory = sqlite3.Row
-    db.execute("""CREATE TABLE IF NOT EXISTS n8n_workflow_drafts (
-        draft_id TEXT PRIMARY KEY,
-        agent_id TEXT NOT NULL,
-        title TEXT NOT NULL,
-        workflow_json TEXT NOT NULL,
-        workflow_sha256 TEXT NOT NULL,
-        validation_json TEXT NOT NULL,
-        status TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-    )""")
-    db.execute("""CREATE TABLE IF NOT EXISTS n8n_workflow_reviews (
-        review_id TEXT PRIMARY KEY,
-        draft_id TEXT NOT NULL UNIQUE,
-        reviewer_label TEXT NOT NULL,
-        reviewer_identity_verified INTEGER NOT NULL DEFAULT 0,
-        decision TEXT NOT NULL,
-        review_note TEXT NOT NULL,
-        workflow_sha256 TEXT NOT NULL,
-        created_at TEXT NOT NULL,
-        FOREIGN KEY(draft_id) REFERENCES n8n_workflow_drafts(draft_id)
-    )""")
+    db.execute(N8N_WORKFLOW_DRAFTS_DDL)
+    db.execute(N8N_WORKFLOW_REVIEWS_DDL)
     return db
 
 

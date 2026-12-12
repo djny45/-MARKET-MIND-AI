@@ -522,3 +522,82 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   live). Approval gates unchanged: merge order, Cloudflare auth +
   migration + secrets + deploy + fixture POST/read-back, operator-token
   provisioning.
+
+### Continuation pass 2 (2026-12-12, strict rules — no merge/deploy/secrets)
+- **PR #203 re-verified before work:** head `7f2f8805`, run `48948781034`
+  SUCCESS, all 10 checks green, MERGEABLE/CLEAN, draft.
+- **Deployed Worker route surface (GET-only enumeration):** live routes
+  are `/health` + `/api/health` (200, `market-mind-cloudflare-api`),
+  `/api/terminal/five-market` (200), `/api/skills` +
+  `/api/skills/{id}` (200/404-detail), and
+  `/api/terminal/research-bars` (400 legacy param validation). All other
+  probed paths (`summary`, `bars/history`, `workers`,
+  `integrations/status`, `providers/status`, `models`, basenames) are
+  404 `{"detail":"Not found"}`. PR #180 serves only
+  `/api/terminal/research-bars` GET/POST behind Bearer auth (401) — the
+  deployed surface matches none of it.
+- **Naming vs routing:** the host is a workers.dev script URL, not a
+  custom domain — DNS resolves to Cloudflare anycast ranges and the
+  certificate CN is `market-mind-research.workers.dev` (account-subdomain
+  cert). No `routes`/`custom_domain` exists in any wrangler config in
+  this repo; PR #180's toml sets only `name`/`main`/`compatibility_date`
+  + the D1 binding, and a workers.dev deploy under that name replaces
+  the legacy script in place. Note the main-branch terminal lib
+  currently *rejects* `.workers.dev` history hosts ("points to the
+  skills Worker"); PR #180's approved-host logic is required before the
+  terminal will use the Worker at all.
+- **D1 binding/migration history:** still unverifiable without writing —
+  wrangler is not installed here (`npx --no-install` fails) and prior
+  logs show unauthenticated sessions only. `/health` claims
+  `"database":"configured"` for the legacy script, but which physical
+  database that binds is unknown. No migration applied, nothing written.
+- **`main.py` extraction continued (#203):** catalog cluster
+  (`/api/markets`, `/api/system/capabilities`, `/api/instruments`,
+  `/api/instrument-master` + identifiers, `ProviderIdentifierRequest`)
+  moved verbatim to `app/catalog_routes.py` (`03834e00`); now-unused
+  main imports removed; operation IDs regression-tested (4 new tests).
+  Local targeted suites **54 tests OK**. Exact-SHA CI **SUCCESS** (run
+  `48949680735`, Backend "Ran 1752 tests"). `main.py` now 3,645 lines.
+  Next smallest safe slices: `/api/nodes` (trivial) or the
+  ownership-helper extraction that watchlist/security-audit routes need.
+- **Duplicate-service audit completed (semantics compared, not names):**
+  five `_get_json` implementations fall into three classes —
+  (a) *identical pair:* `macro_backups._get_json` ≡
+  `public_data_backups._get_json` (urllib, timeout 10s, 4 MB cap,
+  `provider_policy.LIMITER` seam, same `ProviderError` taxonomy and
+  Retry-After surfacing; differed only in where `json.loads` ran);
+  (b) *distinct:* `github_pinned_extraction._get_json` (httpx,
+  `follow_redirects=False`, 7s timeout, GitHub Accept/UA, 403/429→
+  rate-limit `RuntimeError`, 404→`ValueError`); (c) *transport layer:*
+  `provider_adapters._get_json` method (capability policy, limiter,
+  auth-aware `_raw_get`, no-redirect opener from #190). `four_market_bars._get_json`
+  is urllib/10s/ProviderError like (a) but bypasses the limiter and
+  hardcodes the CoinGecko label — mergeable only with its label
+  parameterized and limiter routing added; left alone this pass.
+- **Consolidation executed with tests first (#190 branch):** 3
+  characterization tests (`SharedLimitedJsonTests`: identical parsed
+  payload, Retry-After→`ProviderError` with 429 detail, invalid-JSON
+  rejection, both seams) were added and passed *before* the refactor.
+  Then `public_data_backups.fetch_limited_json` became the single
+  implementation; both modules' `_get_json` seams delegate to it
+  (macro's distinct "non-UTF-8 data" detail text collapses into
+  "invalid JSON"; exception type unchanged, no test asserted the text).
+  Commit `35db5dab` on `fix/provider-interval-integrity`; local
+  public+macro+four_market+provider_adapters suites **129 tests OK**;
+  exact-SHA CI **SUCCESS** (run `48949839832`, Backend "Ran 1741 tests"),
+  PR #190 MERGEABLE/CLEAN.
+- **Green inventory (exact heads, all MERGEABLE/CLEAN, all checks
+  SUCCESS at head):** #180 `ddbbe1d6`, #185 `18324ace`, #186 `08fe9d27`,
+  #187 `5cdc2b77` (not `e82b787e` — still absent from repo), #188
+  `c12bc8e7`, #189 `e2d4ba5e`, #190 `35db5dab`, #191 `596adba1`, #192
+  `04d054a8`, #193 `7de78a72`, #194 `e71893b1`, #195 `17fe567a`, #196
+  `893eeb3c`, #197 `e92b797e`, #198 `4d497194`, #199 `bf5779d6`, #200
+  `15e026c7`, #201 `203c07d3`, #202 `f0ae07ed`, #203 `03834e00`, #204
+  (this report). Dependencies unchanged: #201 ⊇ #199, #204 on #195,
+  #203 onto #193; overlaps `quality.yml` (#180/#199) and terminal
+  research-bars (#180/#197).
+- **Blockers/approvals unchanged:** merge sequencing (human), operator
+  Cloudflare auth + remote D1 identity/migration + secrets + deploy +
+  fixture POST/read-back, #197 operator-token provisioning, optional
+  approval-gated invalid-token POST probe for the 480 question.
+  Estimates unchanged: repo ~85%, production ~40%.

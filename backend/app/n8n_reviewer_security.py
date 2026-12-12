@@ -21,6 +21,7 @@ import httpx
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from . import sqlite_tuning
+from .n8n_workflow_schema import N8N_WORKFLOW_DRAFTS_DDL, N8N_WORKFLOW_IMPORTS_DDL
 
 REVIEWER_BEARER = HTTPBearer(auto_error=False, scheme_name="MarketMindReviewerToken")
 ALLOWED_ROLES = {"reviewer", "importer"}
@@ -70,18 +71,8 @@ def _connect() -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite_tuning.connect(path, timeout=10)
     db.row_factory = sqlite3.Row
-    db.execute("""CREATE TABLE IF NOT EXISTS n8n_workflow_drafts (
-        draft_id TEXT PRIMARY KEY, agent_id TEXT NOT NULL, title TEXT NOT NULL,
-        workflow_json TEXT NOT NULL, workflow_sha256 TEXT NOT NULL, validation_json TEXT NOT NULL,
-        status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-    )""")
-    db.execute("""CREATE TABLE IF NOT EXISTS n8n_workflow_imports (
-        import_id TEXT PRIMARY KEY, draft_id TEXT NOT NULL UNIQUE,
-        requested_by TEXT NOT NULL, status TEXT NOT NULL,
-        remote_workflow_id TEXT, remote_workflow_name TEXT,
-        active_state_verified INTEGER NOT NULL DEFAULT 0,
-        error_code TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-        FOREIGN KEY(draft_id) REFERENCES n8n_workflow_drafts(draft_id))""")
+    db.execute(N8N_WORKFLOW_DRAFTS_DDL)
+    db.execute(N8N_WORKFLOW_IMPORTS_DDL)
     return db
 
 def _now() -> str:

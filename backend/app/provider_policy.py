@@ -56,6 +56,10 @@ class ProviderPolicy:
 # is slower than the observed limit, and cache for 60s. Yahoo and ECB are much
 # more permissive; their bounds still keep a full board well below abuse.
 POLICIES: dict[str, ProviderPolicy] = {
+    "binance-public-crypto": ProviderPolicy(
+        name="binance-public-crypto", min_interval_seconds=0.5, burst=2,
+        cache_ttl_seconds=2.0, max_backoff_seconds=60.0, max_retries=2,
+    ),
     "coingecko-public": ProviderPolicy(
         name="coingecko-public", min_interval_seconds=35.0, burst=1,
         cache_ttl_seconds=60.0, max_backoff_seconds=60.0, max_retries=2,

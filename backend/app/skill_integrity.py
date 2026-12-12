@@ -139,3 +139,4 @@ def full_integrity_report() -> dict[str, Any]:
         "worker_issues": workers["issues"],
         "brokerage_execution": False,
     }
+

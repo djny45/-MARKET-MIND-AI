@@ -1,0 +1,17 @@
+{
+  "name": "market-mind-history-worker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "wrangler": "4.171.1"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}

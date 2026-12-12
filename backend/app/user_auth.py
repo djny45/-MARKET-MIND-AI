@@ -148,16 +148,17 @@ def get_user_session(token: str, environ: Mapping[str, str] | None = None) -> di
         return None
     configured_users = load_users(environ)
     configured = configured_users.get(row["username"])
-    if configured_users and configured is None:
-        # An operator removed this user from configuration: treat the session
-        # as revoked rather than honouring a stale identity.
+    if configured is None:
+        # Fail closed: the user was removed from configuration, or the whole
+        # user list became absent/unparseable (e.g. the last admin was
+        # removed). Treat the session as revoked rather than honouring a
+        # stale stored identity/role indefinitely.
         return None
     # Re-read the role on every validation so a demotion takes effect without
-    # waiting for the session to expire. An absent/unparseable user list keeps
-    # the stored role as a safe fallback for existing sessions.
+    # waiting for the session to expire.
     return {
         "username": row["username"],
-        "role": configured["role"] if configured else row["role"],
+        "role": configured["role"],
         "csrf_token_hash": session["csrf_token_hash"],
         "absolute_expires_at": session["absolute_expires_at"],
     }

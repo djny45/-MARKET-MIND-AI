@@ -24,7 +24,7 @@ export type ResearchBar = {
 export type ResearchBarsResult = {
   enabled: boolean;
   available: boolean;
-  dataOrigin: "cloudflare-d1-historical-research";
+  dataOrigin: "cloudflare-d1-historical-research" | "binance-public-historical";
   bars: ResearchBar[];
   asOf: string | null;
   freshnessMinutes: number | null;
@@ -81,6 +81,20 @@ const APPROVED_WORKER_HOST = "market-mind-research-api.market-mind-research.work
 const DEFAULT_SYMBOLS = ["BTCUSD", "ETHUSD", "SOLUSD", "BNBUSD"];
 const REQUEST_TIMEOUT_MS = 25_000;
 
+// Direct public fallback (keyless Binance spot klines, server-side only).
+// Used for read-only GETs when the Worker history API is not configured
+// or returns no stored rows. Ingestion (POST) never falls back to Binance.
+const BINANCE_PUBLIC_HOST = "https://data-api.binance.vision";
+const BINANCE_KLINE_MAP: Record<string, string> = {
+  BTCUSD: "BTCUSDT", BTCUSDT: "BTCUSDT",
+  ETHUSD: "ETHUSDT", ETHUSDT: "ETHUSDT",
+  SOLUSD: "SOLUSDT", SOLUSDT: "SOLUSDT",
+  BNBUSD: "BNBUSDT", BNBUSDT: "BNBUSDT",
+};
+const INTERVAL_MS: Record<string, number> = {
+  "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
+};
+
 function unavailable(detail: string, upstreamFailure = false): ResearchBarsResult {
   return {
     enabled: false,
@@ -123,6 +137,87 @@ function validBar(value: unknown): value is ValidWorkerBar {
   if (low > Math.min(open, high, close)) return false;
   if (typeof bar.source !== "string" || !bar.source.trim()) return false;
   return bar.status === "historical";
+}
+
+/** Fetch validated historical klines for one mapped symbol from Binance public data. */
+async function fetchBinanceKlines(
+  symbol: string,
+  interval: string,
+  signal: AbortSignal,
+): Promise<ResearchBar[]> {
+  const providerSymbol = BINANCE_KLINE_MAP[symbol];
+  if (!providerSymbol) return [];
+  const url = `${BINANCE_PUBLIC_HOST}/api/v3/klines?symbol=${encodeURIComponent(providerSymbol)}&interval=${encodeURIComponent(interval)}&limit=${MAX_ROWS_PER_SYMBOL}`;
+  const response = await fetch(url, {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    redirect: "error",
+    signal,
+  });
+  if (!response.ok) throw new Error(`${symbol}: Binance klines HTTP ${response.status}`);
+  const raw: unknown = await response.json();
+  if (!Array.isArray(raw)) return [];
+  const retrievedAt = new Date().toISOString();
+  const bars: ResearchBar[] = [];
+  for (const row of raw) {
+    if (!Array.isArray(row) || row.length < 6) continue;
+    const openTime = Number(row[0]);
+    const open = Number(row[1]); const high = Number(row[2]); const low = Number(row[3]);
+    const close = Number(row[4]); const volume = Number(row[5]);
+    const candidate: ValidWorkerBar = {
+      timestamp: new Date(openTime).toISOString(),
+      retrieved_at: retrievedAt,
+      open, high, low, close, volume,
+      source: "binance-public-klines",
+      status: "historical",
+    };
+    if (!Number.isFinite(openTime) || openTime <= 0 || !validBar(candidate)) continue;
+    bars.push({ symbol, interval, ...candidate, retrievedAt });
+  }
+  bars.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  // Granularity verification: median spacing must match the requested
+  // interval exactly — never relabel candles of a different spacing.
+  if (bars.length >= 2) {
+    const expected = INTERVAL_MS[interval];
+    const deltas = bars.slice(1).map((bar, i) => Date.parse(bar.timestamp) - Date.parse(bars[i]!.timestamp));
+    deltas.sort((a, b) => a - b);
+    const median = deltas[Math.floor(deltas.length / 2)];
+    if (median !== expected) return [];
+  }
+  return bars;
+}
+
+async function directBinanceFallback(
+  symbols: string[],
+  interval: string,
+  signal: AbortSignal,
+  reason: string,
+): Promise<ResearchBarsResult | null> {
+  const collected: ResearchBar[] = [];
+  for (const symbol of symbols) {
+    try {
+      collected.push(...(await fetchBinanceKlines(symbol, interval, signal)));
+    } catch {
+      // Per-symbol failure: other symbols may still succeed; never fabricate.
+    }
+  }
+  if (!collected.length) return null;
+  const sorted = collected.sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  const newest = sorted.reduce((current, bar) =>
+    Date.parse(bar.retrievedAt) > Date.parse(current.retrievedAt) ? bar : current
+  );
+  const freshnessMinutes = Math.max(0, Math.round((Date.now() - Date.parse(newest.retrievedAt)) / 60000));
+  return {
+    enabled: true,
+    available: true,
+    dataOrigin: "binance-public-historical",
+    bars: sorted,
+    asOf: newest.retrievedAt,
+    freshnessMinutes,
+    stale: freshnessMinutes > 60,
+    detail: `Direct Binance public historical klines (${reason}); not live or execution-grade. Per-bar source and retrieval time are retained.`,
+    upstreamFailure: false,
+  };
 }
 
 function workerConfig(): { base: string; headers: Record<string, string> } | { error: string } {
@@ -212,7 +307,6 @@ async function loadBars(
   bars?: unknown[],
 ): Promise<ResearchBarsResult> {
   const config = workerConfig();
-  if ("error" in config) return unavailable(config.error);
   if (!ALLOWED_INTERVALS.has(interval)) return unavailable("Unsupported historical interval.");
 
   const symbols = normalizeSymbols(requestedSymbols);
@@ -221,6 +315,15 @@ async function loadBars(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   try {
+    if ("error" in config) {
+      // Read-only fallback: keyless Binance public klines (crypto symbols
+      // only). Ingestion (POST) never falls back — it requires the Worker.
+      if (method === "GET") {
+        const fallback = await directBinanceFallback(symbols, interval, controller.signal, config.error);
+        if (fallback) return fallback;
+      }
+      return unavailable(config.error);
+    }
     // Bound concurrent upstream load and preserve per-symbol errors without
     // turning a successful empty D1 result into a provider failure.
     const results = await Promise.all(symbols.map(async (symbol) => {
@@ -268,6 +371,13 @@ async function loadBars(
     }
 
     if (!collected.length) {
+      if (method === "GET") {
+        const fallback = await directBinanceFallback(
+          symbols, interval, controller.signal,
+          "Worker returned no stored rows",
+        );
+        if (fallback) return fallback;
+      }
       const detail = errors[0] ?? warnings[0]
         ?? "No historical OHLCV rows are stored in Cloudflare D1 for the requested symbols and interval.";
       return {

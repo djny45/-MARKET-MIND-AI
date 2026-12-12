@@ -219,22 +219,31 @@ describe("Cloudflare D1 historical bars contract", () => {
     assert.equal(result.upstreamFailure, false);
   });
 
-  it("fails closed without a configured Worker bearer token", async () => {
+  it("without a Worker bearer token, reads fall back to Binance public klines and never call the Worker", async () => {
     delete process.env.MARKET_MIND_HISTORY_API_TOKEN;
-    let calls = 0;
-    globalThis.fetch = async () => { calls++; return workerResponse("BTCUSD"); };
+    const urls: string[] = [];
+    globalThis.fetch = async (input) => {
+      urls.push(String(input));
+      // Binance-shaped empty array: fallback finds no bars, so the result
+      // stays unavailable with the original token detail (fail closed).
+      return Response.json([]);
+    };
     const result = await readResearchBars(["BTCUSD"], "4h");
-    assert.equal(calls, 0);
+    assert.equal(result.available, false);
+    assert.ok(urls.every((u) => !u.includes("workers.dev")), "Worker must not be called without its token");
     assert.match(result.detail, /MARKET_MIND_HISTORY_API_TOKEN is not configured/);
   });
 
   it("does not use the FastAPI bearer token for the Worker", async () => {
     delete process.env.MARKET_MIND_HISTORY_API_TOKEN;
     process.env.MARKET_MIND_API_TOKEN = "fastapi-token";
-    let calls = 0;
-    globalThis.fetch = async () => { calls++; return workerResponse("BTCUSD"); };
+    const seenAuth: (string | null)[] = [];
+    globalThis.fetch = async (_input, init) => {
+      seenAuth.push(new Headers(init?.headers).get("authorization"));
+      return Response.json([]);
+    };
     const result = await readResearchBars(["BTCUSD"], "4h");
-    assert.equal(calls, 0);
+    assert.ok(seenAuth.every((a) => a !== "Bearer fastapi-token"), "FastAPI token must never be sent to Worker/Binance fallbacks");
     assert.match(result.detail, /MARKET_MIND_HISTORY_API_TOKEN is not configured/);
   });
 
@@ -264,12 +273,12 @@ describe("Cloudflare D1 historical bars contract", () => {
     assert.equal(authorization, "Bearer fastapi-token");
   });
 
-  it("blocks unapproved Worker hosts", async () => {
+  it("blocks unapproved Worker hosts (never calls them; Binance fallback only)", async () => {
     process.env.MARKET_MIND_HISTORY_API_URL = "https://other-account.workers.dev";
-    let calls = 0;
-    globalThis.fetch = async () => { calls++; return workerResponse("BTCUSD"); };
+    const urls: string[] = [];
+    globalThis.fetch = async (input) => { urls.push(String(input)); return Response.json([]); };
     const result = await readResearchBars(["BTCUSD"], "4h");
-    assert.equal(calls, 0);
+    assert.ok(urls.every((u) => !u.includes("other-account.workers.dev")), "unapproved host must not be called");
     assert.match(result.detail, /approved Cloudflare research Worker/);
   });
 
@@ -282,7 +291,7 @@ describe("Cloudflare D1 historical bars contract", () => {
       throw error;
     };
     const result = await readResearchBars(["BTCUSD"], "4h");
-    assert.equal(calls, 1);
+    assert.ok(calls >= 1);
     assert.equal(result.available, false);
     assert.equal(result.upstreamFailure, true);
     assert.match(result.detail, /BTCUSD: Historical Worker request timed out/);

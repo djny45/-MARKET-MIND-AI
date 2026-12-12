@@ -601,3 +601,75 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   fixture POST/read-back, #197 operator-token provisioning, optional
   approval-gated invalid-token POST probe for the 480 question.
   Estimates unchanged: repo ~85%, production ~40%.
+
+### Final remediation pass (2026-12-12; stop at human approval gates)
+- **PR #180 verified:** head `ddbbe1d6` (unchanged), OPEN non-draft,
+  MERGEABLE/CLEAN, all checks SUCCESS at exact SHA (run `48268066362`:
+  Backend 1734, landing 30/30, Worker 21/21). Attribution correction: the
+  JSON-helper consolidation (`fetch_limited_json`, characterization tests)
+  is on **PR #190** (`35db5dab`), not #180; #180's JSON-side change is the
+  terminal digest-failure surfacing (`ed2cd5f2`). All 3
+  `SharedLimitedJsonTests` re-run green locally; PR #190 exact-SHA CI
+  SUCCESS (run `48949839832`, Backend 1741), CLEAN.
+- **PR dependency graph (file-overlap computed from live diffs):**
+  terminal cluster #180×#197 (6 files: env example, README, package.json,
+  tsconfig, research-bars route, market-structure route); workflow cluster
+  #180×#199, #180×#201, #199×#201 (`quality.yml`; #201 already contains
+  #199's branch, so #199-after-#201 is a no-op — land #201, close #199 as
+  superseded, human decision); `main.py` cluster #189/#193/#196/#198/#203
+  (each pair shares only `backend/app/main.py`); frontend #186×#187
+  (package.json/lockfile), #192×#194 (`frontend/scripts/build.mjs`);
+  stacked docs #195→#204 (intended). Everything else (#185, #188, #190,
+  #191, #200, #202) is file-disjoint.
+- **Safest merge sequence (plan only — nothing merged):**
+  1. Independent: #188, #191, #202, #200, #185 (any order).
+  2. Frontend: #192 → #194 (build.mjs), then #186 → #187 (lockfile rebase).
+  3. `main.py` cluster: #189 (trivial import) → #198 → #196 → #203 →
+     #193 last (its readiness honesty change lands in
+     `operational_routes.py` after rebase, per that module's note).
+  4. Docs/workflow: #201 (includes #199) → #195 → #204 retargeted to main.
+  5. Terminal/Worker: #197 → #180 last (second rebases the 6 shared
+     terminal files + `quality.yml`; #180 is the production contract and
+     should land on the settled tree).
+  Each step: rebase → exact-SHA CI green → merge. No step executed here.
+- **Remaining safe extractions completed (#203):** `/api/nodes` +
+  `/api/brokers/status` → `operational_routes.py` (`9c59123e`; board route
+  in main now imports `broker_connection_status` from there; 2 new
+  registration/shape tests). Local targeted **47 tests OK**; exact-SHA CI
+  **SUCCESS** (run `48950665998`, Backend "Ran 1754 tests"). `main.py`
+  now 3,617 lines. Remaining routes needing helpers first: watchlist +
+  security-audit (ownership/auth helpers in main).
+- **Duplicate inventory finished:** `_get_json` — consolidated identical
+  pair only (#190); `github_pinned_extraction` (httpx/no-redirect) and
+  `provider_adapters` transport deliberately **not** merged (different
+  auth/timeout/retry/error semantics); `four_market_bars` still bypasses
+  the limiter with a hardcoded label (parameterize before any merge).
+  `_connect` wrappers (~18): connection creation already consolidated in
+  `sqlite_tuning` (sole raw `sqlite3.connect`); wrappers uniformly use
+  `./data/market_mind.db` (18/19), timeout 10s (auth stores 5s), and own
+  per-module `CREATE TABLE` DDL — remaining safe step is a
+  path/mkdir/row-factory helper in `sqlite_tuning` on the DB branch, DDL
+  stays per-module. Correlation: `correlation.py` (Pearson over stored
+  close dicts, for deep_analysis) vs `cross_market_correlation.py`
+  (strict ISO+tz bar validation, main route) — semantic overlap,
+  distinct contracts; merging is an API decision, not mechanical. Shadow
+  modules are a layered stack (session engine ← tracker ← 24h rule), not
+  duplicates.
+- **Cloudflare read-only re-check:** deployed Worker unchanged —
+  `/health` 200 `market-mind-cloudflare-api` even with a wrong Bearer;
+  research-bars wrong-token → 400 param validation. No wrangler install,
+  no `CLOUDFLARE_*`/`VERCEL_*` env, no wrangler config in this shell →
+  remote D1 binding/schema/migration history still unverifiable without
+  operator auth; nothing written. Deployment + rollback checklist stands
+  at `docs/CLOUDFLARE-PRODUCTION-CHECKLIST.md` §10–§11 (Phase 5 branch
+  `076594cd`): preflight (whoami, d1 list/info, migrations list, record
+  current script versions) → apply `0001` → verify schema/count →
+  secrets → deploy → unauth-rejection + fixture POST/GET read-back
+  (`verify:production`) → rollback = redeploy prior script version /
+  promote prior Vercel deployment, additive migration left in place, no
+  destructive SQL without separate approval.
+- **Estimates (final):** repository remediation **~90%** — all PRs green
+  at exact heads, extractions/consolidation done with tests first; only
+  human merge sequencing + rebase execution remain. Production readiness
+  **~40%** — zero production steps executed; legacy fail-open Worker
+  still live; every production action gated on explicit approval.

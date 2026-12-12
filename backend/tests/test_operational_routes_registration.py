@@ -84,6 +84,32 @@ class OperationalRoutesRegistrationTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"]["status"], "not_ready")
 
+    def test_nodes_and_brokers_status_registered_with_preserved_operation_ids(self):
+        for path, operation_id in (
+            ("/api/nodes", "nodes_api_nodes_get"),
+            ("/api/brokers/status", "broker_connection_status_api_brokers_status_get"),
+        ):
+            matches = _routes_for(path)
+            self.assertEqual(len(matches), 1, f"{path} registered {len(matches)} times")
+            self.assertEqual(
+                app.openapi()["paths"][path]["get"]["operationId"], operation_id,
+            )
+
+    def test_brokers_status_shape_unchanged_and_research_only(self):
+        with TestClient(app) as client:
+            response = client.get("/api/brokers/status")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertFalse(body["live_broker_data_available"])
+        self.assertFalse(body["broker_execution"])
+        self.assertFalse(body["real_money"])
+        self.assertTrue(all(
+            broker["connection"] == "not_connected"
+            and broker["credential_storage"] == "none"
+            and broker["backend_receives_credentials"] is False
+            for broker in body["brokers"]
+        ))
+
     def test_ready_succeeds_when_storage_ok(self):
         with patch(
             "app.operational_routes.market_store.database_readiness",

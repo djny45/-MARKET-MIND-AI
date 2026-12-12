@@ -33,7 +33,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
-from .workflow import NODE_TYPES, execute_workflow
+from .workflow import execute_workflow
 from .workers import list_workers
 from .worker_runtime import worker_runtime_status
 from .worker_memory import append_memory, read_memory, recall_memory, review_learning_candidate, list_learning_candidates, recall_approved_learning_candidates, review_improvement_proposal, list_improvement_proposals
@@ -1090,14 +1090,11 @@ app.include_router(integration_router)
 app.include_router(skill_router)
 
 
-@app.get("/api/nodes")
-def nodes():
- return {"nodes":list(NODE_TYPES.values())}
-
 from .terminal_routes import router as terminal_router
 
 app.include_router(terminal_router)
 
+from .operational_routes import broker_connection_status
 from .operational_routes import router as operational_router
 
 app.include_router(operational_router)
@@ -1559,33 +1556,8 @@ def intelligence_board():
  }
 
 
-@app.get("/api/brokers/status")
-def broker_connection_status():
- """Declare broker integration posture without storing or accepting secrets.
-
- Indian brokers require official credentials and approvals not present here.
- This endpoint only reports status and shows clearly labelled sample/historical
- data when no broker is connected. It never receives tokens or credentials.
- """
- return {
-  "brokers": [
-   {"name": name, "connection": "not_connected",
-    "credential_storage": "none", "backend_receives_credentials": False}
-   for name in ("fyers", "upstox", "angel_one", "dhan", "zerodha_kite")
-  ],
-  "mode": "sample_or_historical_data_only",
-  "live_broker_data_available": False,
-  "sample_data_labelled": True,
-  "broker_execution": False,
-  "real_money": False,
-  "note": (
-   "No broker credentials are sent to this backend, stored in shared agent "
-   "memory, logged, or exposed in frontend bundles. Broker APIs require "
-   "official authorization; no connector is enabled. Public NSE/BSE reference "
-   "data from the existing adapter remains clearly attributed."
-  ),
- }
-
+# GET /api/brokers/status lives in app/operational_routes.py; the board
+# route below still calls broker_connection_status() imported there.
 @app.post("/api/workers/{worker_id}/memory")
 def add_worker_memory(worker_id: str, request: WorkerMemoryRequest):
  """Append an evidence-linked research note to one registered worker profile."""

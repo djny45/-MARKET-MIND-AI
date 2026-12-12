@@ -1,4 +1,4 @@
-"""Operational probes: /api/health and /api/ready.
+"""Operational probes and status declarations.
 
 Extracted from ``main.py`` without changing paths, response shapes,
 status codes, or fail-closed behaviour (same following-the-terminal_routes
@@ -9,12 +9,16 @@ paths, which are unchanged.
 Note: the ``paper_trading_simulated`` value below is preserved verbatim
 from main.py at extraction time. Correcting it is PR #193's job; that PR
 rebases onto this extraction and applies its change here.
+
+``/api/nodes`` and ``/api/brokers/status`` joined this module in a later
+slice; both are pure read-only declarations with no state or credentials.
 """
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException
 
 from . import market_store
+from .workflow import NODE_TYPES
 
 router = APIRouter()
 
@@ -63,3 +67,36 @@ def readiness():
             "status": "not_ready", "checks": checks,
         })
     return result
+
+
+@router.get("/api/nodes")
+def nodes():
+    return {"nodes": list(NODE_TYPES.values())}
+
+
+@router.get("/api/brokers/status")
+def broker_connection_status():
+    """Declare broker integration posture without storing or accepting secrets.
+
+    Indian brokers require official credentials and approvals not present here.
+    This endpoint only reports status and shows clearly labelled sample/historical
+    data when no broker is connected. It never receives tokens or credentials.
+    """
+    return {
+        "brokers": [
+            {"name": name, "connection": "not_connected",
+             "credential_storage": "none", "backend_receives_credentials": False}
+            for name in ("fyers", "upstox", "angel_one", "dhan", "zerodha_kite")
+        ],
+        "mode": "sample_or_historical_data_only",
+        "live_broker_data_available": False,
+        "sample_data_labelled": True,
+        "broker_execution": False,
+        "real_money": False,
+        "note": (
+            "No broker credentials are sent to this backend, stored in shared agent "
+            "memory, logged, or exposed in frontend bundles. Broker APIs require "
+            "official authorization; no connector is enabled. Public NSE/BSE reference "
+            "data from the existing adapter remains clearly attributed."
+        ),
+    }

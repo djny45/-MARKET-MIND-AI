@@ -65,16 +65,12 @@ from .github_research_chunking import chunk_research_text
 from .github_research_quality import score_source_evidence
 from .github_research_review_bundle import build_review_bundle
 from .landing_page_builder import build_landing_page
-from .markets import market_catalog
-from .instruments import search_instruments
-from .instrument_master import search_instrument_master, sync_reference_catalogue, register_provider_identifier
 from .four_market_terminal import (
  cached_terminal_snapshot, clear_cache as clear_terminal_cache,
  summarize_terminal,
 )
 from .market_quotes import MARKET_GROUPS as TERMINAL_MARKET_GROUPS, freshness_legend
 from .provider_adapters import adapter_manifest
-from .pipeline import system_capabilities
 from .news import ingest_news
 from . import social_sources
 from pathlib import Path
@@ -414,14 +410,6 @@ class LiquidityProfileRequest(BaseModel):
 
 class WatchlistRequest(BaseModel):
  symbol: str = Field(min_length=1, max_length=32)
-
-
-class ProviderIdentifierRequest(BaseModel):
- instrument_id: str = Field(min_length=1, max_length=128)
- provider: str = Field(min_length=1, max_length=128)
- venue: str = Field(min_length=1, max_length=128)
- external_id: str = Field(min_length=1, max_length=128)
- identifier_type: str = Field(default="provider_symbol", min_length=1, max_length=128)
 
 
 class HistoricalCSVImportRequest(BaseModel):
@@ -1125,6 +1113,10 @@ app.include_router(market_audit_router)
 from .registry_routes import router as registry_router
 
 app.include_router(registry_router)
+
+from .catalog_routes import router as catalog_router
+
+app.include_router(catalog_router)
 
 
 # ---- Exchange intelligence (extends the existing provider registry) -------
@@ -2492,47 +2484,9 @@ def create_agent_landing_page(worker_id: str, request: AgentLandingPageRequest):
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-@app.get("/api/markets")
-def markets():
- return market_catalog()
-
-@app.get("/api/system/capabilities")
-def capabilities():
- return system_capabilities()
-
-@app.get("/api/instruments")
-def instruments(q: str = "", market: str | None = None, market_group: str | None = None, limit: int = 30):
- """Search reference instruments by asset class and requested market domain."""
- if market_group is not None and market_group not in {"india", "us", "crypto", "forex"}:
-  raise HTTPException(status_code=400, detail="market_group must be one of india,us,crypto,forex")
- if limit < 1 or limit > 100:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 100")
- return search_instruments(q, market, limit, market_group)
-
-@app.get("/api/instrument-master")
-def instrument_master(q: str = "", market_group: str | None = None,
-                      market: str | None = None, limit: int = 50):
- """Search persistent multi-market reference metadata; no quote data is implied."""
- try:
-  sync_reference_catalogue()
-  return search_instrument_master(q, market_group, market, limit)
- except ValueError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@app.post("/api/instrument-master/identifiers")
-def add_provider_identifier(request: ProviderIdentifierRequest):
- """Register a provider-native identifier against a canonical instrument ID."""
- try:
-  sync_reference_catalogue()
-  return register_provider_identifier(
-   request.instrument_id, request.provider, request.venue,
-   request.external_id, request.identifier_type,
-  )
- except KeyError as exc:
-  raise HTTPException(status_code=404, detail=str(exc)) from exc
- except ValueError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
+# /api/markets, /api/system/capabilities, /api/instruments,
+# /api/instrument-master(+identifiers) live in app/catalog_routes.py
+# (extracted without contract changes).
 
 
 

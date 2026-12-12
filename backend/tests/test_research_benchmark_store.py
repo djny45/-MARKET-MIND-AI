@@ -44,7 +44,14 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
                         "DELETE FROM research_benchmark_records WHERE record_id = ?",
                         (record_id,),
                     )
-            self.assertIsNotNone(store.get(record_id))
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+                    connection.execute(
+                        """INSERT OR REPLACE INTO research_benchmark_records
+                           (record_id, benchmark_id, schema_version, record_json)
+                           VALUES (?, ?, ?, ?)""",
+                        (record_id, "tampered", 1, "{}"),
+                    )
+            self.assertEqual(store.get(record_id)["result"], benchmark_result())
             self.assertEqual(len(store.list_records()), 1)
 
     def test_save_many_archives_batch_atomically_and_is_idempotent(self):

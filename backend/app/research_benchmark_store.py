@@ -32,6 +32,17 @@ BEFORE DELETE ON research_benchmark_records
 BEGIN
     SELECT RAISE(ABORT, 'research benchmark records are append-only');
 END;
+
+-- INSERT OR REPLACE can otherwise bypass the UPDATE/DELETE guards when
+-- recursive triggers are disabled. Reject an existing content-derived ID first.
+CREATE TRIGGER IF NOT EXISTS research_benchmark_records_no_duplicate_insert
+BEFORE INSERT ON research_benchmark_records
+WHEN EXISTS (
+    SELECT 1 FROM research_benchmark_records WHERE record_id = NEW.record_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'research benchmark records are append-only');
+END;
 """
 
 
@@ -115,12 +126,34 @@ class BenchmarkRecordStore:
             ))
             record_ids.append(record["record_id"])
         with self._connect() as connection:
-            connection.executemany(
-                """INSERT OR IGNORE INTO research_benchmark_records
-                   (record_id, benchmark_id, schema_version, record_json)
-                   VALUES (?, ?, ?, ?)""",
-                rows,
-            )
+            # Append-only semantics (combined #134/#135): identical re-saves
+            # stay idempotent by filtering them out before INSERT (the
+            # no-duplicate-insert trigger rejects any duplicate ID), while
+            # the same ID with different content is a collision error.
+            to_insert = []
+            seen_in_batch: dict[str, str] = {}
+            for record_id, _benchmark_id, _schema_version, record_json in rows:
+                if record_id in seen_in_batch:
+                    if seen_in_batch[record_id] != record_json:
+                        raise ValueError("benchmark record ID collision with different content")
+                    continue
+                seen_in_batch[record_id] = record_json
+                existing = connection.execute(
+                    "SELECT record_json FROM research_benchmark_records WHERE record_id = ?",
+                    (record_id,),
+                ).fetchone()
+                if existing is not None:
+                    if existing["record_json"] != record_json:
+                        raise ValueError("benchmark record ID collision with different content")
+                    continue
+                to_insert.append((record_id, _benchmark_id, _schema_version, record_json))
+            if to_insert:
+                connection.executemany(
+                    """INSERT INTO research_benchmark_records
+                       (record_id, benchmark_id, schema_version, record_json)
+                       VALUES (?, ?, ?, ?)""",
+                    to_insert,
+                )
         return record_ids
 
     def get(self, record_id: str) -> dict[str, Any] | None:

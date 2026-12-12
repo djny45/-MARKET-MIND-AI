@@ -7,8 +7,8 @@ from .rate_limit import RateLimitMiddleware
 from .distributed_rate_limit import DistributedRateLimitMiddleware, client_key
 from . import login_guard
 from .env_validation import (
-    attested_data_sources, enforce_environment, trusted_proxy_settings,
-    validate_environment,
+    attested_data_sources, cors_origins, enforce_environment,
+    trusted_proxy_settings, validate_environment,
 )
 from .audit_events import audit_log, record_authorization_decision
 from .authorization import (
@@ -173,11 +173,9 @@ app.add_middleware(RateLimitMiddleware)
 app.add_middleware(DistributedRateLimitMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 # Keep browser origins explicit using a comma-separated allowlist.
-_frontend_origins = [
-    origin.strip().rstrip("/")
-    for origin in os.getenv("FRONTEND_ORIGINS", "http://localhost:5173").split(",")
-    if origin.strip()
-]
+# cors_origins drops any wildcard entry fail-closed: credentialed CORS must
+# never reflect arbitrary origins (validation reports wildcards separately).
+_frontend_origins = cors_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_frontend_origins,

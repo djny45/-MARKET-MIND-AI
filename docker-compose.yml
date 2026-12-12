@@ -14,6 +14,11 @@ services:
       # operator env file. The owner supplies real settings with
       # `docker compose --env-file /secure/private.env`; no secret is inlined.
       FRONTEND_ORIGINS: ${FRONTEND_ORIGINS:-http://localhost:8080}
+      # Explicit local-development mode. Exposed/production deployments MUST
+      # set APP_ENV=production (strict validation then fails closed on
+      # missing auth token, wildcard origins, insecure cookies, no origin
+      # requirement, or user-auth without valid users/an admin).
+      APP_ENV: ${APP_ENV:-development}
       MARKET_MIND_USER_AUTH: ${MARKET_MIND_USER_AUTH:-false}
       MARKET_MIND_USERS: ${MARKET_MIND_USERS:-}
       MARKET_MIND_REQUIRE_ORIGIN: ${MARKET_MIND_REQUIRE_ORIGIN:-false}

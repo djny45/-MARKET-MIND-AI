@@ -128,9 +128,9 @@ describe('App / worker and skill interface + workflow graph', () => {
     expect(screen.getByText(/MANUAL DEMO INPUT/)).toBeInTheDocument()
   })
 
-  it('the graph toolbar exposes a Classic Terminal link and the research-only banner', () => {
+  it('the graph toolbar exposes no fabricated-data terminal link and the research-only banner', () => {
     setupApp()
-    expect(screen.getByRole('link', { name: 'CLASSIC TERMINAL' })).toHaveAttribute('target', '_blank')
+    expect(screen.queryByRole('link', { name: 'CLASSIC TERMINAL' })).not.toBeInTheDocument()
     expect(screen.getByText('NO EXECUTION LAYER')).toBeInTheDocument()
     expect(within(screen.getByRole('contentinfo')).getByText(/HISTORICAL RESEARCH ONLY/)).toBeInTheDocument()
   })

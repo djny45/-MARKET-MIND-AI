@@ -1,5 +1,3 @@
-import { NextResponse } from "next/server";
-
 export const dynamic = "force-dynamic";
 
 const TIMEOUT_MS = 8000;
@@ -11,7 +9,7 @@ const TIMEOUT_MS = 8000;
 export async function GET() {
   const base = process.env.MARKET_MIND_API_URL?.replace(/\/$/, "");
   if (!base) {
-    return NextResponse.json(
+    return Response.json(
       { status: "unavailable", detail: "MARKET_MIND_API_URL is not configured", markets: [] },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
@@ -31,7 +29,7 @@ export async function GET() {
       signal: controller.signal,
     });
     if (!upstream.ok) {
-      return NextResponse.json(
+      return Response.json(
         { status: "unavailable", detail: `Research API returned HTTP ${upstream.status}`, markets: [] },
         { status: upstream.status, headers: { "Cache-Control": "no-store" } },
       );
@@ -110,14 +108,14 @@ export async function GET() {
       markets: validatedMarkets,
       totals,
     };
-    return NextResponse.json(safePayload, {
+    return Response.json(safePayload, {
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
     const detail = error instanceof Error && error.name === "AbortError"
       ? "Research API request timed out"
       : "Research API is unreachable";
-    return NextResponse.json(
+    return Response.json(
       { status: "unavailable", detail, markets: [] },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );

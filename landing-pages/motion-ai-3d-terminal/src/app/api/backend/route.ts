@@ -1,4 +1,4 @@
-import { probeMarketMindBackend } from "@/lib/marketMindAdapter";
+import { probeMarketMindBackend } from "../../../lib/marketMindAdapter";
 
 export const dynamic = "force-dynamic";
 

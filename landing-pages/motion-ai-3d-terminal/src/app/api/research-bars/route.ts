@@ -1,5 +1,5 @@
-import { readResearchBars, parseSymbols } from "@/lib/researchBars";
-import { refreshAuthorized } from "@/lib/operatorGate";
+import { readResearchBars, parseSymbols } from "../../../lib/researchBars";
+import { refreshAuthorized } from "../../../lib/operatorGate";
 
 export const dynamic = "force-dynamic";
 

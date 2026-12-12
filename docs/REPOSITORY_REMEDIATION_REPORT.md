@@ -786,6 +786,7 @@ cannot be verified from here. The deployed legacy Worker
   field. A `SENSITIVE_ROUTE_POLICY` entry keeps authorization reporting in
   sync with the route dependency.
 - Local tests: 4 API tests + route-role coverage OK; full backend suite
-  **1815 run, OK (1 skipped)**. CI pending on the PR. This is record-keeping
-  only: it does not apply configuration to runtime workers, train models, or
-  start agent execution.
+  **1815 run, OK (1 skipped)**; PR CI **SUCCESS** (run `48976848515`,
+  Backend "Ran 1876 tests" on the merge ref; all other jobs green). This is
+  record-keeping only: it does not apply configuration to runtime workers,
+  train models, or start agent execution.

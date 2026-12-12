@@ -761,3 +761,17 @@ repo, pushes to `main` deploy the terminal automatically; that linkage
 cannot be verified from here. The deployed legacy Worker
 (`market-mind-cloudflare-api`) remains live until a credentialed
 `wrangler deploy` replaces it.
+
+### Post-merge SSRF coverage (PR #207, 2026-12-12)
+- Production redirect blocking is on `main` via #190 and #205: the canonical
+  `backend/app/http_guard.py` now covers `provider_adapters` (including the
+  authenticated commodities transport), `four_market_bars`, Yahoo,
+  `public_data_backups` (and therefore macro backups through
+  `fetch_limited_json`), `exchange_intelligence`, `exchange_relay` and
+  `stooq_adapter`.
+- PR #206 was opened against a stale base and was closed as superseded; its
+  production changes were already present on `main`.
+- PR #207 is test-only: loopback 302 tests prove the canonical guard,
+  exchange relay and backup probe never contact the redirect target, and a
+  source-level assertion prevents a fixed-host adapter from reverting to
+  `urllib.request.urlopen`. Local: 4/4 tests OK; CI pending.

@@ -954,16 +954,8 @@ def delete_watchlist_symbol(symbol: str):
  return {"deleted": True, "symbol": normalized}
 
 
-@app.get("/api/audit/events")
-def audit_events(symbol: str | None = None, interval: str | None = None, limit: int = 100):
- """List recent market-data ingestion audit events."""
- if symbol is not None and (not symbol.strip() or len(symbol) > 32):
-  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
- if interval is not None and (not interval.strip() or interval not in SUPPORTED_INTERVALS):
-  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
- if limit < 1 or limit > 500:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
- return market_store.get_audit_events(symbol, interval, limit)
+# GET /api/audit/events lives in app/market_audit_routes.py (extracted
+# without contract changes).
 
 
 @app.get("/api/security/audit-events")
@@ -1129,6 +1121,10 @@ app.include_router(operational_router)
 from .market_data_routes import router as market_data_router
 
 app.include_router(market_data_router)
+
+from .market_audit_routes import router as market_audit_router
+
+app.include_router(market_audit_router)
 
 
 # ---- Exchange intelligence (extends the existing provider registry) -------

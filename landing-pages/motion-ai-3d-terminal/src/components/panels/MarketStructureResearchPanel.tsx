@@ -56,6 +56,9 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
       return "";
     }
   });
+  // Typing edits a draft only; the stored/committed token changes on blur so
+  // partial keystrokes never reach sessionStorage or the proxy header.
+  const [operatorTokenDraft, setOperatorTokenDraft] = useState(operatorToken);
 
   const bars = useMemo(
     () => data.bars.filter((bar) => bar.symbol === symbol).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)),
@@ -137,10 +140,12 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
               aria-label="Terminal operator token"
               type="password"
               autoComplete="off"
-              value={operatorToken}
-              onChange={(event) => {
-                const value = event.target.value;
+              value={operatorTokenDraft}
+              onChange={(event) => setOperatorTokenDraft(event.target.value)}
+              onBlur={() => {
+                const value = operatorTokenDraft.trim();
                 setOperatorToken(value);
+                setOperatorTokenDraft(value);
                 try {
                   window.sessionStorage.setItem("mm-terminal-operator-token", value);
                 } catch {

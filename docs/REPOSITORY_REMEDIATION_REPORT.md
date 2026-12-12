@@ -324,6 +324,27 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   base is `docs/repository-remediation-report`. Checks apply once #195
   lands and #204 is retargeted; not a failure.
 
+### Later-pass corrections (same day, existing branches only — no new PRs)
+- **#203 verified green at `9b5c264d`** (Backend rerun PASS; the commit
+  `8bb0264d` named in the continuation brief does not exist in the fetched
+  repo — actual head above). Then market-data extraction slice added on the
+  same branch (`f48aad32`: validate/overview/lineage → `market_data_routes.py`,
+  32 local tests OK).
+- **#201 consolidated + step 3 done:** PR #199's branch merged into #201
+  (`5ad87845`), then `landing-pages/motion-ai-3d-terminal-import/` deleted
+  (`a4876c24`, `203c07d3`) after verifying zero functional references;
+  terminal build + 26/26 provenance checks pass with the tree absent.
+  Merging #199 separately afterwards is a no-op.
+- **#190 SSRF hardening** (`b81ba35e`): all fixed-host provider transports
+  (provider_adapters incl. authenticated commodities, four_market
+  CoinGecko/ECB, Yahoo) now use a no-redirect opener; loopback-302
+  regression test; 111 provider tests OK.
+- **#200 extended** (`15e026c7`): `worker_memory` adopted into baseline
+  adoption on the shared DB file; 41+12 local tests OK.
+- **#180 re-verified:** OPEN, non-draft, MERGEABLE, all checks SUCCESS at
+  `ddbbe1d6`. Overlaps to sequence: `quality.yml` with #199, terminal
+  research-bars route/lib with #197 — whichever lands second rebases.
+
 ### Exact next three engineering tasks (priority order)
 1. Land the green, independent stack in safe order and rebase dependents:
    #191/#188/#189 cleanups, #190 (before #159), #201 → #199, #203 → #193

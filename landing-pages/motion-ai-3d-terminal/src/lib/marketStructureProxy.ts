@@ -6,6 +6,7 @@
  * spend it; malformed requests are rejected before any upstream call.
  */
 import { operatorAuthorized } from "./operatorGate.ts";
+import { analyzeMarketStructure } from "./marketStructure.ts";
 
 const TIMEOUT_MS = 8000;
 const MAX_BARS = 500;
@@ -35,16 +36,12 @@ export async function handleMarketStructureRequest(
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
   const base = env.MARKET_MIND_API_URL?.replace(/\/$/, "");
-  if (!base) {
-    return Response.json(
-      { detail: "MARKET_MIND_API_URL is not configured" },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
-    );
-  }
 
   // When the terminal holds a backend API token, this POST is a credentialed
   // proxy request even though the calculation itself is deterministic. Require
   // the operator credential so anonymous callers cannot spend that authority.
+  // The gate runs before the local fallback too: a token-bearing deployment
+  // never serves this calculation anonymously.
   const backendToken = env.MARKET_MIND_API_TOKEN?.trim();
   if (backendToken && !operatorAuthorized(request.headers, env)) {
     return Response.json(
@@ -81,6 +78,20 @@ export async function handleMarketStructureRequest(
     );
   }
 
+  const localFallback = (): Response => {
+    try {
+      return Response.json(analyzeMarketStructure(body.high as number[], body.low as number[], body.close as number[], swingLength), {
+        headers: { "Cache-Control": "no-store", "X-Market-Structure-Source": "local-deterministic" },
+      });
+    } catch (error) {
+      return Response.json(
+        { detail: error instanceof Error ? error.message : "Market structure validation failed" },
+        { status: 400, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+  };
+  if (!base) return localFallback();
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
@@ -104,6 +115,10 @@ export async function handleMarketStructureRequest(
     });
     const payload = await upstream.json().catch(() => null);
     if (!upstream.ok) {
+      // Legacy Worker deployments answer 405 to this POST. The calculation
+      // is deterministic and credential-free to recompute locally, so fall
+      // back instead of surfacing a misleading method error to the panel.
+      if (upstream.status === 405) return localFallback();
       const detail = payload && typeof payload.detail === "string"
         ? payload.detail
         : `Research API returned HTTP ${upstream.status}`;
@@ -115,14 +130,9 @@ export async function handleMarketStructureRequest(
     return Response.json(payload, {
       headers: { "Cache-Control": "no-store" },
     });
-  } catch (error) {
-    const detail = error instanceof Error && error.name === "AbortError"
-      ? "Research API request timed out"
-      : "Research API is unreachable";
-    return Response.json(
-      { detail },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
-    );
+  } catch {
+    // Unreachable backend: recompute locally (spends no credential).
+    return localFallback();
   } finally {
     clearTimeout(timer);
   }

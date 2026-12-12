@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { hasValidProvenance, normalizeFiveMarketPayload } from "@/lib/quoteState";
 
 type Quote = {
   symbol: string;
@@ -46,20 +47,8 @@ const MARKET_LABELS: Record<string, string> = {
   commodities: "COMMODITIES",
 };
 
-function hasValidProvenance(quote: Quote): boolean {
-  const status = quote.status?.toUpperCase();
-  if (!["LIVE", "DELAYED", "HISTORICAL"].includes(status ?? "")) return false;
-  if (typeof quote.source !== "string" || !quote.source.trim()) return false;
-  if (!quote.timestamp || !quote.retrieved_at) return false;
-  const eventTime = Date.parse(quote.timestamp);
-  const retrievedTime = Date.parse(quote.retrieved_at);
-  return Number.isFinite(eventTime)
-    && Number.isFinite(retrievedTime)
-    && retrievedTime >= eventTime;
-}
-
 function formatPrice(quote: Quote): string {
-  if (!hasValidProvenance(quote) || quote.stale) return "—";
+  if (!hasValidProvenance(quote as any) || quote.stale) return "—";
   if (quote.last == null || !Number.isFinite(quote.last) || quote.last <= 0) return "—";
   const value = `${quote.last.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${quote.currency}`;
   return quote.source === "siftingio-commodities" && quote.bid != null && quote.ask != null
@@ -84,8 +73,9 @@ function statusTone(status: string): string {
   }
 }
 
-export function FiveMarketQuotes() {
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+export function FiveMarketQuotes({ externalSnapshot, externalFailed = false }: { externalSnapshot?: Snapshot | null; externalFailed?: boolean } = {}) {
+  const [ownSnapshot, setOwnSnapshot] = useState<Snapshot | null>(null);
+  const snapshot = externalSnapshot !== undefined ? externalSnapshot : ownSnapshot;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
@@ -105,34 +95,21 @@ export function FiveMarketQuotes() {
       if (!payload || !Array.isArray(payload.markets)) {
         throw new Error("Research API returned an invalid market snapshot");
       }
-      const normalized = {
-        ...payload,
-        markets: payload.markets.map((market: any) => ({
-          ...market,
-          quotes: (market.quotes ?? []).map((quote: any) => ({
-            ...quote,
-            last: quote.last ?? quote.price ?? null,
-            timestamp: quote.timestamp ?? quote.event_at ?? null,
-            retrieved_at: quote.retrieved_at ?? null,
-            source: quote.source ?? null,
-            price_unit: quote.price_unit ?? quote.metadata?.price_unit ?? null,
-            benchmark: quote.benchmark ?? quote.metadata?.benchmark ?? null,
-          })),
-        })),
-      };
-      setSnapshot(normalized as Snapshot);
+      const normalized = normalizeFiveMarketPayload(payload);
+      setOwnSnapshot(normalized as unknown as Snapshot);
       setError(null);
       setCheckedAt(new Date().toISOString());
       setLoading(false);
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
-      setSnapshot(null);
+      setOwnSnapshot(null);
       setError(cause instanceof Error ? cause.message : "Research API unavailable");
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
+    if (externalSnapshot !== undefined) return; // shell owns fetching/polling
     const controller = new AbortController();
     const initialRequest = Promise.resolve().then(() => load(controller.signal));
     const timer = setInterval(() => void load(), 60_000);
@@ -140,8 +117,10 @@ export function FiveMarketQuotes() {
       controller.abort();
       clearInterval(timer);
     };
-  }, [load]);
+  }, [load, externalSnapshot]);
 
+  const effectiveLoading = externalSnapshot !== undefined ? snapshot === null && !externalFailed : loading;
+  const effectiveError = externalSnapshot !== undefined ? (externalFailed ? "Research API unavailable" : null) : error;
   const markets = [...(snapshot?.markets ?? [])].sort((a, b) => {
     const order = ["us", "india", "forex", "crypto", "commodities"];
     return order.indexOf(a.market_group) - order.indexOf(b.market_group);
@@ -156,14 +135,14 @@ export function FiveMarketQuotes() {
           <p className="mt-1 text-[10px] text-muted">Read-only provider status · source timestamps when available · no order execution</p>
         </div>
         <div className="text-right font-mono text-[9px] text-muted">
-          <div>{loading ? "CONNECTING…" : error ? "SOURCE UNAVAILABLE" : "API CONNECTED"}</div>
-          <div className="mt-1">Checked {checkedAt ? formatTime(checkedAt) : "—"}</div>
+          <div>{effectiveLoading ? "CONNECTING…" : effectiveError ? "SOURCE UNAVAILABLE" : "API CONNECTED"}</div>
+          <div className="mt-1">Checked {snapshot?.generated_at ? formatTime(snapshot.generated_at) : checkedAt ? formatTime(checkedAt) : "—"}</div>
         </div>
       </div>
 
-      {error ? (
+      {effectiveError ? (
         <div role="status" className="rounded-md border border-rose-400/30 bg-rose-400/5 p-3 font-mono text-[10px] text-rose-200">
-          Verified quote provider unavailable: {error}. No market price is being substituted.
+          Verified quote provider unavailable: {effectiveError}. No market price is being substituted.
         </div>
       ) : null}
 
@@ -207,7 +186,7 @@ export function FiveMarketQuotes() {
                   <div className="mt-0.5 text-[8px] text-muted">Retrieved: {formatTime(quote.retrieved_at)}</div>
                   {quote.stale ? <div className="mt-1 font-mono text-[8px] text-amber-200">STALE OBSERVATION</div> : null}
                   {quote.reason ? <div className="mt-1 text-[8px] leading-relaxed text-rose-200">{quote.reason}</div> : null}
-                  {quote.last != null && Number.isFinite(quote.last) && quote.last > 0 && !hasValidProvenance(quote) ? (
+                  {quote.last != null && Number.isFinite(quote.last) && quote.last > 0 && !hasValidProvenance(quote as any) ? (
                     <div className="mt-1 text-[8px] text-muted">Price withheld: source or timestamp validation failed.</div>
                   ) : null}
                 </div>

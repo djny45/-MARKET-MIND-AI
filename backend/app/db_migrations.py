@@ -38,7 +38,11 @@ from pathlib import Path
 from . import sqlite_tuning
 
 BASELINE_VERSION = 1
-SUPPORTED_MAX_VERSION = 3  # v2 provider_symbol, v3 observation-identity rebuild (market_store)
+# v2 provider lifecycle events, v3 provider_symbol column, v4 observation-
+# identity rebuild — all applied by market_store's own migration blocks;
+# ensure_baseline only records the v1 baseline and must accept any
+# already-migrated supported version without rejecting it.
+SUPPORTED_MAX_VERSION = 4
 
 _SCHEMA_MIGRATIONS_DDL = """
 CREATE TABLE IF NOT EXISTS schema_migrations (

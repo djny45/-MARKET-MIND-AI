@@ -67,7 +67,7 @@ def _connect():
     version = connection.execute(
         "SELECT COALESCE(MAX(version), 0) FROM schema_migrations"
     ).fetchone()[0]
-    if version > 3:
+    if version > 4:
         connection.close()
         raise sqlite3.DatabaseError("database_schema_version_is_newer_than_this_application")
     if version < 1:
@@ -76,15 +76,44 @@ def _connect():
             (1, datetime.now(timezone.utc).isoformat()),
         )
         version = 1
-    columns = {row["name"] for row in connection.execute("PRAGMA table_info(market_bars)")}
-    if "provider_symbol" not in columns:
-        connection.execute("ALTER TABLE market_bars ADD COLUMN provider_symbol TEXT")
     if version < 2:
+        # v2: provider lifecycle events (merged #139).
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS provider_lifecycle_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                provider TEXT NOT NULL,
+                event_id TEXT NOT NULL,
+                event_type TEXT NOT NULL CHECK (
+                    event_type IN ('connected', 'disconnected', 'heartbeat', 'reconnecting', 'provider_error')
+                ),
+                event_at TEXT NOT NULL,
+                received_at TEXT NOT NULL,
+                payload_digest TEXT,
+                UNIQUE(provider, event_id)
+            )
+        """)
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_provider_lifecycle_events_latest "
+            "ON provider_lifecycle_events(provider, event_at DESC, received_at DESC, id DESC)"
+        )
         connection.execute(
             "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
             (2, datetime.now(timezone.utc).isoformat()),
         )
         version = 2
+    # v3: provider_symbol column (renumbered from #122's original v2).
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(market_bars)")}
+    if "provider_symbol" not in columns:
+        connection.execute("ALTER TABLE market_bars ADD COLUMN provider_symbol TEXT")
+    if version < 3:
+        connection.execute(
+            "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+            (3, datetime.now(timezone.utc).isoformat()),
+        )
+        version = 3
+    # v4: observation identity includes provider_symbol; rebuild legacy
+    # tables so a provider remapping cannot overwrite prior observations.
+    # (Renumbered from #122's original v3; savepoint-guarded rebuild.)
     # Schema v3 includes provider_symbol in observation identity. Rebuild
     # legacy tables so a provider remapping cannot overwrite prior observations.
     primary_key = [
@@ -93,12 +122,12 @@ def _connect():
             key=lambda row: row["pk"],
         )
     ]
-    if version < 3:
+    if version < 4:
         # SAVEPOINT makes the rebuild atomic whether earlier baseline/version
         # inserts have already opened a transaction or not. SQLite DDL is
         # transactional, so an interrupted rebuild cannot leave a committed
         # staging table behind.
-        connection.execute("SAVEPOINT schema_v3_migration")
+        connection.execute("SAVEPOINT schema_v4_migration")
         try:
             if primary_key != ["symbol", "interval", "timestamp", "source", "provider_symbol"]:
                 # Recover from a staging table left by older, non-atomic
@@ -128,12 +157,12 @@ def _connect():
                 connection.execute("ALTER TABLE market_bars_v3 RENAME TO market_bars")
             connection.execute(
                 "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
-                (3, datetime.now(timezone.utc).isoformat()),
+                (4, datetime.now(timezone.utc).isoformat()),
             )
-            connection.execute("RELEASE SAVEPOINT schema_v3_migration")
+            connection.execute("RELEASE SAVEPOINT schema_v4_migration")
         except Exception:
-            connection.execute("ROLLBACK TO SAVEPOINT schema_v3_migration")
-            connection.execute("RELEASE SAVEPOINT schema_v3_migration")
+            connection.execute("ROLLBACK TO SAVEPOINT schema_v4_migration")
+            connection.execute("RELEASE SAVEPOINT schema_v4_migration")
             raise
     connection.execute(
         "CREATE INDEX IF NOT EXISTS idx_market_bars_lookup "
@@ -198,7 +227,7 @@ def get_bars(symbol: str, interval: str, limit: int = 500) -> dict:
                    status, source, retrieved_at, provider_symbol
             FROM market_bars
             WHERE symbol=? AND interval=?
-            ORDER BY timestamp DESC LIMIT ?
+            ORDER BY timestamp DESC, source DESC LIMIT ?
         """, (symbol.strip().upper(), interval, safe_limit)).fetchall()
     observations = [dict(row) for row in reversed(rows)]
     sources = sorted({item["source"] for item in observations})

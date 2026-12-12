@@ -20,3 +20,14 @@ The REA skills are engineering guidance, not market signals or trading strategie
 ## License
 
 See `UPSTREAM-LICENSE` for the upstream MIT license.
+
+
+## Task routing
+
+Use only the playbook that matches the task:
+- User-supplied application/package reverse engineering: `reverse-engineer-anything`. For ordinary source-repository architecture analysis, use repository tools instead.
+- CI, test discovery, fixtures and regression gates: `rea-ci-tests-audit`.
+- MCP/tool/API and Evidence contracts: `rea-tool-design`.
+- Measured analysis bottlenecks and safe reuse/caching: `rea-analysis-optimization`.
+
+Load one relevant playbook, not all four. The playbooks are instruction files; they do not install the REA implementation or external analysis engines. Confirm tool availability before an REA operation. Preserve static/read-only target inspection and the project's existing research-only, provenance and security constraints.

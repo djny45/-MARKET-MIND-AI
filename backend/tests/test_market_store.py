@@ -72,7 +72,7 @@ class MarketStoreTests(unittest.IsolatedAsyncioTestCase):
                     version = connection.execute(
                         "SELECT MAX(version) FROM schema_migrations"
                     ).fetchone()[0]
-                self.assertEqual(version, 3)
+                self.assertEqual(version, 4)
 
     async def test_local_market_overview_summarizes_stored_coverage(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -138,7 +138,7 @@ class MarketStoreTests(unittest.IsolatedAsyncioTestCase):
                 columns = {row[1] for row in connection.execute("PRAGMA table_info(market_bars)")}
                 version = connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
             self.assertIn("provider_symbol", columns)
-            self.assertEqual(version, 3)
+            self.assertEqual(version, 4)
             self.assertEqual(saved["count"], 1)
             self.assertEqual(saved["bars"][0]["close"], 10.5)
             self.assertEqual(saved["bars"][0]["provider_symbol"], "")
@@ -189,7 +189,7 @@ class MarketStoreTests(unittest.IsolatedAsyncioTestCase):
                         key=lambda row: row[5],
                     )
                 ]
-            self.assertEqual(version, 3)
+            self.assertEqual(version, 4)
             self.assertIsNone(staging)
             self.assertEqual(primary_key, ["symbol", "interval", "timestamp", "source", "provider_symbol"])
             self.assertEqual(saved["count"], 1)

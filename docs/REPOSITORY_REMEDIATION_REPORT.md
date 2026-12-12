@@ -390,7 +390,14 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   Local: landing tests 9/9, `tsc --noEmit`, ESLint and `next build` clean.
   Exact-SHA CI at `56e22d78` **SUCCESS** (run `48945122073`); the follow-up
   blur-commit draft-token refinement at `615a5bad` is likewise **SUCCESS**
-  (run `48945632788`, all jobs green) and supersedes it as #197's head.
+  (run `48945632788`, all jobs green).
+- **#197 proxy extraction** (`28a31da3`, existing branch): the
+  market-structure handler moved to `lib/marketStructureProxy.ts` (route is
+  a one-line adapter) with 7 new fail-closed regression tests — local
+  landing tests **16/16**, `tsc`, ESLint and `next build` clean. Exact-SHA
+  CI pending at time of writing. A concurrent background agent is still
+  refactoring further routes in the same worktree; its uncommitted edits
+  were deliberately left untouched (do not commit over them).
 - **Production blockers unchanged:** no authorized Vercel/Cloudflare session
   in this shell; remote D1 migration/history/schema unverified and not
   applied; deployed Worker still runs the old fail-open read shape, not

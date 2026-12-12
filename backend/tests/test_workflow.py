@@ -6,8 +6,58 @@ from app.workflow import NODE_TYPES, execute_workflow
 
 class WorkflowTests(unittest.TestCase):
     def test_indicator_nodes_registered(self):
-        for kind in ("sma", "ema", "rsi", "macd", "bollinger", "returns", "volatility"):
+        for kind in ("sma", "ema", "rsi", "macd", "bollinger", "returns", "volatility", "market_structure"):
             self.assertIn(kind, NODE_TYPES)
+
+    def test_market_structure_workflow_node_executes_without_numeric_input_link(self):
+        ohlc = {
+            "high": [9, 10, 15, 11, 10, 16],
+            "low": [8, 9, 10, 9, 8, 12],
+            "close": [8.5, 9.5, 12, 10, 9, 15.5],
+            "evidence": {
+                "input_source": "historical:test-fixture",
+                "retrieval_timestamp": "2026-12-01T12:00:00Z",
+                "quality_status": "pass",
+            },
+        }
+        out = execute_workflow(
+            [{"id": "structure", "type": "market_structure", "data": {"swing_length": 2}}],
+            [],
+            {"ohlc": ohlc},
+        )
+        self.assertEqual(out["status"], "completed")
+        result = out["results"]["structure"]
+        self.assertTrue(result["research_only"])
+        self.assertEqual(result["lookahead_policy"], "confirmed_pivots_only")
+        self.assertTrue(any(event["direction"] == "bullish" for event in result["events"]))
+        task = out["tasks"][0]
+        self.assertEqual(task["node_type"], "market_structure")
+        self.assertEqual(task["worker_department"], "market_structure")
+        self.assertEqual(task["evidence_status"], "validated_input_provenance")
+
+    def test_market_structure_node_rejects_mismatched_or_missing_arrays(self):
+        for payload in (
+            {"high": [10, 11, 12], "low": [9, 10], "close": [9.5, 10.5, 11.5]},
+            {"high": [10, 11, 12], "low": [9, 10, 11]},
+        ):
+            out = execute_workflow(
+                [{"id": "structure", "type": "market_structure", "data": {}}],
+                [],
+                {"ohlc": payload},
+            )
+            self.assertEqual(out["status"], "completed_with_errors")
+            self.assertEqual(out["tasks"][0]["status"], "failed")
+
+    def test_market_structure_node_requires_research_data_object(self):
+        with self.assertRaisesRegex(ValueError, "accepts OHLC input directly"):
+            execute_workflow(
+                [
+                    {"id": "feed", "type": "market_input", "data": {"values": [10, 11, 12]}},
+                    {"id": "structure", "type": "market_structure", "data": {}},
+                ],
+                [{"source": "feed", "target": "structure"}],
+                {},
+            )
 
     def test_branching_dag_executes(self):
         nodes = [

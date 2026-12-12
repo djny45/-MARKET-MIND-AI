@@ -38,7 +38,10 @@ from pathlib import Path
 from . import sqlite_tuning
 
 BASELINE_VERSION = 1
-SUPPORTED_MAX_VERSION = 1
+# v2 (provider lifecycle events, market_store) is applied by market_store's
+# own migration block; ensure_baseline only records the v1 baseline and
+# must accept (not reject) databases already migrated to v2.
+SUPPORTED_MAX_VERSION = 2
 
 _SCHEMA_MIGRATIONS_DDL = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -98,7 +101,7 @@ def ensure_baseline(path: Path, *, legacy_tables: tuple[str, ...] = ("market_bar
             raise sqlite3.DatabaseError(
                 "database_schema_version_is_newer_than_this_application"
             )
-        if version == BASELINE_VERSION:
+        if BASELINE_VERSION <= version <= SUPPORTED_MAX_VERSION:
             return {"version": version, "adopted": False, "backup_path": None}
 
         backup_path: Path | None = None

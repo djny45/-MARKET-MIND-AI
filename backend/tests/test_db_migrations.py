@@ -103,6 +103,26 @@ class DbMigrationBaselineTests(unittest.TestCase):
         self.assertEqual(recorded_versions(self.db), [1])
         self.assertEqual(read_rows(self.db), [LEGACY_ROW])
 
+    def test_supported_v2_database_is_accepted_without_backup(self):
+        """Databases migrated to v2 by market_store must not be rejected
+        by the v1 baseline guard on subsequent connects."""
+        create_legacy_db(self.db)
+        connection = sqlite3.connect(self.db)
+        try:
+            connection.execute(
+                "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"
+            )
+            connection.execute("INSERT INTO schema_migrations VALUES (1, '2026-01-01T00:00:00+00:00')")
+            connection.execute("INSERT INTO schema_migrations VALUES (2, '2026-01-02T00:00:00+00:00')")
+            connection.commit()
+        finally:
+            connection.close()
+        result = db_migrations.ensure_baseline(self.db)
+        self.assertEqual(result["version"], 2)
+        self.assertFalse(result["adopted"])
+        self.assertIsNone(result["backup_path"])
+        self.assertEqual(self.backups(), [])
+
     def test_newer_schema_version_is_refused_without_changes(self):
         create_legacy_db(self.db)
         connection = sqlite3.connect(self.db)
@@ -166,7 +186,8 @@ class DbMigrationBaselineTests(unittest.TestCase):
             with market_store._connect() as connection:
                 rows = connection.execute("SELECT symbol FROM market_bars").fetchall()
         self.assertEqual([row[0] for row in rows], ["BTCUSD"])
-        self.assertEqual(recorded_versions(self.db), [1])
+        # v1 baseline adoption plus market_store's v2 lifecycle migration.
+        self.assertEqual(recorded_versions(self.db), [1, 2])
         self.assertEqual(len(self.backups()), 1)
 
 

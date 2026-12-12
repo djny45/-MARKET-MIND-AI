@@ -451,7 +451,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 py-3 font-mono text-[8.5px] tracking-[0.12em] text-muted/70 uppercase">
           <span>
-            market mind ai · {usableMarketQuotes.length > 0 || unavailableReason === null ? "provider observations" : "market data unavailable"} · {snapshot.agents.total > 0 ? snapshot.agents.total.toLocaleString() : "agent records unavailable"} · <span className="text-muted/50">research only</span>
+            market mind ai · {usableMarketQuotes.length > 0 || unavailableReason === null ? "provider observations" : "market data unavailable"} · {snapshot.agents.total > 0 ? snapshot.agents.total.toLocaleString() : "agent records unavailable"} · <span className="text-muted/70">research only</span>
           </span>
           <span className="flex items-center gap-2">
             <span className="text-mint/80">{usableMarketQuotes.length > 0 ? `${usableMarketQuotes.length} verified provider quotes` : unavailableReason !== null ? "provider connection unavailable" : "provider availability pending"}</span>

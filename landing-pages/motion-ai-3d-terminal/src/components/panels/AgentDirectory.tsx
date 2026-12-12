@@ -103,7 +103,7 @@ export function AgentDirectory({
               setPage(1);
             }}
             placeholder="search verified agent records"
-            className="w-full rounded-sm border border-line/80 bg-black/30 py-1 pr-2 pl-6 font-mono text-[10px] tracking-wide text-ink placeholder:text-muted/60 focus:border-iris/50 focus:outline-none"
+            className="w-full rounded-sm border border-line/80 bg-black/30 py-1 pr-2 pl-6 font-mono text-[10px] tracking-wide text-ink placeholder:text-muted/80 focus:border-iris/50 focus:outline-none"
           />
         </div>
         <select
@@ -207,7 +207,7 @@ export function AgentDirectory({
                   </td>
                   <td className="hidden px-2 py-1.5 lg:table-cell">
                     <span className="font-mono text-[8.5px] text-muted">{agent.model}</span>
-                    <div className="font-mono text-[7.5px] text-muted/60">gen-{agent.generation}</div>
+                    <div className="font-mono text-[7.5px] text-muted/80">gen-{agent.generation}</div>
                   </td>
                   <td className="px-2 py-1.5">
                     <StatusPill status={agent.status} />

@@ -92,7 +92,7 @@ export function ResearchSkillLibrary() {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search by skill, topic or research mode…"
-          className="w-full rounded-md border border-line bg-carbon/70 px-3 py-2 font-mono text-[10px] text-ink outline-none placeholder:text-muted/60 focus:border-iris/60"
+          className="w-full rounded-md border border-line bg-carbon/70 px-3 py-2 font-mono text-[10px] text-ink outline-none placeholder:text-muted/80 focus:border-iris/60"
         />
       </label>
 

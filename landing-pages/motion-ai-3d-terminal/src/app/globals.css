@@ -15,7 +15,7 @@
   --color-rose: #fd7f95;
   --color-amber: #f6c76b;
   --color-ink: #e9ebf8;
-  --color-muted: #8a90ac;
+  --color-muted: #a8aec9; /* lifted from #8a90ac: AA contrast at /70+ opacities (impeccable audit) */
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", "Menlo", "Consolas", monospace;
@@ -83,6 +83,7 @@ body {
     border-color: rgba(43, 52, 70, 0.7);
   }
 
+  /* impeccable-disable-next-line codex-grid-background: measurement grid on the 3D trading canvas surface */
   .grid-backdrop {
     background-image:
       linear-gradient(rgba(43, 52, 70, 0.35) 1px, transparent 1px),

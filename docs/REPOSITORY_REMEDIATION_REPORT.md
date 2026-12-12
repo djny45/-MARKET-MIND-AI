@@ -465,3 +465,60 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   have been executed; the deployed Worker remains the old fail-open
   service. Do not raise this estimate until the checklist is executed
   under explicit approval.
+
+### Production-worker mismatch pass (2026-12-12, read-only; strict no-merge/no-deploy rules)
+- **Root cause identified:** the workers.dev host segment is the *script
+  name* in the account. The script named `market-mind-research-api`
+  (URL matches PR #180's `wrangler.toml`) runs legacy code identifying
+  itself as `market-mind-cloudflare-api`. Local wrangler logs
+  (2026-12-08/09) prove PR #180 code was never deployed from here: every
+  `whoami` = "not authenticated", every `d1` = `--local`, every `deploy`
+  = `--dry-run`. Behaviour table (deployed vs PR #180: 401 Bearer on
+  GET+POST `/api/terminal/research-bars` only) is now checklist §11 in
+  `docs/CLOUDFLARE-PRODUCTION-CHECKLIST.md` (Phase 5 branch `076594cd`,
+  also fixes that checklist's stale PK line to source-inclusive).
+  Dry-run logs labelled the binding `RESEARCH_DB
+  (market-mind-research-db)` vs current toml `database_name =
+  "marketmindai"` — physical DB identity must be confirmed via
+  `d1 list/info` at preflight. Remote D1 schema/migration history
+  remains **unverifiable from this shell** (no wrangler auth, no
+  `CLOUDFLARE_*` env); nothing was written.
+- **HTTP 480 explained as far as evidence allows:** not reproduced on
+  any GET/OPTIONS/HEAD probe (200/400/404/405 observed; Python UA gets
+  Cloudflare error 1010); status 480 appears nowhere in this repo; PR
+  #180 returns 401 for bad/missing Bearer. Remaining plausible source:
+  the legacy worker's POST auth path (approval-gated to probe) or an
+  edge layer at observation time. A 480 is evidence of the legacy
+  deployment, never of PR #180.
+- **PR #187 discrepancy flagged:** brief reported head `e82b787e`, but
+  GitHub/remote branch show `5cdc2b77` and `e82b787e` is not a valid
+  object in the fetched repo. Trust the fetched metadata.
+- **Local migration tests:** PR #200 suites re-run locally — **28 tests
+  OK** (`test_db_migrations` + `test_market_store` +
+  `test_worker_memory`). PR #180 Worker tests re-run locally in a
+  detached temp worktree — **21/21 pass**; migration SQL applied to
+  local SQLite: source-inclusive PK holds (same candle × 2 providers =
+  2 rows), bad-OHLC and non-canonical-timestamp rows rejected by CHECKs,
+  lookup index present. Temp worktree removed afterwards.
+- **`main.py` extraction continued (#203):** worker-registry /
+  intelligence-core(+health/synthesize) / worker-runtime / workers
+  routes + `ResearchSynthesisRequest` moved verbatim to
+  `app/registry_routes.py` (`7f2f8805`); operation IDs regression-tested
+  in new `test_registry_routes_registration`; test imports/patch targets
+  repointed (`app.main.*` → `app.registry_routes.*`). Local targeted:
+  **32 tests OK** (incl. prior extraction suites + role coverage).
+  Exact-SHA CI **SUCCESS** (run `48948781034`, Backend "Ran 1748 tests"
+  = 1746 + 2 new). `main.py` now 3,691 lines.
+- **Duplicate-service inventory (call-graph based):** connection
+  creation is already consolidated — the only raw `sqlite3.connect` in
+  `backend/app/` is inside `sqlite_tuning.connect` itself; ~18 modules
+  keep thin `_connect()` wrappers repeating env-path
+  (`MARKET_MIND_DB`) + mkdir + `row_factory`. Safe next consolidation is
+  a path/row-factory helper in `sqlite_tuning` on the DB branch (#200),
+  not a forced sweep here. `_get_json` exists in 5 modules with
+  differing auth/timeout semantics — do not merge by name alone.
+- **Estimates unchanged:** repo remediation ~85%, production readiness
+  ~40% (zero production steps executed; deployed legacy Worker still
+  live). Approval gates unchanged: merge order, Cloudflare auth +
+  migration + secrets + deploy + fixture POST/read-back, operator-token
+  provisioning.

@@ -114,7 +114,7 @@ export function MarketStrip({
                 </div>
               </div>
             </div>
-            <div className="mt-1.5 border-t border-line/40 pt-1 font-mono text-[7px] tracking-[0.1em] text-muted/60 uppercase">
+            <div className="mt-1.5 border-t border-line/40 pt-1 font-mono text-[7px] tracking-[0.1em] text-muted/80 uppercase">
               {own.some((item) => item.price > 0) ? "Verified provider quote shown · not a measured metric" : "Quote coverage unavailable · not a measured metric"}
             </div>
           </button>

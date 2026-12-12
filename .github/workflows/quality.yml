@@ -425,20 +425,12 @@ jobs:
           path: landing-pages/motion-ai-3d-terminal/drizzle
           if-no-files-found: error
 
-      - name: Audit imported terminal dependency snapshot
-        working-directory: landing-pages/motion-ai-3d-terminal-import
-        run: |
-          npm install --package-lock-only --ignore-scripts
-          npm ci --ignore-scripts
-          npm audit --audit-level=moderate
-
       - name: Capture dependency audit diagnostics
         if: failure()
         run: |
           pip-audit -r backend/requirements.txt --progress-spinner off --format json > backend-pip-audit.json 2>&1 || true
           (cd frontend && npm audit --json > frontend-npm-audit.json 2>&1) || true
           (cd landing-pages/motion-ai-3d-terminal && npm audit --json > ../active-next-npm-audit.json 2>&1) || true
-          (cd landing-pages/motion-ai-3d-terminal-import && npm audit --json > ../imported-next-npm-audit.json 2>&1) || true
 
       - name: Upload dependency audit diagnostics
         if: failure()
@@ -449,7 +441,6 @@ jobs:
             backend-pip-audit.json
             frontend/frontend-npm-audit.json
             landing-pages/active-next-npm-audit.json
-            landing-pages/imported-next-npm-audit.json
           if-no-files-found: warn
 
       - name: Upload regenerated terminal lockfiles
@@ -459,8 +450,11 @@ jobs:
           name: terminal-lockfiles
           path: |
             landing-pages/motion-ai-3d-terminal/package-lock.json
-            landing-pages/motion-ai-3d-terminal-import/package-lock.json
           if-no-files-found: warn
+      # Note: the imported snapshot (motion-ai-3d-terminal-import) is no longer
+      # audited or lockfile-regenerated here — snapshot retirement step 2
+      # (verifier parity fixture extraction is PR #201; tree deletion follows
+      # once both land).
 
       - name: Fail if regenerated lockfiles or Drizzle history drift from committed files
         if: success()
@@ -473,7 +467,6 @@ jobs:
           # regenerated files remain available in the uploaded artifacts.
           drift_paths=(
             landing-pages/motion-ai-3d-terminal/package-lock.json
-            landing-pages/motion-ai-3d-terminal-import/package-lock.json
             landing-pages/motion-ai-3d-terminal/drizzle
           )
           if [ -z "$(git status --porcelain -- "${drift_paths[@]}")" ]; then
@@ -481,7 +474,7 @@ jobs:
             exit 0
           fi
           echo "::error::Regenerated terminal lockfiles/Drizzle history drift from the committed files."
-          echo "Run 'npm install --package-lock-only --ignore-scripts' in each landing-pages terminal directory (and re-run drizzle-kit up if prompted), review the diff, and commit the result on your branch. This workflow is read-only and will not push for you."
+          echo "Run 'npm install --package-lock-only --ignore-scripts' in landing-pages/motion-ai-3d-terminal (and re-run drizzle-kit up if prompted), review the diff, and commit the result on your branch. This workflow is read-only and will not push for you."
           git status --porcelain -- "${drift_paths[@]}"
           git diff --stat -- "${drift_paths[@]}" || true
           exit 1

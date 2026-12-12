@@ -1,4 +1,4 @@
-"""Normalized, provider-neutral market quotes for the four research markets.
+"""Normalized, provider-neutral market quotes for the five research markets.
 
 A quote is the smallest honest unit of market data: one symbol, one venue, one
 price, one timestamp, and an explicit label saying *what kind* of observation
@@ -22,17 +22,17 @@ status-specific threshold.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from .market_data import DataStatus
+from .market_data import DataStatus, RESERVED_SYNTHETIC_SOURCE
 
 #: The four first-class research domains. Kept identical to
 #: ``instruments._RAW_INSTRUMENTS`` market-group values on purpose.
-MARKET_GROUPS: tuple[str, ...] = ("india", "us", "crypto", "forex")
+MARKET_GROUPS: tuple[str, ...] = ("india", "us", "crypto", "forex", "commodities")
 
 #: Display label for each status. The UI renders these verbatim so an operator
 #: can never read "live" out of a historical or synthetic observation.
@@ -56,8 +56,6 @@ MAX_AGE_SECONDS: dict[DataStatus, int | None] = {
 }
 
 QUOTE_TYPES = frozenset({"indicative", "reference", "last_trade", "mid", "close"})
-
-RESERVED_SYNTHETIC_SOURCE = "synthetic-fixture"
 
 
 class QuoteType(str, Enum):
@@ -89,6 +87,8 @@ class MarketQuote(BaseModel):
     exchange: str = Field(min_length=1, max_length=64)
     currency: str = Field(min_length=3, max_length=12)
     instrument_id: str | None = Field(default=None, max_length=96)
+    price_unit: str | None = Field(default=None, max_length=80)
+    benchmark: str | None = Field(default=None, max_length=120)
 
     last: float | None = Field(default=None, gt=0)
     bid: float | None = Field(default=None, gt=0)
@@ -129,7 +129,7 @@ class MarketQuote(BaseModel):
             return None
         normalized = value.strip().lower()
         if normalized not in MARKET_GROUPS:
-            raise ValueError("market_group must be one of india, us, crypto, forex")
+            raise ValueError("market_group must be one of india, us, crypto, forex, commodities")
         return normalized
 
     @field_validator("currency")
@@ -167,7 +167,9 @@ class MarketQuote(BaseModel):
     def timestamps_must_be_aware(cls, value: datetime) -> datetime:
         if not _aware(value):
             raise ValueError("timestamps must include a timezone")
-        return value
+        # Keep the canonical instant in UTC. Providers may publish offsets,
+        # but every quote payload must be directly comparable across venues.
+        return value.astimezone(timezone.utc)
 
     @model_validator(mode="after")
     def retrieved_at_cannot_precede_event(self):
@@ -194,6 +196,14 @@ class MarketQuote(BaseModel):
             if not (self.reason and self.reason.strip()):
                 raise ValueError("an unavailable quote must explain why")
             return self
+        if (
+            self.source == RESERVED_SYNTHETIC_SOURCE
+            and self.status is not DataStatus.SYNTHETIC
+        ):
+            raise ValueError(
+                "the reserved synthetic-fixture source is only valid for "
+                "synthetic quotes"
+            )
         if self.status is not DataStatus.UNAVAILABLE and self.last is None:
             raise ValueError(f"a {self.status.value} quote requires a last price")
         if self.status in (DataStatus.LIVE, DataStatus.DELAYED):
@@ -231,6 +241,9 @@ class MarketQuote(BaseModel):
         """JSON-safe dict including derived label and freshness fields."""
         payload = self.model_dump(mode="json", exclude={"attested_sources"})
         payload["status_label"] = self.status_label
+        # Explicit provider alias: consumers must not infer the source from a
+        # free-text instrument name or from the market group.
+        payload["provider"] = self.source
         payload["age_seconds"] = self.age_seconds(now)
         payload["stale"] = self.is_stale(now)
         payload["max_age_seconds"] = MAX_AGE_SECONDS[self.status]

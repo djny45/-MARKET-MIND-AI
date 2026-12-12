@@ -55,6 +55,8 @@ class ResilienceEvidence(unittest.TestCase):
              patch("app.provider_adapters.EcbForexAdapter._get",
                    side_effect=ProviderError("ECB timeout")), \
              patch("app.provider_adapters.CoinGeckoCryptoAdapter._get_json",
+                   side_effect=ProviderError("HTTP 429")), \
+             patch("app.provider_adapters.BinanceCryptoAdapter._get_json",
                    side_effect=ProviderError("HTTP 429")):
             down = build_terminal_snapshot(INSTRUMENTS, now=NOW)
         down_summary = summarize_terminal(down)

@@ -16,6 +16,7 @@ NODE_DEPARTMENTS = {
     "rsi": "technical_analysis",
     "macd": "technical_analysis",
     "bollinger": "technical_analysis",
+    "market_structure": "market_structure",
     "returns": "quantitative_research",
     "volatility": "quantitative_research",
     "research_summary": "research_validation",

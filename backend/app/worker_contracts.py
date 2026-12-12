@@ -37,6 +37,14 @@ _CONTRACTS = {
     "bollinger": {"input": {"kind": "numeric_series_or_object", "required": True},
                   "output": {"kind": "object", "required_keys": ["middle", "upper", "lower"]},
                   "evidence_requirements": ["input_source", "retrieval_timestamp", "period"]},
+    "market_structure": {
+        "input": {"kind": "ohlc_object", "required": True},
+        "output": {"kind": "object", "required_keys": [
+            "method", "swings", "events", "fair_value_gaps",
+            "lookahead_policy", "research_only", "broker_execution",
+        ]},
+        "evidence_requirements": ["input_source", "retrieval_timestamp"],
+    },
     "returns": {"input": {"kind": "numeric_series_or_object", "required": True},
                 "output": {"kind": "object", "required_keys": ["series", "summary"]},
                 "evidence_requirements": ["input_source", "retrieval_timestamp"]},
@@ -86,6 +94,20 @@ def validate_worker_input(node_type: str, payload) -> None:
 
     if isinstance(payload, list):
         validate_series(payload)
+        return
+
+    if node_type == "market_structure":
+        required = ("high", "low", "close")
+        missing = [key for key in required if key not in payload]
+        if missing:
+            raise ValueError("market_structure input is missing: " + ", ".join(missing))
+        series = [payload[key] for key in required]
+        if not all(isinstance(values, list) for values in series):
+            raise ValueError("market_structure high, low and close must be lists")
+        if len({len(values) for values in series}) != 1:
+            raise ValueError("market_structure OHLC arrays must have equal lengths")
+        for values in series:
+            validate_series(values)
         return
 
     for key in ("values", "close", "series"):

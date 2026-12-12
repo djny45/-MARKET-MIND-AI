@@ -71,6 +71,6 @@ describe('Optional communication panel', () => {
     const panel = await screen.findByRole('region', { name: 'Optional communication status' })
 
     expect(await within(panel).findByRole('alert')).toHaveTextContent('status unavailable')
-    expect(screen.queryByText('United States · India · Forex · Crypto')).toBeInTheDocument()
+    expect(screen.queryByText('United States · India · Forex · Crypto · Commodities')).toBeInTheDocument()
   })
 })

@@ -60,6 +60,7 @@ class YahooHistoricalApiTests(unittest.TestCase):
         cases = [
             ({"symbol": ""}, "symbol"),
             ({"symbol": "AAPL", "interval": "2m"}, "interval"),
+            ({"symbol": "AAPL", "interval": "4h"}, "4h is not supported"),
             ({"symbol": "AAPL", "limit": 0}, "limit"),
             ({"symbol": "AAPL", "limit": 5001}, "limit"),
         ]

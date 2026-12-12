@@ -183,11 +183,15 @@ failed with `apiFetch is not a function` before the fix, passed after.
 Real-browser verification after the fix (Camofox, authenticated admin session):
 - Agent Network: **550 / 550 profiles visible**, **1,290 VISUAL CONNECTIONS**,
   550 registered profiles, task activity endpoint returning 200 (no
-  "API activity unavailable"). Evidence: `docs/uat-evidence/agent-network-after-fix.png`,
-  `docs/uat-evidence/agent-network.png` (remediation pass).
+  "API activity unavailable"). The files `agent-network-after-fix.png` and
+  `agent-network.png` were verified to be byte-identical; they are one screenshot,
+  not independent before/after evidence. The report records the browser result,
+  but the duplicate image cannot independently substantiate the remediation.
 - Overview: **CONNECTED**, **550 WORKER TEMPLATES**, Research Workers 550,
-  Execution Mode DISABLED, no "Valid user session required" error. Evidence:
-  `docs/uat-evidence/overview-after-fix.png`.
+  Execution Mode DISABLED, no "Valid user session required" error. The file
+  `overview-after-fix.png` was verified byte-identical to `overview.png`; it is
+  not independent before/after evidence. The report records the browser result,
+  but the duplicate image cannot independently substantiate the remediation.
 - Browser log proof: `/api/workers?limit=550` returned 200 after sign-in;
   controlled probe on the same page: raw `fetch(...)` = **401**,
   `fetch(...,{credentials:'include'})` = **200**.

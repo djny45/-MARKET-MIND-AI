@@ -12,5 +12,8 @@ change must update the fixture in the same change; an unexplained diff
 fails verification.
 
 This fixture is step 1 of retiring the imported snapshot (see
-`docs/REPOSITORY_REMEDIATION_REPORT.md`): step 2 removes the CI audit of the
-import tree, step 3 deletes `motion-ai-3d-terminal-import/` in its own PR.
+`docs/REPOSITORY_REMEDIATION_REPORT.md`): step 2 removed the CI audit of the
+import tree (PR #199, merged into this branch), and step 3 — deleting
+`motion-ai-3d-terminal-import/` — is done on this branch after verifying no
+functional CI/script references remained. Historical docs may still mention
+the snapshot by name; no runtime, CI, or verification code reads it.

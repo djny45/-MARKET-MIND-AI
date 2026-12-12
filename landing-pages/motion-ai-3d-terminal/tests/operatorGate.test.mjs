@@ -10,7 +10,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { refreshAuthorized } = await import("../src/lib/operatorGate.ts");
+const { refreshAuthorized, operatorAuthorized, OPERATOR_TOKEN_ENV, OPERATOR_HEADER } =
+  await import("../src/lib/operatorGate.ts");
 
 function headers(value) {
   return { get: (name) => (name === "x-terminal-operator-token" ? value : null) };
@@ -40,4 +41,14 @@ test("backend API token does not double as the operator token", () => {
 test("surrounding whitespace on the header is tolerated", () => {
   const env = { TERMINAL_REFRESH_OPERATOR_TOKEN: "operator-secret" };
   assert.equal(refreshAuthorized(headers("  operator-secret  "), env), true);
+});
+
+test("operatorAuthorized is the shared gate for token-bearing proxies", () => {
+  assert.equal(operatorAuthorized, refreshAuthorized);
+  assert.equal(OPERATOR_TOKEN_ENV, "TERMINAL_REFRESH_OPERATOR_TOKEN");
+  assert.equal(OPERATOR_HEADER, "x-terminal-operator-token");
+  const env = { TERMINAL_REFRESH_OPERATOR_TOKEN: "operator-secret" };
+  assert.equal(operatorAuthorized(headers("operator-secret"), env), true);
+  assert.equal(operatorAuthorized(headers("wrong"), env), false);
+  assert.equal(operatorAuthorized(headers("operator-secret"), {}), false);
 });

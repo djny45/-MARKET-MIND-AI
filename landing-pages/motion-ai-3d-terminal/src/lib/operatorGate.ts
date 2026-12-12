@@ -13,8 +13,8 @@
  * Ordinary read-only requests (refresh omitted/false) are unaffected.
  */
 
-const OPERATOR_TOKEN_ENV = "TERMINAL_REFRESH_OPERATOR_TOKEN";
-const OPERATOR_HEADER = "x-terminal-operator-token";
+export const OPERATOR_TOKEN_ENV = "TERMINAL_REFRESH_OPERATOR_TOKEN";
+export const OPERATOR_HEADER = "x-terminal-operator-token";
 
 function constantTimeEqual(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
@@ -29,7 +29,7 @@ function constantTimeEqual(a: string, b: string): boolean {
  * @param headers request headers (anything with a case-insensitive get)
  * @param env server environment; defaults to process.env
  */
-export function refreshAuthorized(
+export function operatorAuthorized(
   headers: { get(name: string): string | null },
   env: Record<string, string | undefined> = process.env,
 ): boolean {
@@ -41,3 +41,6 @@ export function refreshAuthorized(
   if (!supplied) return false;
   return constantTimeEqual(supplied, expected);
 }
+
+/** Backwards-compatible name used by the research-bars refresh route. */
+export const refreshAuthorized = operatorAuthorized;

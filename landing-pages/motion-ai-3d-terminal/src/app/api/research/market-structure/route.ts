@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 
+import { operatorAuthorized } from "@/lib/operatorGate";
+
 export const dynamic = "force-dynamic";
 
 const TIMEOUT_MS = 8000;
@@ -30,6 +32,17 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { detail: "MARKET_MIND_API_URL is not configured" },
       { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  // When the terminal holds a backend API token, this POST is a credentialed
+  // proxy request even though the calculation itself is deterministic. Require
+  // the operator credential so anonymous callers cannot spend that authority.
+  const backendToken = process.env.MARKET_MIND_API_TOKEN?.trim();
+  if (backendToken && !operatorAuthorized(request.headers)) {
+    return NextResponse.json(
+      { detail: "Operator authorization required for token-bearing research requests." },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
     );
   }
 
@@ -68,8 +81,7 @@ export async function POST(request: Request) {
       Accept: "application/json",
       "Content-Type": "application/json",
     };
-    const token = process.env.MARKET_MIND_API_TOKEN?.trim();
-    if (token) headers.Authorization = `Bearer ${token}`;
+    if (backendToken) headers.Authorization = `Bearer ${backendToken}`;
 
     const upstream = await fetch(`${base}/api/research/market-structure`, {
       method: "POST",

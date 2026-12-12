@@ -17,6 +17,7 @@ import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
 import { IntegrationStatusPills } from "@/components/IntegrationStatusPills";
 import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
 import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
+import { OrderFlowLab } from "@/components/panels/OrderFlowLab";
 import { MarketStructureResearchPanel } from "@/components/panels/MarketStructureResearchPanel";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 
@@ -335,6 +336,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
           </div>
         </div>
 
+
         <MarketStrip
           sessions={snapshot.sessions}
           instruments={snapshot.instruments}
@@ -345,6 +347,8 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
 
         {researchBars ? <ResearchBarStrip data={researchBars} /> : null}
         {researchBars ? <MarketStructureResearchPanel data={researchBars} /> : null}
+
+        <OrderFlowLab />
 
         <FiveMarketQuotes />
         <ResearchSkillLibrary />

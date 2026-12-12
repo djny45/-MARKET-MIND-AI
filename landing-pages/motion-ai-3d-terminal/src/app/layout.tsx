@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "MARKET MIND AI · 550-Agent Research Terminal",
+  title: "MARKET MIND AI · Multi-Market Research Terminal",
   description:
-    "Reactive 3D research terminal with simulated market data for gold, forex, USA and India markets, powered by 550 generated specialist agent profiles.",
+    "Read-only multi-market research terminal for gold, forex, US and India markets. Verified provider observations only; explicit unavailable states are shown when provenance cannot be established.",
 };
 
 export const viewport: Viewport = {

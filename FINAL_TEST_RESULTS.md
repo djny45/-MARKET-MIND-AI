@@ -1,5 +1,8 @@
 # FINAL ACCEPTANCE AUDIT — remediation complete 2026-11-25
 
+> **Historical snapshot.** This file records a past validation date and is kept for provenance. For the current branch, tests and feature boundary, see [docs/CURRENT-IMPLEMENTATION-STATUS.md](docs/CURRENT-IMPLEMENTATION-STATUS.md).
+
+
 **Decision: TEST READY for all locally executable acceptance criteria.**
 The exact final commit `b47781aa3df633f9bc969221633e543d28ac877c` has a fully
 green authoritative GitHub Actions run (9/9 check runs, including Backend,

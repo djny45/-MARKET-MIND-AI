@@ -6,7 +6,7 @@ separately before ingesting market observations.
 """
 from copy import deepcopy
 
-# market_group partitions the four requested coverage domains. market remains
+# market_group partitions the five requested coverage domains. market remains
 # the asset-class taxonomy used by existing callers.
 _RAW_INSTRUMENTS = [
     ("AAPL", "Apple Inc.", "equities", "us", "NASDAQ", "USD", "equity"),
@@ -39,15 +39,15 @@ _RAW_INSTRUMENTS = [
     ("ETHUSD", "Ether / US Dollar", "digital_assets", "crypto", "Multi-venue", "USD", "spot_crypto"),
     ("ETHUSDT", "Ether / Tether", "digital_assets", "crypto", "Multi-venue", "USDT", "spot_crypto"),
     ("SOLUSD", "Solana / US Dollar", "digital_assets", "crypto", "Multi-venue", "USD", "spot_crypto"),
-    ("XAUUSD", "Gold Spot / US Dollar", "commodities", "forex", "OTC", "USD", "spot_metal"),
+    ("XAUUSD", "Gold Spot / US Dollar", "commodities", "commodities", "OTC", "USD", "spot_metal"),
     # Seven-market commodity reference identities. Curated metadata only; no
     # quote, entitlement or ingestion is implied by these rows.
-    # market_group keeps the legacy four-domain partition used by existing
-    # validators; the seven-market view is reported separately in markets.py.
-    ("XAGUSD", "Silver Spot / US Dollar", "commodities", "forex", "OTC", "USD", "spot_metal"),
-    ("MCXGOLD", "MCX Gold Futures", "commodities", "us", "MCX", "INR", "future"),
-    ("MCXSILVER", "MCX Silver Futures", "commodities", "us", "MCX", "INR", "future"),
-    ("MCXCRUDE", "MCX Crude Oil Futures", "commodities", "us", "MCX", "INR", "future"),
+    # market_group is a first-class terminal group; the seven-market taxonomy
+    # is reported separately in markets.py.
+    ("XAGUSD", "Silver Spot / US Dollar", "commodities", "commodities", "OTC", "USD", "spot_metal"),
+    ("MCXGOLD", "MCX Gold Futures", "commodities", "commodities", "MCX", "INR", "future"),
+    ("MCXSILVER", "MCX Silver Futures", "commodities", "commodities", "MCX", "INR", "future"),
+    ("MCXCRUDE", "MCX Crude Oil Futures", "commodities", "commodities", "MCX", "INR", "future"),
     # EXTENSION: venue-native derivative and tokenized-gold contracts from the
     # Tredye research reference. These are reference identities only — they do
     # not imply a connected provider, a live feed, or a tradable quote.
@@ -58,8 +58,8 @@ _RAW_INSTRUMENTS = [
     ("XAU-USDT-SWAP", "Gold / Tether Perpetual Swap", "commodities", "crypto", "OKX", "USDT", "commodity_swap"),
     ("XAUT-USDT", "Tether Gold / Tether Spot", "commodities", "crypto", "OKX", "USDT", "tokenized_gold"),
     ("PAXG-USDT", "Pax Gold / Tether Spot", "commodities", "crypto", "OKX", "USDT", "tokenized_gold"),
-    ("WTI", "WTI Crude Oil", "commodities", "us", "NYMEX", "USD", "commodity_future"),
-    ("BRENT", "Brent Crude Oil", "commodities", "us", "ICE", "USD", "commodity_future"),
+    ("WTI", "WTI Crude Oil Reference", "commodities", "commodities", "OTC", "USD", "commodity_reference"),
+    ("BRENT", "Brent Crude Oil Reference", "commodities", "commodities", "OTC", "USD", "commodity_reference"),
 ]
 
 # Derivatives, tokenized instruments and spot metals must never be treated as
@@ -69,6 +69,9 @@ _CONTRACT_CLASSES = {
     "commodity_swap": "exchange-traded commodity derivative; not spot metal",
     "tokenized_gold": "exchange-traded token representing gold; not spot or futures",
     "spot_metal": "spot/reference metal quotation, not an exchange contract",
+    "commodity_future": "exchange-traded commodity futures contract; contract month required",
+    "commodity_reference": "provider benchmark reference series; not an exchange-traded futures contract",
+    "future": "exchange-traded futures contract; contract month required",
     "spot_crypto": "spot reference pair, not a derivative",
 }
 
@@ -89,7 +92,20 @@ def _make_instrument(row):
         "quotes_included": False,
     }
 
+_COMMODITY_UNITS = {
+    "XAUUSD": {"price_unit": "USD per troy ounce", "benchmark": "spot gold reference"},
+    "XAGUSD": {"price_unit": "USD per troy ounce", "benchmark": "spot silver reference"},
+    "MCXGOLD": {"price_unit": "INR per 10 grams", "benchmark": "MCX gold futures; contract month required"},
+    "MCXSILVER": {"price_unit": "INR per kilogram", "benchmark": "MCX silver futures; contract month required"},
+    "MCXCRUDE": {"price_unit": "INR per barrel", "benchmark": "MCX crude oil futures; contract month required"},
+    "WTI": {"price_unit": "USD per barrel", "benchmark": "WTI crude oil reference series; not a dated futures contract"},
+    "BRENT": {"price_unit": "USD per barrel", "benchmark": "Brent crude oil reference series; not a dated futures contract"},
+}
+
 INSTRUMENTS = [_make_instrument(row) for row in _RAW_INSTRUMENTS]
+for _item in INSTRUMENTS:
+    if _item["symbol"] in _COMMODITY_UNITS:
+        _item.update(_COMMODITY_UNITS[_item["symbol"]])
 
 def search_instruments(query="", market=None, limit=30, market_group=None):
     """Search reference metadata; never implies quote availability."""

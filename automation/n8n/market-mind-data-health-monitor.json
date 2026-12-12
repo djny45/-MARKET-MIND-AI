@@ -1,0 +1,86 @@
+{
+  "id": "marketMindDataHealth01",
+  "name": "MARKET-MIND-AI — Five-Market Data Health Monitor",
+  "active": false,
+  "nodes": [
+    {
+      "id": "manual-trigger-001",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "http-read-001",
+      "name": "Read MARKET-MIND-AI Terminal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.MARKET_MIND_API_BASE_URL + '/api/terminal/five-market?refresh=true' }}",
+        "options": {
+          "timeout": 15000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "validate-001",
+      "name": "Validate Five-Market Snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const input = $input.all();\nif (input.length !== 1 || !input[0].json || typeof input[0].json !== 'object' || Array.isArray(input[0].json)) {\n  return [{json:{status:'invalid', reason:'expected_one_json_snapshot'}}];\n}\nconst body = input[0].json;\nconst expected = ['us','india','forex','crypto','commodities'];\nconst allowed = new Set(['live','delayed','historical','synthetic','unavailable']);\nconst groups = Array.isArray(body.markets) ? body.markets : [];\nconst duplicates = groups.filter((m, i) => m && typeof m === 'object' && !Array.isArray(m) && groups.slice(0, i).some(x => x && typeof x === 'object' && !Array.isArray(x) && x.market_group === m.market_group));\nconst byGroup = new Map(groups.filter(m => m && typeof m === 'object').map(m => [m.market_group, m]));\nconst results = expected.map(group => {\n  const market = byGroup.get(group);\n  if (!market) return {market_group:group,status:'missing',usable_count:0,stale_count:0,unavailable_count:0,invalid_count:0};\n  const quotes = Array.isArray(market.quotes) ? market.quotes : [];\n  const invalid = quotes.filter(q => !q || typeof q !== 'object' || !allowed.has(String(q.status || '').toLowerCase()));\n  const stale = quotes.filter(q => q && q.stale === true).length;\n  const unavailable = quotes.filter(q => q && String(q.status).toLowerCase() === 'unavailable').length;\n  const usable = quotes.filter(q => q && ['live','delayed','historical'].includes(String(q.status).toLowerCase()) && typeof q.last === 'number' && Number.isFinite(q.last) && q.last > 0).length;\n  let status = String(market.market_status || 'unknown').toLowerCase();\n  if (invalid.length) status = 'invalid';\n  else if (usable === 0) status = 'unavailable';\n  else if (stale > 0 || unavailable > 0) status = 'stale_or_mixed';\n  return {market_group:group,status,usable_count:usable,stale_count:stale,unavailable_count:unavailable,invalid_count:invalid.length};\n});\nconst invalidGroups = duplicates.length > 0 || groups.some(m => !m || typeof m !== 'object' || !expected.includes(m.market_group));\nconst hasIssues = results.some(r => ['missing','unavailable','stale_or_mixed','invalid'].includes(r.status));\nconst status = invalidGroups || results.some(r => r.status === 'invalid') ? 'invalid' : hasIssues ? 'attention_required' : 'healthy';\nreturn [{json:{status,generated_at:body.generated_at || null,checked_at:new Date().toISOString(),execution:body.execution || {},market_health:results,duplicate_groups:duplicates.map(m => m.market_group),unexpected_groups:groups.filter(m => !m || !expected.includes(m.market_group)).map(m => m && m.market_group || 'invalid')}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Read MARKET-MIND-AI Terminal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read MARKET-MIND-AI Terminal": {
+      "main": [
+        [
+          {
+            "node": "Validate Five-Market Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

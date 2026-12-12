@@ -1,20 +1,21 @@
-# Four-market platform implementation blueprint
+# Five-market platform implementation blueprint
 
 ## Product scope
 
-MARKET-MIND-AI is being organized around four first-class research domains:
+MARKET-MIND-AI is being organized around five first-class research domains:
 
 1. India: NSE and BSE equities and indices; listed derivatives, currency derivatives and fixed income only when authorized datasets are configured.
 2. United States: NYSE, NASDAQ and other supported venues; equities, ETFs, indices, Treasury and corporate fixed-income reference data.
 3. Crypto: venue-specific spot and derivatives instruments, historical bars, trades, quotes, order-book snapshots, funding and open-interest observations where available.
 4. Forex: OTC currency pairs, cross rates, reference rates and timestamped bid/ask observations. OTC FX has no single consolidated exchange tape; provider and venue context must remain visible.
+5. Commodities: gold, silver, WTI crude and Brent crude, with spot/reference metals kept distinct from exchange futures and contract months.
 
-This is a coverage architecture, not a statement that all four markets currently have connected data feeds. The current provider status remains no live provider configured.
+This is a coverage architecture, not a statement that all five market groups currently have connected data feeds. The current provider status remains no licensed live provider configured; commodities are deliberately unavailable until approved.
 
 ## Architecture rules
 
 - One shared instrument master; never use a bare ticker as a globally unique key.
-- Four market groups are separate from asset classes. For example, equities are an asset class while India and US are market groups.
+- Five market groups are separate from asset classes. For example, equities are an asset class while India and US are market groups.
 - Preserve provider-native symbol, venue, currency, timezone, trading calendar and provider instrument ID.
 - Keep observations venue-specific. Do not silently consolidate conflicting prices from different venues.
 - Normalize event time and ingestion time separately, retaining original timezone/offset and provider sequence where supplied.
@@ -28,7 +29,7 @@ This is a coverage architecture, not a statement that all four markets currently
 The instrument reference endpoint is metadata-only:
 
 - `GET /api/instruments?q=...&market=...&market_group=india`
-- Supported market groups: `india`, `us`, `crypto`, `forex`.
+- Supported market groups: `india`, `us`, `crypto`, `forex`, `commodities`.
 - Existing `market` filter remains the asset-class filter, e.g. `equities`, `indices`, `fx`, `digital_assets`.
 - Each catalogue row includes `instrument_id`, `symbol`, `name`, `market`, `market_group`, `instrument_type`, `venue`, `currency` and `metadata_status=reference_only`.
 - The initial catalogue is a small curated reference set, not a complete exchange instrument master and not a quote source.
@@ -137,7 +138,7 @@ Provider adapters remain disabled until the project has recorded:
 - timestamp, correction and outage semantics;
 - test fixtures and adapter conformance tests.
 
-**Status of the four quote adapters.** `backend/app/provider_adapters.py` now
+**Status of the market-group quote adapters.** `backend/app/provider_adapters.py` now
 implements one read-only quote adapter per market group:
 
 | Market group | Adapter | Native observation |
@@ -275,3 +276,8 @@ GET /api/research/cross-market-correlation?symbols=india:nse:RELIANCE,us:nasdaq:
 - The default minimum is 20 return observations; callers may set 3–5,000.
 
 The interval parameter is caller-supplied and must represent comparable bar durations. Since India, US, crypto and OTC forex have different sessions, an exact timestamp intersection can be sparse. Pairwise samples may therefore differ. Do not interpret a coefficient as causality, a forecast, or a trading signal. Synthetic status is surfaced in instrument metadata and must not be mixed with empirical historical observations.
+
+
+## Commodities extension
+
+Gold, silver, WTI and Brent are registered in the dedicated `commodities` market group. Spot metal references are distinct from MCX/NYMEX/ICE futures; futures require an explicit contract month. The commodities adapter is intentionally disabled and returns `UNAVAILABLE` until an authorised provider and permitted-use approval are configured. See [COMMODITIES-RESEARCH-BOARD.md](COMMODITIES-RESEARCH-BOARD.md). The terminal must not infer prices or treat page refresh as a live feed.

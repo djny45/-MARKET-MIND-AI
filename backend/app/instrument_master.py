@@ -12,7 +12,7 @@ from . import sqlite_tuning
 from .instruments import INSTRUMENTS
 
 _SYMBOL = re.compile(r"^[A-Z0-9._:/-]{1,64}$")
-_GROUPS = {"india", "us", "crypto", "forex"}
+_GROUPS = {"india", "us", "crypto", "forex", "commodities"}
 
 
 def _connect():
@@ -54,6 +54,10 @@ def _connect():
         connection.execute(
             "ALTER TABLE instrument_master ADD COLUMN contract_class TEXT DEFAULT 'reference'"
         )
+    if "price_unit" not in master_columns:
+        connection.execute("ALTER TABLE instrument_master ADD COLUMN price_unit TEXT")
+    if "benchmark" not in master_columns:
+        connection.execute("ALTER TABLE instrument_master ADD COLUMN benchmark TEXT")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_instrument_master_symbol ON instrument_master(symbol)")
     connection.execute("CREATE INDEX IF NOT EXISTS idx_instrument_master_group ON instrument_master(market_group, market)")
     connection.execute("PRAGMA foreign_keys=ON")
@@ -67,25 +71,36 @@ def sync_reference_catalogue():
             connection.execute("""
                 INSERT INTO instrument_master (
                     instrument_id, symbol, name, market, market_group,
-                    instrument_type, venue, currency, contract_class, metadata_status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'reference_only')
+                    instrument_type, venue, currency, contract_class,
+                    price_unit, benchmark, metadata_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reference_only')
                 ON CONFLICT(instrument_id) DO UPDATE SET
                     symbol=excluded.symbol, name=excluded.name, market=excluded.market,
                     market_group=excluded.market_group, instrument_type=excluded.instrument_type,
                     venue=excluded.venue, currency=excluded.currency,
                     contract_class=excluded.contract_class,
+                    price_unit=excluded.price_unit, benchmark=excluded.benchmark,
                     updated_at=CURRENT_TIMESTAMP
             """, (
                 item["instrument_id"], item["symbol"], item["name"], item["market"],
                 item["market_group"], item["instrument_type"], item["venue"], item["currency"],
-                item.get("contract_class", "reference"),
+                item.get("contract_class", "reference"), item.get("price_unit"),
+                item.get("benchmark"),
             ))
+        # Remove stale legacy rows for these instruments after their canonical
+        # market_group was corrected to commodities. Do not retain duplicate
+        # copies under the old forex/us groups.
+        connection.execute(
+            "DELETE FROM instrument_master WHERE symbol IN "
+            "('XAUUSD','XAGUSD','MCXGOLD','MCXSILVER','MCXCRUDE','WTI','BRENT') "
+            "AND market_group != 'commodities'"
+        )
     return {"seeded_reference_count": len(INSTRUMENTS), "status": "reference_only"}
 
 
 def search_instrument_master(query="", market_group=None, market=None, limit=50):
     if market_group is not None and market_group not in _GROUPS:
-        raise ValueError("market_group must be one of india,us,crypto,forex")
+        raise ValueError("market_group must be one of india,us,crypto,forex,commodities")
     if not 1 <= int(limit) <= 200:
         raise ValueError("limit must be between 1 and 200")
     q = query.strip().casefold()
@@ -104,7 +119,7 @@ def search_instrument_master(query="", market_group=None, market=None, limit=50)
     with _connect() as connection:
         rows = connection.execute(
             "SELECT instrument_id, symbol, name, market, market_group, instrument_type, "
-            "venue, currency, contract_class, metadata_status "
+            "venue, currency, contract_class, price_unit, benchmark, metadata_status "
             "FROM instrument_master" + where + " ORDER BY market_group, market, symbol LIMIT ?",
             (*params, int(limit)),
         ).fetchall()

@@ -16,7 +16,8 @@ from app.audit_events import audit_log
 from app.auth_crypto import generate_session_token, hash_password, hash_session_token
 from app.auth_session_store import initialize_auth_store, purge_expired_sessions
 from app.distributed_rate_limit import _LocalWindow
-from app.main import _init_paper_trading, app
+from app.main import app
+from route_utils import iter_routes
 from app.rate_limit import RateLimitMiddleware
 from app.user_session_middleware import UserSessionAuthMiddleware, _origin_allowed
 
@@ -48,15 +49,16 @@ class _MiddlewareCase(unittest.IsolatedAsyncioTestCase):
 
 
 class SecurityRegressions(_MiddlewareCase):
-    def test_paper_subsystem_stays_disabled_without_explicit_opt_in(self):
-        env = os.environ.copy()
-        env.pop("MM_PAPER_ENABLED", None)
-        with patch.dict(os.environ, env, clear=True):
+    def test_paper_subsystem_routes_stay_unavailable_even_when_legacy_flag_is_set(self):
+        # The dormant legacy subsystem must not be reactivated by an env flag.
+        with patch.dict(os.environ, {"MM_PAPER_ENABLED": "true"}):
             with patch("app.paper_trading.engine.VirtualBroker") as broker_class:
-                _init_paper_trading(app)
-                broker_class.assert_not_called()
-        self.assertIsNone(app.state.paper_broker)
-        self.assertIsNone(app.state.paper_trader)
+                with TestClient(app):
+                    self.assertFalse(any(
+                        getattr(route, "path", "").startswith("/api/paper")
+                        for route in iter_routes(app.routes)
+                    ))
+                    broker_class.assert_not_called()
 
     def test_malformed_origin_is_ignored_not_a_server_error(self):
         scope = {"headers": [(b"origin", b"http://[")]}

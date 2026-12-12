@@ -26,6 +26,7 @@ import math
 import urllib.error
 import urllib.parse
 import urllib.request
+from .http_guard import open_no_redirect
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -228,7 +229,7 @@ def _get_json(provider: str, url: str, *, accept: str = "application/json") -> A
             url, headers={"User-Agent": USER_AGENT, "Accept": accept}
         )
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            with open_no_redirect(request, timeout=10) as response:
                 raw = response.read(_MAX_BYTES)
         except urllib.error.HTTPError as exc:
             detail = f"{provider} returned HTTP {exc.code}"
@@ -512,7 +513,7 @@ def _probe_one(source: BackupSource, timeout: float) -> dict[str, Any]:
         headers={"User-Agent": USER_AGENT, "Accept": "*/*"},
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with open_no_redirect(request, timeout=timeout) as response:
             response.read(512)
             return {
                 "name": source.name, "category": source.category,

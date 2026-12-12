@@ -19,6 +19,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from .http_guard import open_no_redirect
 from datetime import datetime, timezone
 from typing import Any
 
@@ -48,7 +49,7 @@ def _get_json(provider: str, url: str) -> Any:
             url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
         )
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            with open_no_redirect(request, timeout=10) as response:
                 raw = response.read(_MAX_BYTES)
         except urllib.error.HTTPError as exc:
             detail = f"{provider} returned HTTP {exc.code}"

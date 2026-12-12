@@ -12,6 +12,7 @@ import math
 import urllib.error
 import urllib.parse
 import urllib.request
+from .http_guard import open_no_redirect
 from datetime import datetime, timezone
 from typing import Any
 
@@ -108,7 +109,7 @@ class YahooFinanceAdapter:
                 url, headers={"User-Agent": "MARKET-MIND-AI research adapter/1.0"}
             )
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+                with open_no_redirect(request, timeout=self.timeout_seconds) as response:
                     raw = response.read(8_000_000)
             except urllib.error.HTTPError as exc:
                 from .provider_adapters import ProviderError

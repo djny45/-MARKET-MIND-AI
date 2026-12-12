@@ -28,6 +28,8 @@ import io
 import json
 import math
 import urllib.parse
+
+from .http_guard import open_no_redirect
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -209,7 +211,7 @@ def _ecb_get(url: str) -> str:
 
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/csv"})
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with open_no_redirect(request, timeout=10) as response:
             return response.read(4_000_000).decode("utf-8")
     except urllib.error.HTTPError as exc:
         raise ProviderError(f"ecb-reference-rates returned HTTP {exc.code}") from exc
@@ -266,7 +268,7 @@ def _get_json(url: str) -> Any:
 
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with open_no_redirect(request, timeout=10) as response:
             return json.loads(response.read(4_000_000).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         retry_after = exc.headers.get("Retry-After") if exc.headers else None

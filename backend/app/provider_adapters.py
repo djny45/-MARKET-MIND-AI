@@ -39,6 +39,7 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from .http_guard import open_no_redirect
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Iterable
@@ -108,7 +109,7 @@ class _HttpAdapter:
             url, headers={"User-Agent": USER_AGENT, "Accept": accept}
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+            with open_no_redirect(request, timeout=self.timeout_seconds) as response:
                 raw = response.read(MAX_RESPONSE_BYTES)
         except urllib.error.HTTPError as exc:
             # Surface the provider's own Retry-After so an operator can tell a
@@ -700,7 +701,7 @@ class CommoditiesAdapter(_HttpAdapter):
             },
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+            with open_no_redirect(request, timeout=self.timeout_seconds) as response:
                 raw = response.read(MAX_RESPONSE_BYTES)
         except urllib.error.HTTPError as exc:
             retry_after = exc.headers.get("Retry-After") if exc.headers else None

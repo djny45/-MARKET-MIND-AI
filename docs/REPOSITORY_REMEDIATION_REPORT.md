@@ -395,7 +395,8 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   market-structure handler moved to `lib/marketStructureProxy.ts` (route is
   a one-line adapter) with 7 new fail-closed regression tests — local
   landing tests **16/16**, `tsc`, ESLint and `next build` clean. Exact-SHA
-  CI pending at time of writing. A concurrent background agent is still
+  CI at `28a31da3` **SUCCESS** (run `48946103999`, all jobs green). A
+  concurrent background agent is still
   refactoring further routes in the same worktree; its uncommitted edits
   were deliberately left untouched (do not commit over them).
 - **Production blockers unchanged:** no authorized Vercel/Cloudflare session

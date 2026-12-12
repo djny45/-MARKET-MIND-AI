@@ -1,5 +1,3 @@
-import { NextResponse } from "next/server";
-
 export const dynamic = "force-dynamic";
 const TIMEOUT_MS = 8000;
 
@@ -7,7 +5,7 @@ const TIMEOUT_MS = 8000;
 export async function GET() {
   const base = process.env.MARKET_MIND_API_URL?.replace(/\/$/, "");
   if (!base) {
-    return NextResponse.json(
+    return Response.json(
       { status: "unavailable", detail: "MARKET_MIND_API_URL is not configured", count: 0, skills: [] },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );
@@ -23,17 +21,17 @@ export async function GET() {
     });
     const payload = await upstream.json().catch(() => null);
     if (!upstream.ok || !payload || !Array.isArray(payload.skills)) {
-      return NextResponse.json(
+      return Response.json(
         { status: "unavailable", detail: `Skill API returned HTTP ${upstream.status}`, count: 0, skills: [] },
         { status: upstream.ok ? 502 : upstream.status, headers: { "Cache-Control": "no-store" } },
       );
     }
-    return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
+    return Response.json(payload, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const detail = error instanceof Error && error.name === "AbortError"
       ? "Skill API request timed out"
       : "Skill API is unreachable";
-    return NextResponse.json(
+    return Response.json(
       { status: "unavailable", detail, count: 0, skills: [] },
       { status: 503, headers: { "Cache-Control": "no-store" } },
     );

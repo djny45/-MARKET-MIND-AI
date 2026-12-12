@@ -20,6 +20,10 @@ Coverage is capability-based. No single provider is assumed to cover every instr
 
 Open-source software and open data are different. Publicly reachable data is not automatically licensed for commercial reuse or redistribution. Store metadata, links and short excerpts only; verify source-specific rules before production display.
 
+For verified keyless fallbacks per market group, live probe results and the
+implemented CoinGecko→Binance and ECB→Frankfurter fallbacks, see
+[PUBLIC-DATA-BACKUP-SOURCES.md](PUBLIC-DATA-BACKUP-SOURCES.md).
+
 ## News pipeline
 1. Poll configured RSS/Atom feeds asynchronously with bounded concurrency.
 2. Parse publisher, canonical URL, headline and publication timestamp.

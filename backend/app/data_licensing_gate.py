@@ -86,6 +86,24 @@ PUBLIC_RESEARCH_SOURCES: dict[str, DataProviderPolicy] = {
 }
 
 
+# AllTick is evaluated as a potential server-side streaming source. The
+# provider account/plan and public-display rights have not been verified, so
+# it is deliberately pending and cannot be operator-attested as LIVE/DELAYED.
+ALLTICK_POLICY = DataProviderPolicy(
+    name="alltick-websocket",
+    endpoint="wss://quote.alltick.co",
+    requires_license=True,
+    requires_license_review=True,
+    authentication="server_side_token",
+    notes=(
+        "Evaluation only. A valid account entitlement, plan limits and written "
+        "display/redistribution rights must be verified before enabling any "
+        "public feed or LIVE/DELAYED status."
+    ),
+    restricted_use=["redistribution", "public_display", "execution", "real_money"],
+)
+
+
 class DataLicensingGate:
     def __init__(self, license_review_completed: bool = False):
         self.license_review_completed = license_review_completed
@@ -93,6 +111,8 @@ class DataLicensingGate:
     def policy(self, provider: str) -> DataProviderPolicy:
         if provider in UNAUTHORIZED_SOURCES:
             raise ValueError(f"{provider} is on the unauthorized sources list")
+        if provider == ALLTICK_POLICY.name:
+            return ALLTICK_POLICY
         if provider in PUBLIC_RESEARCH_SOURCES:
             return PUBLIC_RESEARCH_SOURCES[provider]
         if provider not in LICENSED_PROVIDERS:
@@ -101,6 +121,8 @@ class DataLicensingGate:
 
     def is_authorized(self, provider: str) -> bool:
         if provider in UNAUTHORIZED_SOURCES:
+            return False
+        if provider == ALLTICK_POLICY.name:
             return False
         if provider in PUBLIC_RESEARCH_SOURCES:
             # Research use is permitted; live/delayed claims still require
@@ -116,6 +138,14 @@ class DataLicensingGate:
                 "status": BLOCKED,
                 "reason": "source is not licensed for this platform",
                 "authorized": False,
+            }
+        if provider == ALLTICK_POLICY.name:
+            return {
+                "provider": provider,
+                "status": PENDING_LICENSE_REVIEW,
+                "reason": "AllTick entitlement and written display rights have not been verified",
+                "authorized": False,
+                "policy": ALLTICK_POLICY.to_record(),
             }
         if provider in PUBLIC_RESEARCH_SOURCES:
             return {
@@ -150,8 +180,10 @@ class DataLicensingGate:
                 [policy.name for policy in LICENSED_PROVIDERS.values()
                  if self.validate(policy.name)["status"] == PENDING_LICENSE_REVIEW]
                 + list(PUBLIC_RESEARCH_SOURCES)
+                + [ALLTICK_POLICY.name]
             )),
             "unauthorized_sources": sorted(UNAUTHORIZED_SOURCES),
+            "evaluation_only_sources": [ALLTICK_POLICY.name],
             "credentials_required": [
                 policy.name
                 for policy in LICENSED_PROVIDERS.values()

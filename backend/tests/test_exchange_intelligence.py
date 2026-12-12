@@ -6,9 +6,13 @@ from unittest.mock import patch
 from app.exchange_intelligence import (
     CAPABILITIES,
     capabilities_manifest,
+    coinbase_recent_trades,
+    deribit_options_chain,
     fear_greed_index,
     funding_open_interest,
     gold_token_quote,
+    gold_venue_quotes,
+    hyperliquid_funding_open_interest,
     order_book_summary,
     venue_quote,
     venue_snapshot,
@@ -138,6 +142,118 @@ class SentimentAndGoldTests(unittest.TestCase):
             quote = gold_token_quote()
         self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
         self.assertIsNone(quote.last)
+
+
+class GoldVenueCoverageTests(unittest.TestCase):
+    def test_gold_representations_are_distinct_and_tagged(self):
+        payloads = [
+            {"code": "0", "data": [{
+                "instId": "XAU-USDT-SWAP", "last": "3804.6",
+                "bidPx": "3804.5", "askPx": "3804.7", "ts": "1795708800000",
+            }]},
+            {"code": "0", "data": [{
+                "instId": "XAUT-USDT", "last": "3766.2",
+                "bidPx": "3766.1", "askPx": "3766.3", "ts": "1795708801000",
+            }]},
+            {"code": "0", "data": [{
+                "instId": "PAXG-USDT", "last": "3771.3",
+                "bidPx": "3771.2", "askPx": "3771.4", "ts": "1795708802000",
+            }]},
+        ]
+        with patch("app.exchange_intelligence._fetch", side_effect=payloads):
+            row = gold_venue_quotes()
+        self.assertEqual(row["count"], 3)
+        classes = {item["symbol"]: item["instrument_class"] for item in row["instruments"]}
+        self.assertEqual(classes["XAU-USDT-SWAP"], "gold_perpetual")
+        self.assertEqual(classes["XAUT-USDT"], "tokenized_gold")
+        self.assertEqual(classes["PAXG-USDT"], "tokenized_gold")
+        for item in row["instruments"]:
+            self.assertEqual(item["status"], "historical")
+            self.assertEqual(item["source"], "okx-public")
+            self.assertIn("not spot gold", item["note"])
+        self.assertIn("never merged", row["data_note"])
+
+    def test_one_failed_gold_venue_does_not_fabricate_a_price(self):
+        payloads = [
+            ProviderError("okx-public returned HTTP 503"),
+            {"code": "0", "data": [{
+                "instId": "XAUT-USDT", "last": "3766.2", "ts": "1795708801000",
+            }]},
+            {"code": "0", "data": [{
+                "instId": "PAXG-USDT", "last": "3771.3", "ts": "1795708802000",
+            }]},
+        ]
+        with patch("app.exchange_intelligence._fetch", side_effect=payloads):
+            row = gold_venue_quotes()
+        by_symbol = {item["symbol"]: item for item in row["instruments"]}
+        self.assertEqual(by_symbol["XAU-USDT-SWAP"]["status"], "unavailable")
+        self.assertNotIn("price", by_symbol["XAU-USDT-SWAP"])
+        self.assertEqual(by_symbol["XAUT-USDT"]["status"], "historical")
+
+
+class HyperliquidCoverageTests(unittest.TestCase):
+    def test_funding_and_open_interest_are_tagged_with_derived_usd(self):
+        payload = [
+            {"universe": [{"name": "BTC"}, {"name": "ETH"}]},
+            [{
+                "funding": "0.0000125", "openInterest": "50462.30246",
+                "markPx": "46153.0", "oraclePx": "46161.4",
+                "premium": "-0.000138644",
+            }],
+        ]
+        with patch("app.exchange_intelligence._hyperliquid_info", return_value=payload):
+            row = hyperliquid_funding_open_interest("BTC")
+        self.assertEqual(row["status"], "historical")
+        self.assertEqual(row["symbol"], "BTC")
+        self.assertAlmostEqual(row["funding_rate"], 0.0000125)
+        self.assertAlmostEqual(row["open_interest_base"], 50462.30246)
+        self.assertAlmostEqual(
+            row["open_interest_usd"], 50462.30246 * 46153.0, places=5
+        )
+        self.assertIsNone(row["event_time"])
+        self.assertIn("derived", row["note"])
+
+    def test_unknown_asset_is_unavailable(self):
+        payload = [{"universe": [{"name": "BTC"}]}, [{"funding": "0.00001"}]]
+        with patch("app.exchange_intelligence._hyperliquid_info", return_value=payload):
+            row = hyperliquid_funding_open_interest("NOPE")
+        self.assertEqual(row["status"], "unavailable")
+        self.assertIn("no asset context", row["reason"])
+
+
+class OptionsChainAndTradesTests(unittest.TestCase):
+    def test_deribit_chain_keeps_provider_mark_iv_and_bid_ask(self):
+        payload = {"result": [{
+            "instrument_name": "BTC-9DEC26-41000-P",
+            "bid_price": 0.01, "ask_price": 0.011, "mark_price": 0.01043326,
+            "mark_iv": 146.17, "underlying_price": 46060.64,
+            "volume": 9.4, "open_interest": 7.5,
+            "creation_timestamp": 1796584002579,
+        }]}
+        with patch("app.exchange_intelligence._fetch", return_value=payload):
+            row = deribit_options_chain()
+        self.assertEqual(row["status"], "historical")
+        self.assertEqual(row["count"], 1)
+        instrument = row["instruments"][0]
+        self.assertEqual(instrument["mark_iv"], 146.17)
+        self.assertEqual(instrument["bid_price"], 0.01)
+        self.assertIsNone(instrument["event_time"])
+        self.assertIn("provider-published", row["note"])
+
+    def test_coinbase_trades_keep_aggressor_side_and_notional(self):
+        payload = [{
+            "trade_id": 1171950403, "side": "sell",
+            "size": "0.5", "price": "46000.00",
+            "time": "2026-12-06T19:06:42.588618Z",
+        }]
+        with patch("app.exchange_intelligence._fetch", return_value=payload):
+            row = coinbase_recent_trades()
+        self.assertEqual(row["status"], "historical")
+        trade = row["trades"][0]
+        self.assertEqual(trade["aggressor_side"], "sell")
+        self.assertEqual(trade["side_confidence"], "provider")
+        self.assertAlmostEqual(trade["notional"], 23000.0)
+        self.assertTrue(trade["event_time"].startswith("2026-12-06"))
 
 
 if __name__ == "__main__":

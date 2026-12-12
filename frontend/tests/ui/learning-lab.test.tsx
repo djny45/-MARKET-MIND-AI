@@ -24,12 +24,12 @@ describe('LearningLab component', () => {
     expect(screen.getAllByText('5').length).toBeGreaterThan(0)
     expect(screen.getByText('80.0%')).toBeInTheDocument()
     expect(screen.getAllByText(/descriptive score only/).length).toBeGreaterThan(0)
-    expect(screen.getByRole('button', { name: /Data Sentinel.*5 feedback/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Data Sentinel.*5\s*feedback/ })).toBeInTheDocument()
 
     const filter = await screen.findByRole('textbox', { name: 'Filter learning agents' })
     await user.type(filter, 'worker_002')
     expect(screen.getByRole('button', { name: /Trend Analyst/ })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Data Sentinel.*5 feedback/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Data Sentinel.*5\s*feedback/ })).not.toBeInTheDocument()
   })
 
   it('shows an error when the overview request rejects and REFRESH retries it', async () => {

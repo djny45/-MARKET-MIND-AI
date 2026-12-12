@@ -59,7 +59,7 @@ class TerminalAssemblyTests(unittest.TestCase):
         ), patch(
             "app.provider_adapters.IndiaEquitiesAdapter._get_json", side_effect=ProviderError("offline")
         ), patch(
-            "app.provider_adapters.CoinGeckoCryptoAdapter._get_json", side_effect=ProviderError("offline")
+            "app.provider_adapters.BinanceCryptoAdapter._get_json", side_effect=ProviderError("offline")
         ):
             snapshot = build_terminal_snapshot(INSTRUMENTS, now=NOW)
         self.assertEqual([m["market_group"] for m in snapshot["markets"]], list(DISPLAY_ORDER))
@@ -68,7 +68,7 @@ class TerminalAssemblyTests(unittest.TestCase):
     def test_offline_board_reports_unavailable_without_inventing_prices(self):
         with _offline_adapters(), patch(
             "app.provider_adapters.EcbForexAdapter._get", side_effect=ProviderError("offline")
-        ), patch("app.provider_adapters.CoinGeckoCryptoAdapter._get_json",
+        ), patch("app.provider_adapters.BinanceCryptoAdapter._get_json",
                  side_effect=ProviderError("offline")), patch(
             "app.provider_adapters.IndiaEquitiesAdapter._get_json",
             side_effect=ProviderError("offline")):
@@ -86,7 +86,7 @@ class TerminalAssemblyTests(unittest.TestCase):
     def test_each_quote_carries_source_and_both_timestamps(self):
         with _offline_adapters(), patch(
             "app.provider_adapters.EcbForexAdapter._get", side_effect=ProviderError("offline")
-        ), patch("app.provider_adapters.CoinGeckoCryptoAdapter._get_json",
+        ), patch("app.provider_adapters.BinanceCryptoAdapter._get_json",
                  side_effect=ProviderError("offline")), patch(
             "app.provider_adapters.IndiaEquitiesAdapter._get_json",
             side_effect=ProviderError("offline")):

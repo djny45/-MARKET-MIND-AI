@@ -79,6 +79,59 @@ class PromotionEngineTests(unittest.TestCase):
         self.assertEqual(get_skill_version("autohedge-agent-analysis"), "1.0.0")
         self.assertEqual(get_skill_version(self.reference_id, set()), "0.1.0")
 
+    def test_approve_first_of_two_proposals_leaves_second_untouched(self):
+        # Regression: decisions must replace the matched proposal, not the
+        # last element of the events list.
+        proposals = self.engine.generate_top_proposals(limit=2)
+        if len(proposals) < 2:
+            self.skipTest("need two reference candidates")
+        first, second = proposals[0], proposals[1]
+        self.engine.approve(first.id, "operator-1", "operator")
+        by_id = {p.id: p for p in self.engine.list_proposals()}
+        self.assertEqual(by_id[first.id].status, "approved")
+        self.assertEqual(by_id[second.id].status, "pending_review")
+
+    def _fake_engine(self):
+        catalog = {"ids": [], "issues": []}
+        reference = {"entries": [{"id": "skill-x"}], "issues": []}
+        return PromotionEngine(catalog_audit=catalog, reference_audit=reference), catalog, reference
+
+    def test_monitor_rolls_back_when_score_regresses(self):
+        engine, catalog, reference = self._fake_engine()
+        with patch("app.skill_promotion.PROMOTION_AUDIT_LOG", self.audit):
+            engine._audit_path = self.audit
+            proposal = engine.generate_proposal("skill-x")
+            engine.approve(proposal.id, "operator-1", "operator")
+            # Degrade: three integrity issues drop the score by 15.
+            reference["issues"] = [{"id": "skill-x"}] * 3
+            result = engine.monitor_promotions(score_drop_threshold=10)
+        self.assertEqual(result["approved_checked"], 1)
+        self.assertEqual(result["rolled_back_count"], 1)
+        self.assertEqual(result["rolled_back"][0]["proposal_id"], proposal.id)
+        self.assertEqual(engine.list_proposals()[0].status, "rejected")
+
+    def test_monitor_noop_without_regression_and_idempotent(self):
+        engine, catalog, reference = self._fake_engine()
+        with patch("app.skill_promotion.PROMOTION_AUDIT_LOG", self.audit):
+            engine._audit_path = self.audit
+            proposal = engine.generate_proposal("skill-x")
+            engine.approve(proposal.id, "operator-1", "operator")
+            clean = engine.monitor_promotions(score_drop_threshold=10)
+            self.assertEqual(clean["rolled_back_count"], 0)
+            self.assertEqual(engine.list_proposals()[0].status, "approved")
+            reference["entries"] = []  # status falls to retired
+            rolled = engine.monitor_promotions(score_drop_threshold=10)
+            self.assertEqual(rolled["rolled_back_count"], 1)
+            again = engine.monitor_promotions(score_drop_threshold=10)
+            self.assertEqual(again["approved_checked"], 0)
+            self.assertEqual(again["rolled_back_count"], 0)
+
+    def test_monitor_validates_threshold(self):
+        engine, _, _ = self._fake_engine()
+        for bad in (0, 51, True, "10"):
+            with self.assertRaises(ValueError):
+                engine.monitor_promotions(score_drop_threshold=bad)
+
 
 if __name__ == "__main__":
     unittest.main()

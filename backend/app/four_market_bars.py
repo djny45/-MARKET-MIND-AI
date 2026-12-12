@@ -247,6 +247,23 @@ def _coingecko_bars(symbol: str, interval: str, limit: int) -> MarketDataBatch:
     if not bars:
         raise IngestionError("CoinGecko returned no usable OHLC candles")
     bars.sort(key=lambda bar: bar.timestamp)
+    # CoinGecko's OHLC granularity is a function of the requested day window,
+    # not of our interval label. Refuse to relabel candles whose actual
+    # spacing does not match the requested interval (fail closed): a median
+    # delta is robust to occasional missing candles (gaps) in the series.
+    expected_seconds = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}[interval]
+    if len(bars) >= 2:
+        deltas = sorted(
+            int((later.timestamp - earlier.timestamp).total_seconds())
+            for earlier, later in zip(bars, bars[1:])
+        )
+        median_delta = deltas[len(deltas) // 2]
+        if median_delta != expected_seconds:
+            raise IngestionError(
+                f"CoinGecko returned candles spaced {median_delta}s apart but "
+                f"interval '{interval}' ({expected_seconds}s) was requested; "
+                "refusing to relabel provider candles as a different interval"
+            )
     bars = bars[-limit:]
     return MarketDataBatch(
         symbol=symbol.strip().upper(), interval=interval, status=DataStatus.HISTORICAL,

@@ -7,7 +7,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --import ./tests/ts-resolve.mjs --test tests/*.test.mjs src/lib/researchBars.test.ts"
   },
   "dependencies": {
     "dotenv": "17.3.1",

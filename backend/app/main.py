@@ -7,8 +7,8 @@ from .rate_limit import RateLimitMiddleware
 from .distributed_rate_limit import DistributedRateLimitMiddleware, client_key
 from . import login_guard
 from .env_validation import (
-    attested_data_sources, enforce_environment, trusted_proxy_settings,
-    validate_environment,
+    attested_data_sources, cors_origins, enforce_environment,
+    trusted_proxy_settings, validate_environment,
 )
 from .audit_events import audit_log, record_authorization_decision
 from .authorization import (
@@ -33,7 +33,7 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
-from .workflow import NODE_TYPES, execute_workflow
+from .workflow import execute_workflow
 from .workers import list_workers
 from .worker_runtime import worker_runtime_status
 from .worker_memory import append_memory, read_memory, recall_memory, review_learning_candidate, list_learning_candidates, recall_approved_learning_candidates, review_improvement_proposal, list_improvement_proposals
@@ -65,16 +65,12 @@ from .github_research_chunking import chunk_research_text
 from .github_research_quality import score_source_evidence
 from .github_research_review_bundle import build_review_bundle
 from .landing_page_builder import build_landing_page
-from .markets import market_catalog
-from .instruments import search_instruments
-from .instrument_master import search_instrument_master, sync_reference_catalogue, register_provider_identifier
 from .four_market_terminal import (
  cached_terminal_snapshot, clear_cache as clear_terminal_cache,
  summarize_terminal,
 )
 from .market_quotes import MARKET_GROUPS as TERMINAL_MARKET_GROUPS, freshness_legend
 from .provider_adapters import adapter_manifest
-from .pipeline import system_capabilities
 from .news import ingest_news
 from . import social_sources
 from pathlib import Path
@@ -97,7 +93,6 @@ from .four_market_bars import (
     interval_support as four_market_interval_support,
 )
 from .provider_policy import LIMITER as PROVIDER_LIMITER
-from .market_data_validation import validate_market_data_payload
 from . import market_store
 from .market_events import store_market_events, query_market_events
 from .market_event_quality import diagnose_market_events
@@ -123,7 +118,7 @@ from .historical_quality import build_historical_quality_diagnostics
 from .source_comparison import compare_source_observations
 from .research_export import build_research_evidence_bundle
 from .research_export_compare import compare_research_exports
-import json
+
 import os
 import uuid
 from fastapi.responses import Response
@@ -173,11 +168,9 @@ app.add_middleware(RateLimitMiddleware)
 app.add_middleware(DistributedRateLimitMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 # Keep browser origins explicit using a comma-separated allowlist.
-_frontend_origins = [
-    origin.strip().rstrip("/")
-    for origin in os.getenv("FRONTEND_ORIGINS", "http://localhost:5173").split(",")
-    if origin.strip()
-]
+# cors_origins drops any wildcard entry fail-closed: credentialed CORS must
+# never reflect arbitrary origins (validation reports wildcards separately).
+_frontend_origins = cors_origins()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_frontend_origins,
@@ -250,10 +243,6 @@ class ResearchOrchestrationRequest(BaseModel):
  evidence_claims: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
  citation_claims: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
  source_registry: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
-
-class ResearchSynthesisRequest(BaseModel):
- research: dict[str, Any]
-
 
 class ResearchQualityEvaluationRequest(BaseModel):
  draft: str = Field(min_length=1, max_length=20000)
@@ -419,14 +408,6 @@ class LiquidityProfileRequest(BaseModel):
 
 class WatchlistRequest(BaseModel):
  symbol: str = Field(min_length=1, max_length=32)
-
-
-class ProviderIdentifierRequest(BaseModel):
- instrument_id: str = Field(min_length=1, max_length=128)
- provider: str = Field(min_length=1, max_length=128)
- venue: str = Field(min_length=1, max_length=128)
- external_id: str = Field(min_length=1, max_length=128)
- identifier_type: str = Field(default="provider_symbol", min_length=1, max_length=128)
 
 
 class HistoricalCSVImportRequest(BaseModel):
@@ -817,12 +798,6 @@ def communication_flush(_principal: Any = Depends(require_user_role("operator"))
  return flush_queue()
 
 
-@app.get("/api/health")
-def health():
- return {"status":"ok","service":"market-mind-ai","mode":"research-only",
-  "paper_trading":False,"broker_execution":False}
-
-
 @app.get("/api/ops/status")
 def ops_status(_principal: Any = Depends(require_user_role("operator"))):
  """Report local operational health without secrets or host command execution.
@@ -961,16 +936,8 @@ def delete_watchlist_symbol(symbol: str):
  return {"deleted": True, "symbol": normalized}
 
 
-@app.get("/api/audit/events")
-def audit_events(symbol: str | None = None, interval: str | None = None, limit: int = 100):
- """List recent market-data ingestion audit events."""
- if symbol is not None and (not symbol.strip() or len(symbol) > 32):
-  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
- if interval is not None and (not interval.strip() or interval not in SUPPORTED_INTERVALS):
-  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
- if limit < 1 or limit > 500:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
- return market_store.get_audit_events(symbol, interval, limit)
+# GET /api/audit/events lives in app/market_audit_routes.py (extracted
+# without contract changes).
 
 
 @app.get("/api/security/audit-events")
@@ -1035,69 +1002,8 @@ class AutonomousResearchFixtureRequest(BaseModel):
  use_shared_ai: bool = False
 
 
-class MarketDataValidationRequest(BaseModel):
- payload: Any
-
-
-@app.post("/api/market-data/validate")
-def validate_market_data(request: MarketDataValidationRequest):
- """Return a structural validation report for a supplied market-data payload."""
- return validate_market_data_payload(request.payload)
-
-
-@app.get("/api/market-data/overview")
-def market_data_overview(limit: int = 200):
- """Summarize locally stored instrument and timeframe coverage."""
- if limit < 1 or limit > 500:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 500")
- return market_store.get_market_overview(limit)
-
-
-@app.get("/api/market-data/lineage")
-def market_data_lineage(symbol: str, interval: str = "1h", limit: int = 5000):
- """Summarize stored observations by source and status."""
- if not symbol.strip() or len(symbol) > 32:
-  raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
- if interval not in SUPPORTED_INTERVALS:
-  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
- if limit < 1 or limit > 5000:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 5000")
- return market_store.get_data_lineage(symbol, interval, limit)
-
-
-@app.get("/api/ready")
-def readiness():
- """Report whether required local storage is reachable, writable and not full."""
- database = market_store.database_readiness()
- storage = market_store.storage_headroom()
- # Fail closed: only an affirmatively healthy (``ok``) or warning (``low``)
- # storage probe keeps readiness green. ``critical`` and an unverifiable
- # ``unknown`` probe both mean the host cannot prove it has disk headroom, so
- # the service must not advertise itself as ready. ``unknown`` carries the
- # measured filesystem too, so an operator can see which volume failed.
- ready = database["status"] == "ready" and storage["status"] in {"ok", "low"}
- checks = {"database": database, "storage": storage}
- result = {
-  "status": "ready" if ready else "not_ready",
-  "service": "market-mind-ai",
-  "checks": checks,
-  # `paper_trading`/`broker_execution` are the stable execution-boundary
-  # contract: both stay False because no real order ever reaches a broker and
-  # no real money moves. The virtual simulation that is actually running is
-  # reported separately as `paper_trading_simulated`, and /api/health carries
-  # the live paper-engine state.
-  "execution": {
-   "paper_trading": False,
-   "broker_execution": False,
-   "paper_trading_simulated": True,
-   "real_money": False,
-  },
- }
- if not ready:
-  raise HTTPException(status_code=503, detail={
-   "status": "not_ready", "checks": checks,
-  })
- return result
+# /api/market-data/validate, /overview and /lineage live in
+# app/market_data_routes.py (extracted without contract changes).
 
 
 @app.get("/api/providers/status")
@@ -1182,13 +1088,30 @@ app.include_router(integration_router)
 app.include_router(skill_router)
 
 
-@app.get("/api/nodes")
-def nodes():
- return {"nodes":list(NODE_TYPES.values())}
-
 from .terminal_routes import router as terminal_router
 
 app.include_router(terminal_router)
+
+from .operational_routes import broker_connection_status
+from .operational_routes import router as operational_router
+
+app.include_router(operational_router)
+
+from .market_data_routes import router as market_data_router
+
+app.include_router(market_data_router)
+
+from .market_audit_routes import router as market_audit_router
+
+app.include_router(market_audit_router)
+
+from .registry_routes import router as registry_router
+
+app.include_router(registry_router)
+
+from .catalog_routes import router as catalog_router
+
+app.include_router(catalog_router)
 
 
 # ---- Exchange intelligence (extends the existing provider registry) -------
@@ -1631,33 +1554,8 @@ def intelligence_board():
  }
 
 
-@app.get("/api/brokers/status")
-def broker_connection_status():
- """Declare broker integration posture without storing or accepting secrets.
-
- Indian brokers require official credentials and approvals not present here.
- This endpoint only reports status and shows clearly labelled sample/historical
- data when no broker is connected. It never receives tokens or credentials.
- """
- return {
-  "brokers": [
-   {"name": name, "connection": "not_connected",
-    "credential_storage": "none", "backend_receives_credentials": False}
-   for name in ("fyers", "upstox", "angel_one", "dhan", "zerodha_kite")
-  ],
-  "mode": "sample_or_historical_data_only",
-  "live_broker_data_available": False,
-  "sample_data_labelled": True,
-  "broker_execution": False,
-  "real_money": False,
-  "note": (
-   "No broker credentials are sent to this backend, stored in shared agent "
-   "memory, logged, or exposed in frontend bundles. Broker APIs require "
-   "official authorization; no connector is enabled. Public NSE/BSE reference "
-   "data from the existing adapter remains clearly attributed."
-  ),
- }
-
+# GET /api/brokers/status lives in app/operational_routes.py; the board
+# route below still calls broker_connection_status() imported there.
 @app.post("/api/workers/{worker_id}/memory")
 def add_worker_memory(worker_id: str, request: WorkerMemoryRequest):
  """Append an evidence-linked research note to one registered worker profile."""
@@ -2458,49 +2356,9 @@ def analytical_agent_review_update_proposal(
   "auto_apply": False,
  }
 
-@app.get("/api/worker-registry")
-def worker_registry():
- """Return the versioned 550-profile registry manifest and integrity evaluation."""
- return {"manifest": registry_manifest(), "evaluation": evaluate_registry()}
-
-
-@app.get("/api/intelligence-core")
-def intelligence_core():
- """Report shared-core provider configuration without probing or loading a model."""
- try:
-  return intelligence_core_status()
- except IntelligenceCoreError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@app.get("/api/intelligence-core/health")
-def intelligence_core_health():
- """Bounded active provider health check; safe in offline/deterministic mode."""
- from .intelligence_core import check_provider_health
-
- return check_provider_health()
-
-
-
-@app.post("/api/intelligence-core/synthesize")
-def intelligence_core_synthesis(request: ResearchSynthesisRequest):
- """Run optional bounded synthesis on caller-supplied research JSON only."""
- try:
-  return synthesize_research(request.research)
- except IntelligenceCoreError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-@app.get("/api/worker-runtime")
-def worker_runtime():
- """Report specialist routing coverage and the actual inference/execution boundary."""
- return worker_runtime_status()
-
-
-@app.get("/api/workers")
-def workers(department: str | None = None, limit: int = 550):
- items=list_workers()
- if department: items=[w for w in items if w["department"]==department]
- return {"count":len(items[:max(1,min(limit,550))]),"workers":items[:max(1,min(limit,550))]}
+# /api/worker-registry, /api/intelligence-core(+health/synthesize),
+# /api/worker-runtime and /api/workers live in app/registry_routes.py
+# (extracted without contract changes).
 
 
 @app.post("/api/n8n/workflows/generate")
@@ -2596,47 +2454,9 @@ def create_agent_landing_page(worker_id: str, request: AgentLandingPageRequest):
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-@app.get("/api/markets")
-def markets():
- return market_catalog()
-
-@app.get("/api/system/capabilities")
-def capabilities():
- return system_capabilities()
-
-@app.get("/api/instruments")
-def instruments(q: str = "", market: str | None = None, market_group: str | None = None, limit: int = 30):
- """Search reference instruments by asset class and requested market domain."""
- if market_group is not None and market_group not in {"india", "us", "crypto", "forex"}:
-  raise HTTPException(status_code=400, detail="market_group must be one of india,us,crypto,forex")
- if limit < 1 or limit > 100:
-  raise HTTPException(status_code=400, detail="limit must be between 1 and 100")
- return search_instruments(q, market, limit, market_group)
-
-@app.get("/api/instrument-master")
-def instrument_master(q: str = "", market_group: str | None = None,
-                      market: str | None = None, limit: int = 50):
- """Search persistent multi-market reference metadata; no quote data is implied."""
- try:
-  sync_reference_catalogue()
-  return search_instrument_master(q, market_group, market, limit)
- except ValueError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@app.post("/api/instrument-master/identifiers")
-def add_provider_identifier(request: ProviderIdentifierRequest):
- """Register a provider-native identifier against a canonical instrument ID."""
- try:
-  sync_reference_catalogue()
-  return register_provider_identifier(
-   request.instrument_id, request.provider, request.venue,
-   request.external_id, request.identifier_type,
-  )
- except KeyError as exc:
-  raise HTTPException(status_code=404, detail=str(exc)) from exc
- except ValueError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
+# /api/markets, /api/system/capabilities, /api/instruments,
+# /api/instrument-master(+identifiers) live in app/catalog_routes.py
+# (extracted without contract changes).
 
 
 
@@ -2962,8 +2782,15 @@ async def fetch_yahoo_historical_data(
  """
  if not symbol.strip() or len(symbol.strip()) > 32:
   raise HTTPException(status_code=400, detail="symbol must contain 1 to 32 characters")
- if interval not in {"15m", "1h", "4h", "1d"}:
-  raise HTTPException(status_code=400, detail="interval must be one of 15m,1h,4h,1d")
+ # Yahoo exposes only native 15m/1h/1d intervals. Reject 4h here as a
+ # client error (400) before any provider call, instead of letting the
+ # adapter's rejection surface as a 502 provider failure. 1h candles are
+ # never relabelled as 4h.
+ if interval not in {"15m", "1h", "1d"}:
+  raise HTTPException(
+   status_code=400,
+   detail="interval must be one of 15m,1h,1d; 4h is not supported because Yahoo has no native 4h interval and 1h bars are never relabelled as 4h",
+  )
  if limit < 1 or limit > 5000:
   raise HTTPException(status_code=400, detail="limit must be between 1 and 5000")
  try:

@@ -227,5 +227,85 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
 
 
+class SharedLimitedJsonTests(unittest.TestCase):
+    """Characterization tests for the limited-JSON fetch seam.
+
+    macro_backups._get_json and public_data_backups._get_json must behave
+    identically (parsed payload, limiter routing, ProviderError taxonomy,
+    Retry-After surfacing) so the shared helper can replace both bodies
+    without behaviour change. Transport and limiter are mocked; no
+    network or pacing is involved.
+    """
+
+    def _run(self, module_get_json, urlopen_side_effect):
+        def passthrough(provider, key, fn):
+            return fn()
+
+        # Both seams delegate to public_data_backups.fetch_limited_json,
+        # whose transport is http_guard.open_no_redirect (redirects blocked);
+        # patch that seam, not urllib.request.urlopen (no longer called).
+        with patch("app.public_data_backups.open_no_redirect", side_effect=urlopen_side_effect), \
+                patch("app.provider_policy.LIMITER.call", side_effect=passthrough):
+            return module_get_json("unit-test-provider", "https://example.invalid/data")
+
+    def test_both_seams_parse_the_same_payload(self):
+        import app.macro_backups as macro
+        import app.public_data_backups as public
+
+        class _Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, _n):
+                return b'{"value": 42}'
+
+        for get_json in (public._get_json, macro._get_json):
+            result = self._run(get_json, lambda req, timeout=None: _Response())
+            self.assertEqual(result, {"value": 42})
+
+    def test_both_seams_surface_retry_after_as_provider_error(self):
+        import email.message
+        import urllib.error
+
+        import app.macro_backups as macro
+        import app.public_data_backups as public
+
+        headers = email.message.Message()
+        headers["Retry-After"] = "60"
+        error = urllib.error.HTTPError(
+            "https://example.invalid/data", 429, "Too Many Requests", headers, None,
+        )
+
+        def failing_urlopen(req, timeout=None):
+            raise error
+
+        for get_json in (public._get_json, macro._get_json):
+            with self.assertRaises(ProviderError) as caught:
+                self._run(get_json, failing_urlopen)
+            self.assertIn("429", str(caught.exception))
+            self.assertIn("Retry-After: 60", str(caught.exception))
+
+    def test_both_seams_reject_invalid_json_as_provider_error(self):
+        import app.macro_backups as macro
+        import app.public_data_backups as public
+
+        class _Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self, _n):
+                return b"not-json"
+
+        for get_json in (public._get_json, macro._get_json):
+            with self.assertRaises(ProviderError):
+                self._run(get_json, lambda req, timeout=None: _Response())
+
+
 if __name__ == "__main__":
     unittest.main()

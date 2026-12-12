@@ -47,6 +47,18 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [operatorToken, setOperatorToken] = useState(() => {
+    if (typeof window === "undefined") return "";
+    try {
+      return window.sessionStorage.getItem("mm-terminal-operator-token") ?? "";
+    } catch {
+      // Storage can be unavailable in hardened browser contexts.
+      return "";
+    }
+  });
+  // Typing edits a draft only; the stored/committed token changes on blur so
+  // partial keystrokes never reach sessionStorage or the proxy header.
+  const [operatorTokenDraft, setOperatorTokenDraft] = useState(operatorToken);
 
   const bars = useMemo(
     () => data.bars.filter((bar) => bar.symbol === symbol).sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)),
@@ -66,11 +78,13 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
     }
     setBusy(true);
     try {
+      const headers: Record<string, string> = { "content-type": "application/json" };
+      if (operatorToken.trim()) headers["x-terminal-operator-token"] = operatorToken.trim();
       const response = await fetch("/api/research/market-structure", {
         method: "POST",
         cache: "no-store",
         signal,
-        headers: { "content-type": "application/json" },
+        headers,
         body: JSON.stringify({
           high: bars.map((bar) => bar.high),
           low: bars.map((bar) => bar.low),
@@ -87,7 +101,7 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
     } finally {
       setBusy(false);
     }
-  }, [bars, data.enabled, data.available, data.detail, symbol]);
+  }, [bars, data.enabled, data.available, data.detail, symbol, operatorToken]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -108,17 +122,41 @@ export function MarketStructureResearchPanel({ data }: { data: ResearchBarsResul
           <h2 className="mt-1 font-mono text-sm tracking-[0.12em] text-ink uppercase">Market structure research</h2>
           <p className="mt-1 text-[10px] text-muted">Confirmed swings · BOS / CHoCH · three-bar fair-value gaps</p>
         </div>
-        <label className="font-mono text-[9px] text-muted">
-          Instrument
-          <select
-            aria-label="Market structure instrument"
-            value={symbol}
-            onChange={(event) => setSymbol(event.target.value)}
-            className="ml-2 rounded border border-line bg-carbon px-2 py-1 text-ink"
-          >
-            {SYMBOLS.map((item) => <option key={item} value={item}>{item}</option>)}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="font-mono text-[9px] text-muted">
+            Instrument
+            <select
+              aria-label="Market structure instrument"
+              value={symbol}
+              onChange={(event) => setSymbol(event.target.value)}
+              className="ml-2 rounded border border-line bg-carbon px-2 py-1 text-ink"
+            >
+              {SYMBOLS.map((item) => <option key={item} value={item}>{item}</option>)}
+            </select>
+          </label>
+          <label className="font-mono text-[9px] text-muted">
+            Operator token
+            <input
+              aria-label="Terminal operator token"
+              type="password"
+              autoComplete="off"
+              value={operatorTokenDraft}
+              onChange={(event) => setOperatorTokenDraft(event.target.value)}
+              onBlur={() => {
+                const value = operatorTokenDraft.trim();
+                setOperatorToken(value);
+                setOperatorTokenDraft(value);
+                try {
+                  window.sessionStorage.setItem("mm-terminal-operator-token", value);
+                } catch {
+                  // Keep the in-memory value when storage is unavailable.
+                }
+              }}
+              placeholder="required for secured proxy"
+              className="ml-2 w-40 rounded border border-line bg-carbon px-2 py-1 text-ink"
+            />
+          </label>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 border-y border-line/50 py-2 font-mono text-[9px] text-muted">

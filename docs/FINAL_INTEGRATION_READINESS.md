@@ -87,7 +87,9 @@ Verified from PR #180's `.env.example` and code; no secret values were read or
 changed. All relevant variables are unset in this environment:
 
 - `MARKET_MIND_HISTORY_API_URL` — approved Worker base URL, HTTPS only.
-- `MARKET_MIND_API_TOKEN` — bearer token matching the Worker `API_TOKEN`.
+- `MARKET_MIND_HISTORY_API_TOKEN` — dedicated bearer token matching the Worker
+  `API_TOKEN`; server-side only.
+- `MARKET_MIND_API_TOKEN` — FastAPI backend token only, not used by D1 reads.
 - `MARKET_MIND_INGEST_TOKEN` — separate server-side token for explicit POST.
 - `DATABASE_URL` — terminal PostgreSQL/Drizzle connection, distinct from D1.
 
@@ -117,15 +119,17 @@ isolated test record.
 A separate read-only audit completed after the main validation pass. Its
 findings refine, but do not overturn, the status above:
 
-- The current integration `researchBars.ts` is a **local SQLite** bridge using
-  `node:sqlite` and `MARKET_MIND_RESEARCH_DB`; it is not a D1 bridge. No tracked
+- The D1 bridge `researchBars.ts` reads stored historical observations through
+  the approved Worker and requires `MARKET_MIND_HISTORY_API_TOKEN`. It is not a
+  local SQLite bridge; `MARKET_MIND_RESEARCH_DB` is no longer used for terminal
+  history. No tracked
   Wrangler config, Worker source, D1 binding, database ID/name or
   `research_ohlcv_bars` DDL exists in any checked-out branch.
 - #180 contains #178 head, and both are based on a merge base that predates
   four later #177 commits. They must be rebased/retested as one stack.
-- Empty D1 reads are intentional and fail closed, but the client derives the
-  empty message after filtering bars and does not inspect the Worker `count`.
-  Therefore it cannot prove a physical zero-row table.
+- Empty D1 reads are intentional and fail closed. The client reports an empty
+  read with `upstreamFailure:false` only when no Worker request failed; it
+  cannot prove the whole table is empty and does not inspect the Worker `count`.
 - The POST ingestion route in #180 has token gating but no application-level
   rate limit or user/session authorization. Worker-side token validation and
   provider credentials are external and unverifiable locally.

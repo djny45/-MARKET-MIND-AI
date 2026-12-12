@@ -16,17 +16,13 @@ from __future__ import annotations
 
 import math
 import re
-import urllib.error
 import urllib.parse
-import urllib.request
-from .http_guard import open_no_redirect
 from datetime import datetime, timezone
 from typing import Any
 
-from .provider_adapters import USER_AGENT, ProviderError
-from .public_data_backups import register_backup_policies
+from .provider_adapters import ProviderError
+from .public_data_backups import fetch_limited_json
 
-_MAX_BYTES = 4_000_000
 _CODE = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 
 
@@ -39,36 +35,14 @@ def _finite(value: Any) -> float | None:
 
 
 def _get_json(provider: str, url: str) -> Any:
-    """Fetch JSON under the shared limiter. This is the single test seam."""
-    from .provider_policy import LIMITER
+    """Fetch JSON under the shared limiter. This is the single test seam.
 
-    register_backup_policies()
-
-    def call() -> Any:
-        request = urllib.request.Request(
-            url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
-        )
-        try:
-            with open_no_redirect(request, timeout=10) as response:
-                raw = response.read(_MAX_BYTES)
-        except urllib.error.HTTPError as exc:
-            detail = f"{provider} returned HTTP {exc.code}"
-            retry_after = exc.headers.get("Retry-After") if exc.headers else None
-            if retry_after:
-                detail += f" (Retry-After: {retry_after}s)"
-            raise ProviderError(detail) from exc
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            raise ProviderError(f"{provider} request failed: {exc}") from exc
-        try:
-            return raw.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise ProviderError(f"{provider} returned non-UTF-8 data") from exc
-    try:
-        import json
-
-        return json.loads(call())
-    except (json.JSONDecodeError, ValueError) as exc:
-        raise ProviderError(f"{provider} returned invalid JSON") from exc
+    Delegates to ``public_data_backups.fetch_limited_json`` — the bodies
+    were verified identical (timeout, byte cap, limiter routing,
+    ``ProviderError`` taxonomy, Retry-After surfacing) before this
+    consolidation; see ``SharedLimitedJsonTests``.
+    """
+    return fetch_limited_json(provider, url)
 
 
 def _validate(country: str, indicator: str, limit: int, *, country_len: tuple[int, int]) -> tuple[str, str]:

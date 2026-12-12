@@ -721,7 +721,9 @@ deterministic handlers/shared core. Nothing below is model-weight training.
   writers) + 4 new `test_skill_promotion.py` tests — local targeted run
   **92 tests OK** (incl. memory/ownership/feedback/staging/promotion-review
   suites); exact-SHA CI **SUCCESS** (run `48951871291`, Backend "Ran 1765
-  tests" = 1754 + 11 new).
+  tests" = 1754 + 11 new; first attempt's browser job failed at Playwright
+  Chromium install — Microsoft package mirror HTTP 403, tests never ran —
+  job rerun succeeded, run conclusion success, PR CLEAN).
 - **D. Remaining engineering work:** HTTP routes for `agent_config`
   (module-only this pass; ownership enforcement at API layer to follow the
   `worker_memory` pattern); wire `monitor_promotions` into the supervisor

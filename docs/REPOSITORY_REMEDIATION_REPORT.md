@@ -230,3 +230,69 @@ at different lines; #193 touches `main.py` at different lines from #189.
 Every “fixed/passed” claim above names the exact command and result from
 this session. Anything not listed in §7 was **not** run locally and must be
 confirmed by PR CI before merge. Nothing was merged or deployed.
+
+## 11. Phase 5 update (2026-12-12, later session)
+
+Recovery re-verified before any Phase 5 change: local checkout unchanged
+(`docs/record-benchmark-store-boundary` @ `ed96f3f0`, clean), `origin/main`
+unchanged at `6afaaa20`, and **PRs #188–#195 all OPEN, draft, MERGEABLE with
+every CI check SUCCESS** (Backend, Frontend, Docker Compose integration,
+Dependency audit, Trivy filesystem scan, Container image scan, Real browser
+responsive tests, Zulip notify). This report still exists only on PR #195's
+branch. Statuses below use NOT STARTED / INVESTIGATING / IMPLEMENTED /
+TESTED / PR OPEN / MERGED / VERIFIED. **Nothing has been merged or deployed;
+no PR below is MERGED or VERIFIED.**
+
+| # | Work item | Status | Evidence |
+|---|---|---|---|
+| 196 | Auth sessions fail closed when user removed (incl. last admin); credentialed-CORS wildcard dropped (`cors_origins`); strict mode requires valid users + an admin; Compose explicit `APP_ENV=development` | IMPLEMENTED / TESTED / PR OPEN | 37 auth/env tests OK; `docker compose config -q` valid. Auth-on-by-default for exposed deployments remains an operator decision (P0 posture unchanged deliberately: local defaults preserved, production strict gate applies when `APP_ENV=production`) |
+| 197 | 3D-terminal `refresh=true` ingestion gated by server-side operator token (`x-terminal-operator-token`); 403 fail-closed; read-only paths unchanged | IMPLEMENTED / TESTED / PR OPEN | `npm test` 8/8; build+tsc+eslint pass; live server: refresh=true → 403, refresh=false → 200 |
+| 198 | Yahoo `4h` rejected as 400 before provider call (was 502 after adapter rejection) | IMPLEMENTED / TESTED / PR OPEN | 36 provider/API tests OK |
+| 199 | CI dependency-audit read-only (`contents: read`); commit/push/re-dispatch step removed; replaced by fail-on-drift check; artifacts preserved | IMPLEMENTED / PR OPEN (CI proof pending on the PR itself) | Local regen drift = none on `6afaaa20`; YAML parses; no write/push/dispatch refs remain |
+| 200 | Versioned baseline adoption for `market_store` (`db_migrations.ensure_baseline`): legacy DB backed up before first write, repeat = no-op, too-new refused | IMPLEMENTED / TESTED / PR OPEN | 5 new + existing store tests = 12 OK. Other modules' tables still unversioned (follow-up) |
+| 201 | Schema parity fixture extracted (`scripts/fixtures/imported-schema.ts`); verifier no longer reads import tree. Snapshot **not** deleted (steps 2–3 follow separately) | IMPLEMENTED / TESTED / PR OPEN | Build OK; `verify-terminal.mjs` 26/26 PASS incl. parity |
+| 202 | Single canonical n8n drafts/reviews/imports DDL (`n8n_workflow_schema.py`) | IMPLEMENTED / TESTED / PR OPEN | 42 n8n tests OK; exactly one drafts DDL remains |
+| 203 | Extract `/api/health` + `/api/ready` → `operational_routes.py` (behavior verbatim; PR #193 rebases its fix onto it) | IMPLEMENTED / TESTED / PR OPEN | 27 tests OK (1 pre-existing skip); OpenAPI operation IDs unchanged |
+
+### 550-agent runtime — gate status (per `docs/550-AGENT-RUNTIME-GAP-AUDIT.md`)
+Implemented: registry/templates, shared-inference topology honestly labelled,
+durable queue + supervisor (`run_supervisor`, Compose `agent-supervisor`),
+worker-scoped memory, evidence/benchmark records, human-reviewed learning
+proposals. Partial: per-agent context isolation (namespaces exist; ownership
+enforcement on worker routes is selective — P2 from Phase 1 audit). Not
+started: independent model instances or measured isolation claims, evaluated
+learning loop with regression gates, capacity-proven concurrent execution.
+**No capability has been expanded or re-claimed in Phase 5; research-only
+boundary unchanged.**
+
+### Script classification (`scripts/`, 28 top-level files)
+- **CI-validated:** `deploy_check.sh`, `load_check.py`,
+  `check_harness_adapters.py`, `ci_zulip_notify.py`, `check_doc_links.py`
+  (via `test_doc_links` in the backend suite).
+- **Manual read-only/validation:** `config_preflight.py`,
+  `private_mode_check.py`, `ingress_gate_check.py`, `external_evidence.py`,
+  `host_recovery_plan.py`, `recovery_report.py`, `validate_four_market_*.py`.
+- **Manual, write/destructive-capable (never run against production
+  casually):** `backup_orchestrator.py`, `restore_orchestrator.py`,
+  `backup_scheduler.py`, `s3_offhost.py`, `dr_common.py` + `backup_crypto.py`
+  + `cloud_config.py` (libraries), `docker_volume_drill.py`,
+  `migration_rollback.py`, `service_restart_recovery.py`,
+  `install_schedule.py`, `live_market_feed.py` (writes the market store).
+- **Manual integration utilities:** `jupyter_dashboard_bridge.py`,
+  `setup_camofox_browser.sh`.
+- `scripts/host/*` remains host-specific (`/home/jovyan/...` paths, external
+  bootstrap) — INVESTIGATING; portable-env parameterization is follow-up.
+
+### Remaining Phase 5 blockers (explicit)
+1. Merge-order decisions (human): #188–#203 are independent drafts off
+   `6afaaa20`; suggested order #201 → #199 → snapshot-deletion PR, #203 →
+   #193 rebase, #190 before #159.
+2. Operator decisions: auth-on-by-default exposure posture; operator-token
+   provisioning for terminal refresh (PR #197 fail-closed until set).
+3. Follow-ups not started: snapshot deletion (step 3, after #199/#201 land);
+   versioned migrations for the other ~16 table-owning modules; further
+   `main.py` extractions (market-data, agents, auth domains); remaining
+   duplicate clusters (correlation, shadow, `_get_json`/`_connect`, three
+   ingestion stacks); coverage gates; SSRF redirect hardening on fixed-host
+   adapters; Commodities (silver/crude) provider coverage remains
+   quote-snapshot-only where unimplemented — never fabricated.

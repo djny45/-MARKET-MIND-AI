@@ -59,7 +59,9 @@ account tokens.
 
 Verify the migration reports `0001_research_ohlcv_bars.sql` as applied. The
 table must contain canonical UTC checks, finite OHLCV checks, provenance/status
-constraints and primary key `(symbol, interval, timestamp)`.
+constraints and primary key
+`(symbol, interval, timestamp, source)` (source-inclusive: different
+providers retain separate observations and cannot overwrite one another).
 
 ## 3. Configure secrets and deploy
 
@@ -323,3 +325,48 @@ Secret rollback:
 - Restore the previous Worker `API_TOKEN` only through the approved secret
   procedure; never print or commit either value.
 - Rotate the Vercel-side history token to match if it was changed.
+
+## 11. Worker-name/code mismatch findings (2026-12-12, read-only probes)
+
+The URL host segment is the **script name** in the Cloudflare account; the
+code identity string is whatever the deployed source returns. On
+2026-12-12 the approved host
+`https://market-mind-research-api.market-mind-research.workers.dev`
+therefore resolves to a script named `market-mind-research-api` whose
+deployed code is **not** PR #180's Worker:
+
+| Probe (GET, curl) | Deployed worker | PR #180 code |
+| --- | --- | --- |
+| `/health` no/wrong token | HTTP 200 `{"service":"market-mind-cloudflare-api","mode":"research_read_only","database":"configured"}` | 404 (no such route) |
+| `/api/terminal/five-market` no/wrong/empty token | HTTP 200, token ignored | 404 (no such route) |
+| `/api/skills` wrong token | HTTP 200, token ignored | 404 (no such route) |
+| `/api/terminal/research-bars?symbols=BTCUSD&interval=4h` no/wrong token | HTTP 400 `Unsupported crypto symbol or interval` (auth not consulted) | HTTP 401 `Unauthorized` (Bearer `API_TOKEN` required for GET and POST) |
+| `OPTIONS`/`HEAD` | HTTP 405 | GET/POST only on the one route |
+| Unknown path | HTTP 404 `Not found` | 404 |
+
+Conclusions:
+
+1. The deployed script is a legacy five-market/skills read-only worker
+   (`market-mind-cloudflare-api` in its own `/health` payload) occupying
+   the `market-mind-research-api` script name/URL. PR #180's `name =
+   "market-mind-research-api"` in `wrangler.toml` matches the URL, but
+   its code has never been deployed to that name.
+2. Local wrangler logs (`~/.config/.wrangler/logs`, 2026-12-08/09) prove
+   why: every `whoami` reported "not authenticated", every `d1` command
+   ran `--local`, and every `deploy` was `--dry-run`. No remote migration
+   or deployment was ever executed from this environment. The dry-run
+   binding label then read `RESEARCH_DB (market-mind-research-db)` while
+   the current `wrangler.toml` says `database_name = "marketmindai"` —
+   resolve which physical database exists via `d1 list/info` in the §10
+   preflight before applying anything.
+3. **HTTP 480:** not reproduced on any GET/OPTIONS/HEAD probe; the status
+   appears nowhere in this repository's code, and PR #180 returns 401
+   for missing/wrong Bearer tokens. Remaining plausible sources are the
+   legacy worker's POST auth path (not probed — production POSTs need
+   explicit approval) or an edge/proxy layer at observation time. Treat
+   any 480 as evidence of the legacy deployment, not of PR #180.
+4. Before deploying (§10), record the currently deployed script version
+   IDs (`wrangler deployments list` / versions) as the rollback target,
+   and re-check `/health` after deployment: PR #180 code has no `/health`
+   route, so a post-deploy 200 with `market-mind-cloudflare-api` means
+   the legacy script is still live.

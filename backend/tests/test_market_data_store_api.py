@@ -40,6 +40,16 @@ class MarketDataStoreApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
 
+    def test_reserved_fixture_source_is_rejected_as_invalid_even_when_attested(self):
+        with patch.dict(os.environ, {
+            "MARKET_MIND_ATTESTED_DATA_SOURCES": "synthetic-fixture",
+        }):
+            response = TestClient(app).post(
+                "/api/market-data/store", json=batch("live", "synthetic-fixture")
+            )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("reserved", response.text)
+
 
 if __name__ == "__main__":
     unittest.main()

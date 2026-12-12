@@ -31,7 +31,7 @@ class SupervisorTwoProcessRaceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             database = str(root / "race.db")
-            env = dict(os.environ, MARKET_MIND_DB=database, INTELLIGENCE_CORE_ENABLED="false")
+            env = dict(os.environ, MARKET_MIND_DB=database, INTELLIGENCE_CORE_ENABLED="false", MARKET_MIND_DAILY_CYCLE_ENABLED="false")
             with patch.dict(os.environ, env, clear=False):
                 task = enqueue_research_task("worker_001", "two-process race sample")
 

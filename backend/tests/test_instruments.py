@@ -23,7 +23,7 @@ class InstrumentSearchTests(unittest.TestCase):
         self.assertEqual(result["count"], 3)
 
     def test_four_market_groups_have_reference_instruments(self):
-        expected = {"india": "RELIANCE", "us": "AAPL", "crypto": "BTCUSD", "forex": "EURUSD"}
+        expected = {"india": "RELIANCE", "us": "AAPL", "crypto": "BTCUSD", "forex": "EURUSD", "commodities": "XAUUSD"}
         for group, symbol in expected.items():
             with self.subTest(group=group):
                 result = search_instruments("", market_group=group)
@@ -37,6 +37,42 @@ class InstrumentSearchTests(unittest.TestCase):
         self.assertEqual(item["instrument_type"], "spot_fx")
         self.assertEqual(item["metadata_status"], "reference_only")
         self.assertFalse(item["quotes_included"])
+
+    def test_commodity_instruments_expose_benchmark_and_units(self):
+        result = search_instruments("", market_group="commodities")
+        by_symbol = {item["symbol"]: item for item in result["instruments"]}
+        for symbol in ("XAUUSD", "XAGUSD", "WTI", "BRENT"):
+            self.assertIn(symbol, by_symbol)
+            self.assertTrue(by_symbol[symbol].get("price_unit"))
+            self.assertTrue(by_symbol[symbol].get("benchmark"))
+
+    def test_all_seven_commodity_references_keep_distinct_contract_identity(self):
+        result = search_instruments("", market_group="commodities", limit=100)
+        by_symbol = {item["symbol"]: item for item in result["instruments"]}
+        expected = {
+            "XAUUSD": ("spot_metal", "USD per troy ounce"),
+            "XAGUSD": ("spot_metal", "USD per troy ounce"),
+            "MCXGOLD": ("future", "INR per 10 grams"),
+            "MCXSILVER": ("future", "INR per kilogram"),
+            "MCXCRUDE": ("future", "INR per barrel"),
+            "WTI": ("commodity_reference", "USD per barrel"),
+            "BRENT": ("commodity_reference", "USD per barrel"),
+        }
+        self.assertEqual(set(expected), set(by_symbol) & set(expected))
+        for symbol, (instrument_type, price_unit) in expected.items():
+            with self.subTest(symbol=symbol):
+                item = by_symbol[symbol]
+                self.assertEqual(item["instrument_type"], instrument_type)
+                self.assertEqual(item["price_unit"], price_unit)
+                self.assertEqual(item["metadata_status"], "reference_only")
+                self.assertFalse(item["quotes_included"])
+                if instrument_type in {"future", "commodity_future"}:
+                    self.assertIn("contract month required", item["benchmark"])
+                elif instrument_type == "commodity_reference":
+                    self.assertIn("reference series", item["benchmark"])
+                    self.assertIn("not an exchange-traded futures contract", item["contract_class"])
+                else:
+                    self.assertIn("spot", item["benchmark"])
 
     def test_query_can_match_venue(self):
         result = search_instruments("NASDAQ", market_group="us")

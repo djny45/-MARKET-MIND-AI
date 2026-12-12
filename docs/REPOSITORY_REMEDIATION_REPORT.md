@@ -738,3 +738,26 @@ deterministic handlers/shared core. Nothing below is model-weight training.
   config versions + scheduled monitoring). Production readiness unchanged
   at **~40%**; repository remediation ~90%. No merge/deploy/secret action
   taken; stopped at approval gates.
+
+### Merge completion (2026-12-12, owner-approved publish)
+All 21 open PRs were merged to `main` in the documented sequence
+(#188, #191, #202, #200, #185, #190 → #192, #194, #186, #187 → #189,
+#198, #196, #203 → #193 (conflict resolved: readiness honesty applied in
+`operational_routes.py`, `399e1bdd`) → #201 (#199 auto-marked merged via
+#201) → #195 → #204 (retargeted to main) → #197 → #180 (conflicts resolved
+as the union contract: PR #180 D1/approved-host/POST-only ingestion +
+#197 operator gate on refresh and market-structure; `36c0ac75`)).
+Final `main` head at merge completion: `1c7915bc`; exact-SHA CI on
+`main` **SUCCESS** (run `48954936806`). No new branches or PRs were
+created; local branches/worktrees preserved.
+
+**Live-publish status:** merging to `main` is complete and CI-green.
+Cloudflare Worker deployment and remote D1 migration were **not**
+executed — this shell has no Cloudflare/Vercel credentials (verified:
+no tokens in env, wrangler unauthenticated), so they remain gated on the
+operator supplying `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` and
+executing checklist §10. If the Vercel project is Git-linked to this
+repo, pushes to `main` deploy the terminal automatically; that linkage
+cannot be verified from here. The deployed legacy Worker
+(`market-mind-cloudflare-api`) remains live until a credentialed
+`wrangler deploy` replaces it.

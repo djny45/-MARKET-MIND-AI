@@ -817,12 +817,6 @@ def communication_flush(_principal: Any = Depends(require_user_role("operator"))
  return flush_queue()
 
 
-@app.get("/api/health")
-def health():
- return {"status":"ok","service":"market-mind-ai","mode":"research-only",
-  "paper_trading":False,"broker_execution":False}
-
-
 @app.get("/api/ops/status")
 def ops_status(_principal: Any = Depends(require_user_role("operator"))):
  """Report local operational health without secrets or host command execution.
@@ -1065,41 +1059,6 @@ def market_data_lineage(symbol: str, interval: str = "1h", limit: int = 5000):
  return market_store.get_data_lineage(symbol, interval, limit)
 
 
-@app.get("/api/ready")
-def readiness():
- """Report whether required local storage is reachable, writable and not full."""
- database = market_store.database_readiness()
- storage = market_store.storage_headroom()
- # Fail closed: only an affirmatively healthy (``ok``) or warning (``low``)
- # storage probe keeps readiness green. ``critical`` and an unverifiable
- # ``unknown`` probe both mean the host cannot prove it has disk headroom, so
- # the service must not advertise itself as ready. ``unknown`` carries the
- # measured filesystem too, so an operator can see which volume failed.
- ready = database["status"] == "ready" and storage["status"] in {"ok", "low"}
- checks = {"database": database, "storage": storage}
- result = {
-  "status": "ready" if ready else "not_ready",
-  "service": "market-mind-ai",
-  "checks": checks,
-  # `paper_trading`/`broker_execution` are the stable execution-boundary
-  # contract: both stay False because no real order ever reaches a broker and
-  # no real money moves. The virtual simulation that is actually running is
-  # reported separately as `paper_trading_simulated`, and /api/health carries
-  # the live paper-engine state.
-  "execution": {
-   "paper_trading": False,
-   "broker_execution": False,
-   "paper_trading_simulated": True,
-   "real_money": False,
-  },
- }
- if not ready:
-  raise HTTPException(status_code=503, detail={
-   "status": "not_ready", "checks": checks,
-  })
- return result
-
-
 @app.get("/api/providers/status")
 def provider_status():
  """Describe implemented provider availability without implying live connectivity.
@@ -1189,6 +1148,10 @@ def nodes():
 from .terminal_routes import router as terminal_router
 
 app.include_router(terminal_router)
+
+from .operational_routes import router as operational_router
+
+app.include_router(operational_router)
 
 
 # ---- Exchange intelligence (extends the existing provider registry) -------

@@ -39,6 +39,7 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
+from .http_guard import open_no_redirect
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Iterable
@@ -52,32 +53,6 @@ MAX_RESPONSE_BYTES = 4_000_000
 
 class ProviderError(RuntimeError):
     """Raised for provider transport/parse failures; never leaks a URL secret."""
-
-
-class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Block every redirect from fixed-host provider endpoints.
-
-    A compromised or misconfigured upstream must not be able to bounce
-    this server (standard-library ``urlopen`` follows redirects by
-    default, copying headers — including the commodities adapter's API
-    key — to the redirect target) to an arbitrary or internal URL.
-    """
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: D102 - urllib hook
-        raise ProviderError(
-            f"provider redirect blocked (HTTP {code}); redirects are not "
-            "followed for fixed-host market-data endpoints"
-        )
-
-
-def open_no_redirect(request: urllib.request.Request, timeout: float):
-    """Open ``request`` with redirect following disabled (fail closed).
-
-    Every fixed-host market-data transport in this package goes through
-    here instead of ``urllib.request.urlopen``.
-    """
-    opener = urllib.request.build_opener(_NoRedirectHandler())
-    return opener.open(request, timeout=timeout)
 
 
 def _utc_now() -> datetime:
@@ -134,7 +109,7 @@ class _HttpAdapter:
             url, headers={"User-Agent": USER_AGENT, "Accept": accept}
         )
         try:
-            with open_no_redirect(request, self.timeout_seconds) as response:
+            with open_no_redirect(request, timeout=self.timeout_seconds) as response:
                 raw = response.read(MAX_RESPONSE_BYTES)
         except urllib.error.HTTPError as exc:
             # Surface the provider's own Retry-After so an operator can tell a
@@ -726,7 +701,7 @@ class CommoditiesAdapter(_HttpAdapter):
             },
         )
         try:
-            with open_no_redirect(request, self.timeout_seconds) as response:
+            with open_no_redirect(request, timeout=self.timeout_seconds) as response:
                 raw = response.read(MAX_RESPONSE_BYTES)
         except urllib.error.HTTPError as exc:
             retry_after = exc.headers.get("Retry-After") if exc.headers else None

@@ -91,14 +91,14 @@ class YahooFinanceAdapterTests(unittest.IsolatedAsyncioTestCase):
     def test_provider_redirects_are_blocked_and_not_followed(self):
         """Fixed-host transports must never follow redirects (SSRF guard).
 
-        A loopback server that 302s must produce ProviderError after a
+        A loopback server that 302s must raise RedirectBlocked after a
         single request — a followed redirect would hit the target path.
         """
         import threading
         import urllib.request
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-        from app.provider_adapters import ProviderError, open_no_redirect
+        from app.http_guard import RedirectBlocked, open_no_redirect
 
         hits = []
 
@@ -125,8 +125,8 @@ class YahooFinanceAdapterTests(unittest.IsolatedAsyncioTestCase):
                 f"http://127.0.0.1:{server.server_port}/start",
                 headers={"User-Agent": "test"},
             )
-            with self.assertRaises(ProviderError) as caught:
-                open_no_redirect(request, 5)
+            with self.assertRaises(RedirectBlocked) as caught:
+                open_no_redirect(request, timeout=5)
             self.assertIn("redirect blocked", str(caught.exception))
             self.assertEqual(hits, ["/start"])
         finally:

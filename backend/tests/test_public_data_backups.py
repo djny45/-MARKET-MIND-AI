@@ -238,12 +238,13 @@ class SharedLimitedJsonTests(unittest.TestCase):
     """
 
     def _run(self, module_get_json, urlopen_side_effect):
-        import urllib.request as _urllib_request
-
         def passthrough(provider, key, fn):
             return fn()
 
-        with patch.object(_urllib_request, "urlopen", side_effect=urlopen_side_effect), \
+        # Both seams delegate to public_data_backups.fetch_limited_json,
+        # whose transport is http_guard.open_no_redirect (redirects blocked);
+        # patch that seam, not urllib.request.urlopen (no longer called).
+        with patch("app.public_data_backups.open_no_redirect", side_effect=urlopen_side_effect), \
                 patch("app.provider_policy.LIMITER.call", side_effect=passthrough):
             return module_get_json("unit-test-provider", "https://example.invalid/data")
 

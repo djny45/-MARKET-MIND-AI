@@ -25,6 +25,7 @@ import math
 import urllib.error
 import urllib.parse
 import urllib.request
+from .http_guard import open_no_redirect
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
@@ -199,7 +200,7 @@ def _fetch(key: str) -> Any:
             url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
         )
         try:
-            with urllib.request.urlopen(request, timeout=8) as response:
+            with open_no_redirect(request, timeout=8) as response:
                 raw = response.read(2_000_000)
         except urllib.error.HTTPError as exc:
             retry_after = exc.headers.get("Retry-After") if exc.headers else None
@@ -230,7 +231,7 @@ def _hyperliquid_info(body: dict[str, Any], cache_key: str) -> Any:
             headers={"User-Agent": USER_AGENT, "Content-Type": "application/json"},
         )
         try:
-            with urllib.request.urlopen(request, timeout=8) as response:
+            with open_no_redirect(request, timeout=8) as response:
                 raw = response.read(2_000_000)
         except urllib.error.HTTPError as exc:
             raise ProviderError(f"hyperliquid-public returned HTTP {exc.code}") from exc

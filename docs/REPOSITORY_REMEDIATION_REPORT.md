@@ -405,3 +405,63 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   PR #180 code; production persistence unproven until an approved
   authenticated POST + GET read-back succeeds. Stop before any migration,
   secret change, deployment or production POST pending explicit approval.
+
+### Continuation pass (2026-12-12, later still — recovery + verification)
+- **Concurrent-work recovery completed:** the background agent's edits in
+  `/tmp/opencode/p5-terminal` (9 modified + 3 new files: read-only proxy
+  routes made node-testable via `Response.json`/relative imports, boundary
+  tests, env/README docs) were stable from 07:24 UTC with no separate agent
+  process; every diff was reviewed, one malformed README bullet fixed, and
+  the work committed on #197's existing branch as `e92b797e`. Local:
+  landing tests **21/21**, `tsc`, ESLint, `next build` clean. Exact-SHA CI
+  at `e92b797e` **SUCCESS** (run `48947849066`; Backend "Ran 1734 tests").
+  Worktree clean afterwards; nothing overwritten, reset, or stashed.
+- **PRs #188–#204 re-verified (exact-SHA):** all MERGEABLE/CLEAN with all
+  checks SUCCESS at their current heads — #188 `c12bc8e7`, #189 `e2d4ba5e`,
+  #190 `b81ba35e`, #191 `596adba1`, #192 `04d054a8`, #193 `7de78a72`,
+  #194 `e71893b1`, #195 `17fe567a`, #196 `893eeb3c`, #198 `4d497194`,
+  #199 `bf5779d6`, #200 `15e026c7`, #201 `203c07d3`, #202 `f0ae07ed`,
+  #204 `68fd5188` (docs-only, 2 checks). #182 is already MERGED
+  (2026-12-07); its local worktree is preserved/read-only. Dependency
+  order unchanged: #201 already contains #199's branch (landing #199 is a
+  no-op), #204 stacks on #195, #203 rebases onto #193's readiness change;
+  overlaps to sequence: `quality.yml` (#180 vs #199) and terminal
+  research-bars routes (#180 vs #197). Nothing merged.
+- **Production readiness (read-only probes, 2026-12-12):** PR #180 config
+  re-inspected — Worker `market-mind-research-api`, binding `RESEARCH_DB`,
+  database `marketmindai` (`af320e4a-…`), migration
+  `0001_research_ohlcv_bars.sql` with source-inclusive PK
+  `(symbol, interval, timestamp, source)`. Live probes confirm the deployed
+  Worker is still the old `market-mind-cloudflare-api`: unauthenticated
+  GETs return HTTP 200 (`/api/terminal/five-market`, `/api/skills`,
+  `/health`), and a wrong Bearer token is processed (400 validation, not
+  401) — i.e. fail-open reads, not PR #180 code. This shell has **no**
+  `wrangler`/`vercel` CLI and no `CLOUDFLARE_*`/`VERCEL_*` environment, so
+  remote D1 schema and migration history **cannot** be inspected here.
+  Exact requirement remains the checklist in
+  `docs/CLOUDFLARE-PRODUCTION-CHECKLIST.md` (Phase 5 branch): `whoami` →
+  `d1 list/info` → `migrations list --remote` → apply `0001` → set
+  `API_TOKEN` + `ALLOWED_INGESTION_SOURCES` secrets → deploy → verify
+  unauthenticated rejection, then one labelled-fixture POST + GET
+  read-back. Note: that checklist §2 still says PK
+  `(symbol, interval, timestamp)` — stale vs the source-inclusive
+  migration; do not "fix" the schema to match the checklist.
+- **`main.py` extraction continued (#203, new slice):** `GET
+  /api/audit/events` moved verbatim to `app/market_audit_routes.py`
+  (path/params/response/status codes preserved; operation ID
+  `audit_events_api_audit_events_get` regression-tested; `test_audit_api`
+  import repointed). Local targeted suites: **41 tests OK** (audit API,
+  new registration, operational/market-data registration, route-role
+  coverage, authorization). Pushed as `7c2daa26` on #203's existing
+  branch; exact-SHA CI **SUCCESS** (run `48947976533`; Backend "Ran 1746
+  tests" = 1743 + 3 new). Watchlist/security-audit routes were *not*
+  extracted — they depend on main.py ownership/auth helpers, so they are a
+  larger slice requiring helper extraction first.
+- **Estimates (evidence-based, this pass):** repository remediation
+  (draft stack #188–#204 + #180): ~85% — all heads green, only human
+  merge-order/approval and rebase sequencing remain. Production readiness:
+  ~40% — code, migration, tests and checklist are ready, but zero
+  production steps (auth, remote migration, secrets, deploy, read-back)
+  have been executed; the deployed Worker remains the old fail-open
+  service. Do not raise this estimate until the checklist is executed
+  under explicit approval.

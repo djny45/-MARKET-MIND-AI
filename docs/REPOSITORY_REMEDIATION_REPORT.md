@@ -388,7 +388,7 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   `refreshAuthorized` kept as a compatible alias; the panel supplies the
   header from a password field persisted only in `sessionStorage`.
   Local: landing tests 9/9, `tsc --noEmit` and ESLint clean. Exact-SHA CI
-  at `56e22d78` pending at time of writing — do not merge #197 until green.
+  at `56e22d78` subsequently **SUCCESS** (run `48945122073`, all jobs green).
 - **Production blockers unchanged:** no authorized Vercel/Cloudflare session
   in this shell; remote D1 migration/history/schema unverified and not
   applied; deployed Worker still runs the old fail-open read shape, not

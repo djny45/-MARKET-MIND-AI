@@ -111,16 +111,33 @@ test("an unavailable integration endpoint hides pills without failing the probe"
   }
 });
 
-test("an unhealthy backend never reports connected", async () => {
+test("an unhealthy backend with unreachable direct providers never reports connected", async () => {
   const payloads = backendPayloads({ "/api/health": { status: "degraded" } });
-  const restore = withFetch(async (url) =>
-    response(payloads[new URL(url).pathname]),
-  );
+  const restore = withFetch(async (url) => {
+    if (String(url).includes("data-api.binance.vision")) return response({}, 503);
+    return response(payloads[new URL(url).pathname]);
+  });
   try {
     const snapshot = await adapter.probeMarketMindBackend();
     assert.equal(snapshot.status, "unavailable");
-    assert.equal(snapshot.dataOrigin, "local-simulation");
+    assert.equal(snapshot.dataOrigin, "provider-unavailable");
     assert.equal(snapshot.integrations, undefined);
+  } finally {
+    restore();
+  }
+});
+
+test("unhealthy backend falls back to direct-provider status when public bridge is reachable", async () => {
+  const payloads = backendPayloads({ "/api/health": { ok: true, service: "legacy-worker" } });
+  const restore = withFetch(async (url) => {
+    if (String(url).includes("data-api.binance.vision")) return response({});
+    return response(payloads[new URL(url).pathname]);
+  });
+  try {
+    const snapshot = await adapter.probeMarketMindBackend();
+    assert.equal(snapshot.status, "direct");
+    assert.equal(snapshot.dataOrigin, "direct-public-providers");
+    assert.equal(snapshot.detail, "backend_unhealthy");
   } finally {
     restore();
   }
@@ -131,7 +148,7 @@ test("authentication failures are surfaced without inventing data", async () => 
   try {
     const snapshot = await adapter.probeMarketMindBackend();
     assert.equal(snapshot.status, "authentication_required");
-    assert.equal(snapshot.dataOrigin, "local-simulation");
+    assert.equal(snapshot.dataOrigin, "provider-unavailable");
   } finally {
     restore();
   }

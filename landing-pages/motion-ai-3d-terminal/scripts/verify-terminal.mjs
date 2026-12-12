@@ -116,7 +116,8 @@ async function main() {
     health.body?.dataOrigin === "provider-unavailable" && health.body?.agents?.ready === false);
   const backend = await json("/api/backend");
   check("optional backend probe responds", backend.status === 200);
-  check("backend status is explicit", ["disabled", "connected", "unavailable", "authentication_required"].includes(backend.body?.status));
+  check("backend status is explicit", ["disabled", "connected", "direct", "unavailable", "authentication_required"].includes(backend.body?.status));
+  check("backend never claims local simulation", backend.body?.dataOrigin !== "local-simulation");
 
   if (failures.length) { console.error(`\n${failures.length} check(s) failed.`); process.exit(1); }
   console.log("\nAll terminal provenance checks passed.");

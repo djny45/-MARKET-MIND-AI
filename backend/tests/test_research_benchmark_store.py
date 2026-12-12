@@ -27,6 +27,52 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
             retrieved = store.get(first_id)
             self.assertEqual(retrieved["result"], result)
 
+    def test_records_reject_update_and_delete(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "history.sqlite"
+            store = BenchmarkRecordStore(database)
+            record_id = store.save(benchmark_result())
+            import sqlite3
+            with sqlite3.connect(database) as connection:
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+                    connection.execute(
+                        "UPDATE research_benchmark_records SET record_json = ? WHERE record_id = ?",
+                        ("{}", record_id),
+                    )
+                with self.assertRaisesRegex(sqlite3.IntegrityError, "append-only"):
+                    connection.execute(
+                        "DELETE FROM research_benchmark_records WHERE record_id = ?",
+                        (record_id,),
+                    )
+            self.assertIsNotNone(store.get(record_id))
+            self.assertEqual(len(store.list_records()), 1)
+
+    def test_save_many_archives_batch_atomically_and_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = BenchmarkRecordStore(Path(directory) / "history.sqlite")
+            results = [benchmark_result("src-1"), benchmark_result("unknown")]
+            first_ids = store.save_many(results)
+            second_ids = store.save_many(results)
+            self.assertEqual(first_ids, second_ids)
+            self.assertEqual(len(store.list_records()), 2)
+            self.assertEqual(store.get(first_ids[0])["result"], results[0])
+            self.assertEqual(store.get(first_ids[1])["result"], results[1])
+
+    def test_save_many_rejects_empty_batch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = BenchmarkRecordStore(Path(directory) / "history.sqlite")
+            with self.assertRaisesRegex(ValueError, "non-empty list"):
+                store.save_many([])
+
+    def test_save_many_validation_failure_writes_no_partial_batch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = BenchmarkRecordStore(Path(directory) / "history.sqlite")
+            valid = benchmark_result("src-1")
+            invalid = {"benchmark_id": "invalid-without-required-fields"}
+            with self.assertRaisesRegex(ValueError, "benchmark_type"):
+                store.save_many([valid, invalid])
+            self.assertEqual(store.list_records(), [])
+
     def test_distinct_results_are_stored_separately(self):
         with tempfile.TemporaryDirectory() as directory:
             store = BenchmarkRecordStore(Path(directory) / "history.sqlite")
@@ -42,6 +88,7 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
             record_id = store.save(benchmark_result())
             import sqlite3
             with sqlite3.connect(database) as connection:
+                connection.execute("DROP TRIGGER research_benchmark_records_no_update")
                 connection.execute(
                     "UPDATE research_benchmark_records SET benchmark_id = ? WHERE record_id = ?",
                     ("tampered", record_id),
@@ -56,6 +103,7 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
             record_id = store.save(benchmark_result())
             import sqlite3
             with sqlite3.connect(database) as connection:
+                connection.execute("DROP TRIGGER research_benchmark_records_no_update")
                 connection.execute(
                     "UPDATE research_benchmark_records SET record_json = ? WHERE record_id = ?",
                     ("{broken", record_id),
@@ -71,6 +119,7 @@ class BenchmarkRecordStoreTests(unittest.TestCase):
             import json
             import sqlite3
             with sqlite3.connect(database) as connection:
+                connection.execute("DROP TRIGGER research_benchmark_records_no_update")
                 row = connection.execute(
                     "SELECT record_json FROM research_benchmark_records WHERE record_id = ?",
                     (record_id,),

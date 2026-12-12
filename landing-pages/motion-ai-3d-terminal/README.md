@@ -19,8 +19,22 @@ The terminal retains its 3D visual design and provides multi-market research pan
 - `DATABASE_URL`: optional PostgreSQL connection string. Database connectivity alone does not establish market-data provenance.
 - `MARKET_MIND_API_URL`: optional read-only research backend base URL.
 - `MARKET_MIND_API_TOKEN`: optional bearer token for the backend.
+- `TERMINAL_REFRESH_OPERATOR_TOKEN`: optional operator credential for
+  credentialed proxy actions (`x-terminal-operator-token` header). Required
+  for provider-ingestion refresh and, when the backend token is configured,
+  market-structure POST requests. If unset, those actions fail closed.
 - `MARKET_MIND_VERCEL_BYPASS`: optional server-side preview protection bypass for the backend probe.
 - `DATABASE_TIMEOUT_MS`: maximum database request duration.
+
+Read-only terminal proxies (`/api/five-market`, `/api/skills`,
+`/api/skills/[id]`, `/api/backend`, and `refresh=false` research bars) are
+intentionally public: they expose only fixed, allowlisted GET endpoints and
+never return the backend token. They do not accept caller-supplied upstream
+URLs. Credentialed actions are different: provider-ingestion refresh and the
+market-structure POST proxy require the operator credential whenever the
+terminal holds `MARKET_MIND_API_TOKEN`, so anonymous callers cannot spend that
+authority. The market-structure panel accepts the operator token for the
+current browser session only.
 
 Exocharts and Market Lab credentials are **backend-only** and are never set in
 this app: `EXOCHART_API_KEY` / `EXOCHARTS_API_KEY` and `MARKETLAB_API_KEY` /

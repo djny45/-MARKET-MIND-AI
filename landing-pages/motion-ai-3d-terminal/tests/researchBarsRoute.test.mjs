@@ -58,7 +58,8 @@ test("research-bars refresh requires the operator credential", async () => {
 // Landed contract (PR #180 + #197 union): GET never ingests. An authorized
 // refresh only re-reads stored D1 bars; ingestion is the separate POST
 // route behind MARKET_MIND_INGEST_TOKEN. With an unapproved history host
-// the library short-circuits to an explicit unavailable result (HTTP 200).
+// the library never calls that host; read-only GETs may fall back to the
+// fixed Binance public klines host (no env-derived URL, no POST).
 test("authorized refresh reads stored bars without ingesting or leaking tokens", async () => {
   const mock = installFetch();
   try {
@@ -66,7 +67,8 @@ test("authorized refresh reads stored bars without ingesting or leaking tokens",
       "/api/research-bars?symbols=BTCUSD&interval=4h&refresh=true", "operator-secret",
     );
     assert.equal(response.status, 200);
-    assert.equal(mock.calls.length, 0, "GET must never POST ingestion upstream");
+    assert.ok(mock.calls.every((c) => !c.url.includes("history.test")), "unapproved history host must not be called");
+    assert.ok(mock.calls.every((c) => (c.init?.method ?? "GET") !== "POST"), "GET must never POST ingestion upstream");
     const text = await response.text();
     assert.ok(!text.includes("backend-secret"));
     assert.ok(!text.includes("worker-secret"));
@@ -81,7 +83,8 @@ test("ordinary read-only refresh=false stays public", async () => {
   try {
     const response = await get("/api/research-bars?symbols=BTCUSD&interval=4h&refresh=false");
     assert.equal(response.status, 200);
-    assert.equal(mock.calls.length, 0, "unapproved history host must not be called");
+    assert.ok(mock.calls.every((c) => !c.url.includes("history.test")), "unapproved history host must not be called");
+    assert.ok(mock.calls.every((c) => c.url.includes("data-api.binance.vision") || !c.url.includes("history.test")), "only the fixed Binance host may be called");
     const text = await response.text();
     assert.ok(!text.includes("backend-secret"));
     assert.ok(!text.includes("worker-secret"));

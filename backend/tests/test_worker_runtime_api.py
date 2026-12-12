@@ -1,6 +1,6 @@
 import unittest
 
-from app.main import worker_runtime
+from app.registry_routes import worker_runtime
 
 
 class WorkerRuntimeApiTests(unittest.TestCase):

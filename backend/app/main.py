@@ -250,10 +250,6 @@ class ResearchOrchestrationRequest(BaseModel):
  citation_claims: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
  source_registry: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
 
-class ResearchSynthesisRequest(BaseModel):
- research: dict[str, Any]
-
-
 class ResearchQualityEvaluationRequest(BaseModel):
  draft: str = Field(min_length=1, max_length=20000)
  claims: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
@@ -1125,6 +1121,10 @@ app.include_router(market_data_router)
 from .market_audit_routes import router as market_audit_router
 
 app.include_router(market_audit_router)
+
+from .registry_routes import router as registry_router
+
+app.include_router(registry_router)
 
 
 # ---- Exchange intelligence (extends the existing provider registry) -------
@@ -2394,49 +2394,9 @@ def analytical_agent_review_update_proposal(
   "auto_apply": False,
  }
 
-@app.get("/api/worker-registry")
-def worker_registry():
- """Return the versioned 550-profile registry manifest and integrity evaluation."""
- return {"manifest": registry_manifest(), "evaluation": evaluate_registry()}
-
-
-@app.get("/api/intelligence-core")
-def intelligence_core():
- """Report shared-core provider configuration without probing or loading a model."""
- try:
-  return intelligence_core_status()
- except IntelligenceCoreError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@app.get("/api/intelligence-core/health")
-def intelligence_core_health():
- """Bounded active provider health check; safe in offline/deterministic mode."""
- from .intelligence_core import check_provider_health
-
- return check_provider_health()
-
-
-
-@app.post("/api/intelligence-core/synthesize")
-def intelligence_core_synthesis(request: ResearchSynthesisRequest):
- """Run optional bounded synthesis on caller-supplied research JSON only."""
- try:
-  return synthesize_research(request.research)
- except IntelligenceCoreError as exc:
-  raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-@app.get("/api/worker-runtime")
-def worker_runtime():
- """Report specialist routing coverage and the actual inference/execution boundary."""
- return worker_runtime_status()
-
-
-@app.get("/api/workers")
-def workers(department: str | None = None, limit: int = 550):
- items=list_workers()
- if department: items=[w for w in items if w["department"]==department]
- return {"count":len(items[:max(1,min(limit,550))]),"workers":items[:max(1,min(limit,550))]}
+# /api/worker-registry, /api/intelligence-core(+health/synthesize),
+# /api/worker-runtime and /api/workers live in app/registry_routes.py
+# (extracted without contract changes).
 
 
 @app.post("/api/n8n/workflows/generate")

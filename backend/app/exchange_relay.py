@@ -24,7 +24,7 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any
 
-from .provider_adapters import ProviderError, USER_AGENT
+from .provider_adapters import ProviderError, USER_AGENT, open_no_redirect
 from .provider_policy import LIMITER
 
 ALLOWED_HOST = "www.okx.com"
@@ -89,7 +89,7 @@ def _raw_fetch(url: str) -> dict[str, Any]:
         url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
     )
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with open_no_redirect(request, timeout=TIMEOUT_SECONDS) as response:
             raw = response.read(MAX_RESPONSE_BYTES)
     except urllib.error.HTTPError as exc:
         retry_after = exc.headers.get("Retry-After") if exc.headers else None

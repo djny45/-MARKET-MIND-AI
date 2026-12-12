@@ -31,7 +31,7 @@ from typing import Any, Callable
 
 from .market_data import DataStatus
 from .market_quotes import MarketQuote, unavailable_quote
-from .provider_adapters import ProviderCapability, ProviderError, USER_AGENT
+from .provider_adapters import ProviderCapability, ProviderError, USER_AGENT, open_no_redirect
 
 CAPABILITIES: dict[str, ProviderCapability] = {
     "okx-public": ProviderCapability(
@@ -199,7 +199,7 @@ def _fetch(key: str) -> Any:
             url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
         )
         try:
-            with urllib.request.urlopen(request, timeout=8) as response:
+            with open_no_redirect(request, timeout=8) as response:
                 raw = response.read(2_000_000)
         except urllib.error.HTTPError as exc:
             retry_after = exc.headers.get("Retry-After") if exc.headers else None
@@ -230,7 +230,7 @@ def _hyperliquid_info(body: dict[str, Any], cache_key: str) -> Any:
             headers={"User-Agent": USER_AGENT, "Content-Type": "application/json"},
         )
         try:
-            with urllib.request.urlopen(request, timeout=8) as response:
+            with open_no_redirect(request, timeout=8) as response:
                 raw = response.read(2_000_000)
         except urllib.error.HTTPError as exc:
             raise ProviderError(f"hyperliquid-public returned HTTP {exc.code}") from exc

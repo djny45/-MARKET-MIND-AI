@@ -32,7 +32,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from .market_data import DataStatus, MarketDataBatch, OHLCVBar
-from .provider_adapters import USER_AGENT, ProviderError
+from .provider_adapters import USER_AGENT, ProviderError, open_no_redirect
 
 _MAX_BYTES = 4_000_000
 
@@ -235,7 +235,7 @@ def fetch_limited_json(provider: str, url: str, *, accept: str = "application/js
             url, headers={"User-Agent": USER_AGENT, "Accept": accept}
         )
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            with open_no_redirect(request, timeout=10) as response:
                 raw = response.read(_MAX_BYTES)
         except urllib.error.HTTPError as exc:
             detail = f"{provider} returned HTTP {exc.code}"
@@ -524,7 +524,7 @@ def _probe_one(source: BackupSource, timeout: float) -> dict[str, Any]:
         headers={"User-Agent": USER_AGENT, "Accept": "*/*"},
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with open_no_redirect(request, timeout=timeout) as response:
             response.read(512)
             return {
                 "name": source.name, "category": source.category,

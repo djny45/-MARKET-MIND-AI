@@ -18,6 +18,7 @@ from datetime import date, datetime, timezone
 from typing import Optional
 
 from .market_data import DataStatus, MarketDataBatch, OHLCVBar
+from .provider_adapters import open_no_redirect
 
 
 class StooqAdapter:
@@ -70,7 +71,7 @@ class StooqAdapter:
             url, headers={"User-Agent": "MARKET-MIND-AI historical research adapter/1.0"}
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+            with open_no_redirect(request, timeout=self.timeout_seconds) as response:
                 raw = response.read(8_000_000)
         except urllib.error.HTTPError as exc:
             raise RuntimeError(f"Stooq returned HTTP {exc.code}") from exc

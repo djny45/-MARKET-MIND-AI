@@ -296,7 +296,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
                   className="h-1.5 w-1.5 rounded-full"
                   style={{
                     background:
-                      backend?.status === "connected"
+                      (backend?.status === "connected" || backend?.status === "direct")
                         ? "#5fe6a6"
                         : backend?.status === "disabled"
                           ? "#7d8994"

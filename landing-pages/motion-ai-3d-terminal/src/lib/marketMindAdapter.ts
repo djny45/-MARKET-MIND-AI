@@ -12,6 +12,7 @@
 export type BackendStatus =
   | "disabled"
   | "connected"
+  | "direct"
   | "unavailable"
   | "authentication_required";
 
@@ -33,7 +34,7 @@ export type BackendSnapshot = {
   workers?: number;
   providers?: string[];
   integrations?: IntegrationKeyStatus[];
-  dataOrigin: "market-mind-backend" | "local-simulation";
+  dataOrigin: "market-mind-backend" | "direct-public-providers" | "provider-unavailable";
 };
 
 const TIMEOUT_MS = Number(process.env.MARKET_MIND_API_TIMEOUT_MS ?? 5000);
@@ -76,11 +77,37 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
 }
 
+/** Keyless reachability probe for the direct public-provider bridge. */
+async function probeDirectProviders(signal?: AbortSignal): Promise<boolean> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  const forward = () => controller.abort();
+  signal?.addEventListener("abort", forward, { once: true });
+  try {
+    const response = await fetch("https://data-api.binance.vision/api/v3/ping", {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+    });
+    return response.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", forward);
+  }
+}
+
 /** Read-only health + inventory probe with bounded timeout and honest status. */
 export async function probeMarketMindBackend(signal?: AbortSignal): Promise<BackendSnapshot> {
   const checkedAt = new Date().toISOString();
   if (!isBackendConfigured()) {
-    return { status: "disabled", checkedAt, dataOrigin: "local-simulation" };
+    // No backend configured: the direct public-provider bridge is the
+    // data source when reachable; otherwise honestly disabled.
+    return (await probeDirectProviders(signal))
+      ? { status: "direct", checkedAt, dataOrigin: "direct-public-providers" }
+      : { status: "disabled", checkedAt, dataOrigin: "provider-unavailable" };
   }
   try {
     const health = asRecord(await getJson("/api/health", signal));
@@ -131,6 +158,12 @@ export async function probeMarketMindBackend(signal?: AbortSignal): Promise<Back
     const message = error instanceof Error ? error.message : "unknown";
     const status: BackendStatus =
       message === "authentication_required" ? "authentication_required" : "unavailable";
-    return { status, detail: message.slice(0, 120), checkedAt, dataOrigin: "local-simulation" };
+    // Backend unreachable/unhealthy (e.g. legacy Worker 405/health shape):
+    // the direct public-provider bridge may still be serving verified
+    // quotes, so report that honestly instead of a blanket unavailable.
+    if (await probeDirectProviders(signal)) {
+      return { status: "direct", detail: message.slice(0, 120), checkedAt, dataOrigin: "direct-public-providers" };
+    }
+    return { status, detail: message.slice(0, 120), checkedAt, dataOrigin: "provider-unavailable" };
   }
 }

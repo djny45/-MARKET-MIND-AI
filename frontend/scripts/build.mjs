@@ -15,7 +15,7 @@ await build({
   entryPoints: ['src/main.tsx'],
   bundle: true,
   minify: true,
-  sourcemap: true,
+  sourcemap: false,
   format: 'esm',
   target: ['es2020'],
   outdir: `${outdir}/assets`,

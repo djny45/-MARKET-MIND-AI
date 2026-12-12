@@ -120,6 +120,42 @@ class DbMigrationBaselineTests(unittest.TestCase):
         self.assertEqual(read_rows(self.db), [LEGACY_ROW])
         self.assertEqual(self.backups(), [])
 
+    def test_worker_memory_connect_adopts_legacy_database(self):
+        """Shared-file adoption: worker_memory-first legacy DBs get backed up."""
+        connection = sqlite3.connect(self.db)
+        try:
+            connection.execute("""
+                CREATE TABLE worker_memory (
+                    memory_id TEXT PRIMARY KEY, worker_id TEXT NOT NULL,
+                    memory_type TEXT NOT NULL, created_at TEXT NOT NULL,
+                    source_refs_json TEXT NOT NULL, quality_status TEXT NOT NULL,
+                    content_json TEXT NOT NULL
+                )
+            """)
+            connection.execute(
+                "INSERT INTO worker_memory VALUES (?,?,?,?,?,?,?)",
+                ("m1", "worker_001", "observation", "2026-01-01T00:00:00+00:00",
+                 "[]", "unverified", '{"note": "legacy"}'),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        import os
+        from unittest.mock import patch
+
+        from app import worker_memory
+
+        with patch.dict(os.environ, {"MARKET_MIND_DB": str(self.db)}):
+            db = worker_memory._connect()
+            try:
+                rows = db.execute("SELECT memory_id FROM worker_memory").fetchall()
+            finally:
+                db.close()
+        self.assertEqual([row[0] for row in rows], ["m1"])
+        self.assertEqual(recorded_versions(self.db), [1])
+        self.assertEqual(len(self.backups()), 1)
+
     def test_market_store_connect_adopts_legacy_database(self):
         """End-to-end: the store path triggers adoption + backup automatically."""
         create_legacy_db(self.db)

@@ -21,10 +21,11 @@ copy the ``<db>.bak-v<from>-<timestamp>`` file back over the database
 file. The backup is a complete, consistent snapshot taken before any
 migration write.
 
-Scope: this governs ``market_store``'s schema only. The other modules
-that create their own tables (worker memory, workspace, auth, …) keep
-their existing idempotent DDL for now; adopting them into versioned
-migrations is tracked as follow-up work in
+Scope: adopted so far are ``market_store`` and ``worker_memory`` (both
+share the one ``MARKET_MIND_DB`` file; whichever connects first to a
+legacy database backs it up and records v1). The remaining modules
+that create their own tables (workspace, auth, …) keep their existing
+idempotent DDL for now; adopting them is tracked as follow-up work in
 ``docs/REPOSITORY_REMEDIATION_REPORT.md``. Nothing here drops or
 rewrites existing tables or rows.
 """

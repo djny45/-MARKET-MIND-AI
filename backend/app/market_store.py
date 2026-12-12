@@ -5,7 +5,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
-from . import sqlite_tuning
+from . import db_migrations, sqlite_tuning
 
 from .market_data import MarketDataBatch
 
@@ -17,6 +17,10 @@ def _database_path() -> Path:
 
 
 def _connect():
+    # Versioned baseline adoption (with pre-change backup for legacy
+    # databases) runs before any table DDL. Idempotent and a no-op once
+    # version 1 is recorded; see app/db_migrations.py.
+    db_migrations.ensure_baseline(_database_path())
     connection = sqlite_tuning.connect(_database_path(), timeout=10)
     connection.row_factory = sqlite3.Row
     connection.execute("""
@@ -169,24 +173,69 @@ def _disk_min_free_bytes() -> int:
     return max(1, megabytes) * 1024 * 1024
 
 
+def _filesystem_identity(path: Path) -> dict:
+    """Identify the filesystem that holds ``path`` without exposing the path.
+
+    Readiness must name the volume that is actually short of space (Cloud Shell
+    keeps ``/home`` on a small persistent disk while ``/`` lives on a much
+    larger overlay). Walk up to the mount point and report it together with the
+    device number, so a 503 points an operator at the right filesystem.
+    """
+    resolved = path.resolve()
+    stat = resolved.stat()
+    mount_point = resolved
+    while mount_point != mount_point.parent:
+        parent = mount_point.parent
+        try:
+            if parent.stat().st_dev != stat.st_dev:
+                break
+        except OSError:
+            break
+        mount_point = parent
+    return {
+        "mount_point": str(mount_point),
+        "device": f"{os.major(stat.st_dev)}:{os.minor(stat.st_dev)}",
+    }
+
+
 def storage_headroom() -> dict:
     """Report free space on the database volume without revealing its path.
 
     Readiness has to be able to say "this host is running out of disk": a full
     volume fails every write while a read-only probe still looks healthy.
+
+    The warning threshold defaults to 512 MiB and the critical threshold to a
+    quarter of it (128 MiB); both are reported so an operator can see exactly
+    which limit fired. ``filesystem`` names the mount point and device that are
+    measured, not the database path.
     """
+    target = _database_path().parent
     try:
-        usage = shutil.disk_usage(_database_path().parent)
+        filesystem = _filesystem_identity(target)
+    except OSError:
+        filesystem = {"mount_point": None, "device": None}
+    try:
+        usage = shutil.disk_usage(target)
     except OSError as exc:
-        return {"status": "unknown", "error": type(exc).__name__}
+        return {"status": "unknown", "error": type(exc).__name__, "filesystem": filesystem}
     threshold = _disk_min_free_bytes()
-    if usage.free < threshold // 4:
+    critical_threshold = threshold // 4
+    if usage.free < critical_threshold:
         status = "critical"
     elif usage.free < threshold:
         status = "low"
     else:
         status = "ok"
-    return {"status": status, "free_bytes": usage.free, "threshold_bytes": threshold}
+    return {
+        "status": status,
+        "free_bytes": usage.free,
+        "used_bytes": usage.used,
+        "total_bytes": usage.total,
+        "used_percent": round(usage.used / usage.total * 100, 1) if usage.total else None,
+        "threshold_bytes": threshold,
+        "critical_threshold_bytes": critical_threshold,
+        "filesystem": filesystem,
+    }
 
 
 def database_readiness() -> dict:

@@ -99,3 +99,64 @@ The JSON output is a collection of independent reports, not a pooled score or
 instrument ranking. The batch runner is research-only; it does not generate
 trade signals, recommend instruments, or place orders. Retain the per-symbol
 SHA-256 dataset fingerprint because data providers can revise historical data.
+
+## 7. Verified implementation boundaries (2026-12-05)
+
+These statements reflect the code on `integration/recovery-2026-12-05` and are
+not aspirational. Evidence is recorded in `docs/EXECUTION_LOG.md`.
+
+### Canonical quote contract
+
+`backend/app/market_quotes.py::MarketQuote` is the single authoritative quote
+boundary used by `provider_adapters.py`, `four_market_terminal.py` and
+`exchange_intelligence.py`. It enforces:
+
+- `LIVE`/`DELAYED` only from operator-attested sources.
+- `SYNTHETIC` only from the reserved `synthetic-fixture` source.
+- `UNAVAILABLE` is always valid and must include a reason and no bid/ask.
+- Separate event time (`timestamp`) and ingestion time (`retrieved_at`), both
+  timezone-aware, plus optional IANA `exchange_timezone`.
+- Explicit `source`, serialized `provider` alias, `quote_type`, `status`,
+  `status_label`, `age_seconds`, `stale` and `max_age_seconds`.
+
+The `/api/terminal/four-market` and `/api/terminal/five-market` payloads carry
+these fields for every quote. No generated candle, synthetic price or volume
+reaches those routes; absence is reported as `UNAVAILABLE`.
+
+### Agent identity and execution
+
+The 550 terminal profiles are generated research contexts over one configured
+model, not 550 independently intelligent agents. `worker_runtime.py` documents
+that the queue executes tasks through the configured intelligence provider.
+The terminal labels generated profiles, generated accuracy, generated P&L and
+generated signals explicitly. Task lifecycle state is read from durable queue
+records, not from visual activity.
+
+### Storage ownership
+
+| Data | Current owner |
+| --- | --- |
+| Market observations and OHLCV | SQLite `MARKET_MIND_DB`; `market_store.py`, `four_market_bars.py` |
+| Research results and evidence | `research_*` modules and append-only benchmark records |
+| Agent tasks and leases | `worker_registry.py`, `worker_runtime.py`, durable queue |
+| Agent memory | `worker_memory.py` with ownership guards |
+| Audit events | `audit_events.py`, `audit_jsonl.py`, `audit_integrity.py` |
+| Terminal snapshot schema | `landing-pages/motion-ai-3d-terminal/src/db/schema.ts` (Drizzle/PostgreSQL); imported copy is a reference snapshot |
+
+Cloudflare D1 bridges remain external and unproven in this checkout; they are
+not part of the verified storage path.
+
+### Runtime and dependencies
+
+FastAPI 0.165.1 with `opentelemetry-api>=1.20,<1.46` is required because FastAPI
+calls `_logs.get_logger` with three positional arguments; OpenTelemetry 1.46.0
+made them keyword-only. The regression gate is
+`backend/tests/test_opentelemetry_compatibility.py`. Fresh installs resolve
+`opentelemetry-api 1.45.3`; FastAPI, Starlette and Uvicorn remain unchanged.
+
+### Terminal presentation
+
+The 3D shader scene and research engine are preserved. Generated agent
+telemetry is disclosed in panel labels; no live-market, live-signal or
+measured-performance claim is made from the demo snapshot. Provider status,
+timestamps and freshness come from validated backend payloads.

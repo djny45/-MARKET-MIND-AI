@@ -387,8 +387,11 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   `operatorGate.ts` exports the shared `operatorAuthorized` gate with
   `refreshAuthorized` kept as a compatible alias; the panel supplies the
   header from a password field persisted only in `sessionStorage`.
-  Local: landing tests 9/9, `tsc --noEmit` and ESLint clean. Exact-SHA CI
-  at `56e22d78` subsequently **SUCCESS** (run `48945122073`, all jobs green).
+  Local: landing tests 9/9, `tsc --noEmit`, ESLint and `next build` clean.
+  Exact-SHA CI at `56e22d78` **SUCCESS** (run `48945122073`, all jobs
+  green); a follow-up blur-commit draft-token refinement (`615a5bad`,
+  prod build verified locally) superseded it — CI at `615a5bad` pending at
+  time of writing, do not merge #197 until green.
 - **Production blockers unchanged:** no authorized Vercel/Cloudflare session
   in this shell; remote D1 migration/history/schema unverified and not
   applied; deployed Worker still runs the old fail-open read shape, not

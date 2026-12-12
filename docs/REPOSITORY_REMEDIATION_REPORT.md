@@ -309,9 +309,20 @@ the session final status (`/tmp/MARKET_MIND_FINAL_STATUS.md`, local only).
   flagged raw `sqlite3.connect` in new `db_migrations.py` (1,739 tests ran,
   1 failure). Fixed by routing the backup destination through
   `sqlite_tuning.connect` (local: 19 tests OK), pushed as `6795d768`;
-  CI rerun pending at snapshot time.
-- **#203:** Backend check still **pending** (all other checks SUCCESS).
-- **#204** (this report, stacked on #195): no quality checks reported yet.
+  **rerun subsequently ALL SUCCESS** (verified 2026-12-12 later pass).
+- **#203:** Backend initially pending, then **FAILED** — existing
+  `test_service_status` imports `readiness` from `app.main` (missed by the
+  extraction's targeted local runs). Fixed on the same branch by pointing
+  the import at `app.operational_routes` (local: 46 tests OK), pushed as
+  `9b5c264d`; CI rerun pending at final snapshot.
+- **#199 update:** snapshot retirement **step 2** added on the same branch
+  (`bf5779d6`) — import-snapshot audit step, its diagnostics/artifact
+  entries, and its lockfile drift path removed; job stays read-only.
+  Step 3 (deleting the import tree) waits until #199 + #201 land.
+- **#204** (this report, stacked on #195): no quality checks — expected:
+  `quality.yml` triggers `pull_request` only for base `main`, and #204's
+  base is `docs/repository-remediation-report`. Checks apply once #195
+  lands and #204 is retargeted; not a failure.
 
 ### Exact next three engineering tasks (priority order)
 1. Land the green, independent stack in safe order and rebase dependents:

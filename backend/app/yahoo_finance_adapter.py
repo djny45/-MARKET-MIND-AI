@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from .market_data import DataStatus, MarketDataBatch, OHLCVBar
+from .provider_adapters import open_no_redirect
 
 _INTERVALS = {"15m": "15m", "1h": "1h", "1d": "1d"}
 _PERIODS = {"15m": "5d", "1h": "1mo", "1d": "5y"}
@@ -108,7 +109,7 @@ class YahooFinanceAdapter:
                 url, headers={"User-Agent": "MARKET-MIND-AI research adapter/1.0"}
             )
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout_seconds) as response:
+                with open_no_redirect(request, self.timeout_seconds) as response:
                     raw = response.read(8_000_000)
             except urllib.error.HTTPError as exc:
                 from .provider_adapters import ProviderError

@@ -1,7 +1,31 @@
 export const dynamic = "force-dynamic";
 const TIMEOUT_MS = 8000;
 
-/** Read-only server proxy; backend resolves only allowlisted skill IDs. */
+// Fixed approved Worker host (no caller input): read-only fallback used
+// only when the FastAPI backend is unconfigured or unreachable.
+const WORKER_CATALOG_BASE = "https://market-mind-research-api.market-mind-research.workers.dev";
+
+async function fetchWorkerSkill(skillId: string) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const upstream = await fetch(`${WORKER_CATALOG_BASE}/api/skills/${encodeURIComponent(skillId)}`, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    const payload = await upstream.json().catch(() => null);
+    if (!payload || typeof payload !== "object") return null;
+    return { payload, ok: upstream.ok, status: upstream.status };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Read-only server proxy; backend resolves only allowlisted skill IDs (Worker catalog fallback). */
 export async function GET(
   _request: Request,
   context: { params: Promise<{ skillId: string }> },
@@ -11,33 +35,37 @@ export async function GET(
     return Response.json({ detail: "Invalid skill identifier" }, { status: 400 });
   }
   const base = process.env.MARKET_MIND_API_URL?.replace(/\/$/, "");
-  if (!base) {
-    return Response.json({ detail: "MARKET_MIND_API_URL is not configured" }, {
-      status: 503, headers: { "Cache-Control": "no-store" },
-    });
+  if (base) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      const headers: Record<string, string> = { Accept: "application/json" };
+      const token = process.env.MARKET_MIND_API_TOKEN?.trim();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const upstream = await fetch(`${base}/api/skills/${encodeURIComponent(skillId)}`, {
+        method: "GET", headers, cache: "no-store", signal: controller.signal,
+      });
+      const payload = await upstream.json().catch(() => null);
+      if (payload && typeof payload === "object") {
+        return Response.json(payload, {
+          status: upstream.ok ? 200 : upstream.status,
+          headers: { "Cache-Control": "no-store" },
+        });
+      }
+    } catch {
+      // Fall through to the Worker catalog fallback below.
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const headers: Record<string, string> = { Accept: "application/json" };
-    const token = process.env.MARKET_MIND_API_TOKEN?.trim();
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const upstream = await fetch(`${base}/api/skills/${encodeURIComponent(skillId)}`, {
-      method: "GET", headers, cache: "no-store", signal: controller.signal,
-    });
-    const payload = await upstream.json().catch(() => null);
-    return Response.json(payload ?? { detail: "Invalid skill response" }, {
-      status: upstream.ok ? 200 : upstream.status,
+  const fallback = await fetchWorkerSkill(skillId);
+  if (fallback) {
+    return Response.json(fallback.payload, {
+      status: fallback.ok ? 200 : fallback.status,
       headers: { "Cache-Control": "no-store" },
     });
-  } catch (error) {
-    const detail = error instanceof Error && error.name === "AbortError"
-      ? "Skill API request timed out"
-      : "Skill API is unreachable";
-    return Response.json({ detail }, {
-      status: 503, headers: { "Cache-Control": "no-store" },
-    });
-  } finally {
-    clearTimeout(timer);
   }
+  return Response.json({ detail: "Skill API is unreachable" }, {
+    status: 503, headers: { "Cache-Control": "no-store" },
+  });
 }

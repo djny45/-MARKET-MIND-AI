@@ -30,25 +30,50 @@ export function PriceChartPanel({ initial }: { initial: ResearchBarsResult | nul
     if (symbol === "BTCUSD" && interval === "4h" && initial?.available) return;
     let cancelled = false;
     const controller = new AbortController();
-    fetch(`/api/research-bars?symbols=${symbol}&interval=${interval}`, {
-      signal: controller.signal,
-      cache: "no-store",
-    })
-      .then(async (response) => {
+    const load = async () => {
+      try {
+        const response = await fetch(`/api/research-bars?symbols=${symbol}&interval=${interval}`, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
         const payload = await response.json().catch(() => null);
         if (!response.ok) throw new Error(typeof payload?.detail === "string" ? payload.detail : `HTTP ${response.status}`);
-        if (!cancelled) {
-          setFetched(payload as ResearchBarsResult);
-          setError(null);
+        const primaryBars = (payload as ResearchBarsResult | null)?.available
+          ? (payload as ResearchBarsResult).bars.filter((b) => b.symbol === symbol)
+          : [];
+        if (primaryBars.length) {
+          if (!cancelled) {
+            setFetched(payload as ResearchBarsResult);
+            setError(null);
+          }
+          return;
         }
-      })
-      .catch((cause) => {
+        // D1 history store unavailable/empty: fall back to keyless direct
+        // provider klines (server route, labelled binance-public-direct).
+        const direct = await fetch(`/api/direct-bars?symbols=${symbol}&interval=${interval}`, {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        const directPayload = await direct.json().catch(() => null);
+        if (!cancelled) {
+          if (directPayload?.available && Array.isArray(directPayload.bars) && directPayload.bars.length) {
+            setFetched(directPayload as ResearchBarsResult);
+            setError(null);
+          } else {
+            setFetched(payload as ResearchBarsResult);
+            setError(null);
+          }
+        }
+      } catch (cause) {
         if (!cancelled && (cause as Error).name !== "AbortError") {
           setFetched(null);
           setError(cause instanceof Error ? cause.message : "Price history unavailable");
         }
-      })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    void load();
     return () => { cancelled = true; controller.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol, interval]);

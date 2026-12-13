@@ -324,6 +324,85 @@ async function fetchJsonNoRedirect(url: string, signal: AbortSignal): Promise<un
   return response.json();
 }
 
+export type DirectBar = {
+  symbol: string;
+  interval: string;
+  timestamp: string;
+  retrievedAt: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  source: string;
+  status: "historical";
+};
+
+/**
+ * Parse Binance public klines ([openTime, open, high, low, close, volume, ...])
+ * into chart bars. Rows failing OHLC coherence or finiteness are dropped;
+ * malformed payloads yield no bars (never fabricated candles).
+ */
+export function parseBinanceKlines(
+  raw: unknown,
+  spec: CryptoSpec,
+  interval: string,
+  now: Date = new Date(),
+): DirectBar[] {
+  if (!Array.isArray(raw)) return [];
+  const retrievedAt = now.toISOString();
+  const bars: DirectBar[] = [];
+  for (const row of raw) {
+    if (!Array.isArray(row) || row.length < 6) continue;
+    const openTime = Number(row[0]);
+    const open = finitePositive(row[1]);
+    const high = finitePositive(row[2]);
+    const low = finitePositive(row[3]);
+    const close = finitePositive(row[4]);
+    const volumeRaw = Number(row[5]);
+    if (!Number.isFinite(openTime) || openTime <= 0 || open === null || high === null || low === null || close === null) continue;
+    if (!Number.isFinite(volumeRaw) || volumeRaw < 0) continue;
+    if (high < Math.max(open, low, close) || low > Math.min(open, high, close)) continue;
+    bars.push({
+      symbol: spec.display,
+      interval,
+      timestamp: new Date(openTime).toISOString(),
+      retrievedAt,
+      open,
+      high,
+      low,
+      close,
+      volume: volumeRaw,
+      source: "binance-public-direct",
+      status: "historical",
+    });
+  }
+  return bars;
+}
+
+/** Keyless Binance klines for one display symbol (crypto specs only). */
+export async function fetchDirectKlines(
+  displaySymbol: string,
+  interval: string,
+  limit = 120,
+): Promise<DirectBar[]> {
+  const spec = CRYPTO_SPECS.find((s) => s.display === displaySymbol);
+  if (!spec) return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    const payload = await fetchJsonNoRedirect(
+      `${BINANCE_HOST}/api/v3/klines?symbol=${spec.provider}&interval=${encodeURIComponent(interval)}&limit=${limit}`,
+      controller.signal,
+    );
+    return parseBinanceKlines(payload, spec, interval);
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchDirectFiveMarket(now: Date = new Date()): Promise<{
   generated_at: string;
   markets: Array<{ market_group: string; market_status: string; headline: string; quotes: DirectQuote[] }>;

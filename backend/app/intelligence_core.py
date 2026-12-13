@@ -12,7 +12,9 @@ import socket
 import time
 from urllib.parse import unquote
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from .http_guard import open_no_redirect
 from typing import Any
 
 from .mercury_adapter import configured_mercury, build_mercury_request
@@ -121,7 +123,7 @@ def intelligence_core_status() -> dict:
     }
 
 
-def synthesize_research(research: dict, *, agent_id: str | None = None, opener=urlopen) -> dict:
+def synthesize_research(research: dict, *, agent_id: str | None = None, opener=open_no_redirect) -> dict:
     """Optional bounded synthesis over supplied research JSON, with explicit fallback.
 
     When agent_id is supplied, resolve that logical research agent's cloud-only
@@ -308,7 +310,7 @@ def synthesize_research(research: dict, *, agent_id: str | None = None, opener=u
     }
 
 
-def check_provider_health(*, opener=urlopen) -> dict[str, Any]:
+def check_provider_health(*, opener=open_no_redirect) -> dict[str, Any]:
     """Active but bounded provider health probe.
 
     Sends a minimal, non-sensitive request to the configured provider and

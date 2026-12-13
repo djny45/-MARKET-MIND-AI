@@ -1,7 +1,8 @@
 """Configurable RSS news metadata ingestion. Does not mirror full articles."""
 import asyncio,hashlib,time
 from email.utils import parsedate_to_datetime
-from urllib.request import Request,urlopen
+from urllib.request import Request
+from .http_guard import open_no_redirect
 from xml.etree import ElementTree as ET
 DEFAULT_FEEDS={
  "SEC Press Releases":"https://www.sec.gov/news/pressreleases.rss",
@@ -24,7 +25,7 @@ def _parse(raw,source,url):
 async def fetch_feed(source,url,timeout=8):
  def fetch():
   req=Request(url,headers={"User-Agent":"MARKET-MIND-AI research aggregator; configure contact details"})
-  with urlopen(req,timeout=timeout) as response:
+  with open_no_redirect(req,timeout=timeout) as response:
    if response.status!=200: raise RuntimeError(f"HTTP {response.status}")
    return _parse(response.read(2_000_000),source,url)
  return await asyncio.to_thread(fetch)

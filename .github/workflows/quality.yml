@@ -54,7 +54,7 @@ jobs:
         env:
           PYTHONPATH: backend
         run: |
-          cat > /tmp/run_backend_tests.py <<'PY'
+          cat > run_backend_tests.py <<'PY'
           import unittest
 
           suite = unittest.defaultTestLoader.discover("backend/tests")
@@ -67,7 +67,7 @@ jobs:
               raise SystemExit(1)
           print(f"Backend unit tests passed: {count} tests discovered")
           PY
-          python -m coverage run --source=backend/app --branch /tmp/run_backend_tests.py
+          python -m coverage run --source=backend/app run_backend_tests.py
           python -m coverage report
           python -m coverage json -o coverage-backend.json
           python -m coverage html -d coverage-backend-html

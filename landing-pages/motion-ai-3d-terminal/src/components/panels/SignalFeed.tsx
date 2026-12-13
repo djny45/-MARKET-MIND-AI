@@ -34,7 +34,7 @@ export function SignalFeed({
       <PanelHeader
         title="Research Signals"
         subtitle={signals.length ? `${signals.length} sourced records` : "No verified signal records available"}
-        accent="#c4b5fd"
+        accent="#d4d4d4"
         right={
           <div className="flex items-center gap-1">
             <button
@@ -42,7 +42,7 @@ export function SignalFeed({
               onClick={onToggleAutoScan}
               className="rounded-sm border px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.12em] uppercase transition-colors"
               style={{
-                color: autoScan ? "#5fe6a6" : "#7c879e",
+                color: autoScan ? "#4ade80" : "#7c879e",
                 borderColor: autoScan ? "rgba(87,224,160,0.45)" : "rgba(43,52,70,0.8)",
               }}
             >
@@ -64,7 +64,7 @@ export function SignalFeed({
           <Chip
             key={key}
             active={filter === key}
-            color={key === "all" ? "#c4b5fd" : FOCUS_COLOR[key]}
+            color={key === "all" ? "#d4d4d4" : FOCUS_COLOR[key]}
             onClick={() => setFilter(key)}
           >
             {key === "all" ? "all" : MARKETS.find((market) => market.key === key)?.short}
@@ -82,7 +82,7 @@ export function SignalFeed({
           </div>
         ) : null}
         {visible.map((signal) => {
-          const accent = FOCUS_COLOR[signal.market] ?? "#a78bfa";
+          const accent = FOCUS_COLOR[signal.market] ?? "#f5a400";
           return (
             <article
               key={signal.id}

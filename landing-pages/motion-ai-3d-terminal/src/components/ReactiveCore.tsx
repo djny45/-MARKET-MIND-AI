@@ -43,7 +43,7 @@ export function ReactiveCore({
   onToggleAutoScan: () => void;
   unavailable?: boolean;
 }) {
-  const accent = FOCUS_COLOR[selectedMarket] ?? "#f6c76b";
+  const accent = FOCUS_COLOR[selectedMarket] ?? "#fbbf24";
 
   // ---- swarm → scene telemetry -------------------------------------------
   const energy = 0.18;
@@ -55,7 +55,7 @@ export function ReactiveCore({
     const groups = stats.byFocus.filter((row) => row.count > 0);
     const cells: { key: string; color: string; focus: string }[] = [];
     groups.forEach((group) => {
-      const color = FOCUS_COLOR[group.focus] ?? "#8a90ac";
+      const color = FOCUS_COLOR[group.focus] ?? "#a3a3a3";
       for (let i = 0; i < group.count; i += 1) {
         cells.push({ key: `${group.focus}-${i}`, color, focus: group.focus });
       }
@@ -66,7 +66,7 @@ export function ReactiveCore({
   const visibleLattice = lattice.slice(0, 550);
   const consensusView = consensus.find((item) => item.market === selectedMarket);
   const biasColor =
-    consensusView?.bias === "long" ? "#5fe6a6" : consensusView?.bias === "short" ? "#fd7f95" : "#f6c76b";
+    consensusView?.bias === "long" ? "#4ade80" : consensusView?.bias === "short" ? "#f87171" : "#fbbf24";
 
   return (
     <div className="panel panel-iris relative overflow-hidden rounded-xl">
@@ -78,7 +78,7 @@ export function ReactiveCore({
         <div
           className="pointer-events-none absolute inset-0 transition-all duration-700"
           style={{
-            background: `linear-gradient(118deg, #a78bfa 0%, #8b7bf0 38%, ${accent} 100%)`,
+            background: accent,
             mixBlendMode: "color",
             opacity: 0.88,
           }}
@@ -171,11 +171,11 @@ export function ReactiveCore({
         {/* ── HUD: bottom bar ──────────────────────────────────────────── */}
         <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 border-t border-line/60 bg-void/70 px-3.5 py-2 backdrop-blur-md">
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
-            <Metric label="render speed" value={`${speed.toFixed(2)}×`} color="#a78bfa" />
-            <Metric label="profiles" value={stats.total.toLocaleString()} color="#f6c76b" />
-            <Metric label="working" value="unavailable" color="#5fe6a6" />
-            <Metric label="debating" value={stats.debating.toString()} color="#c4b5fd" />
-            <Metric label="signals" value={signals.length.toString()} color="#4fe6d8" />
+            <Metric label="render speed" value={`${speed.toFixed(2)}×`} color="#f5a400" />
+            <Metric label="profiles" value={stats.total.toLocaleString()} color="#fbbf24" />
+            <Metric label="working" value="unavailable" color="#4ade80" />
+            <Metric label="debating" value={stats.debating.toString()} color="#d4d4d4" />
+            <Metric label="signals" value={signals.length.toString()} color="#ffb224" />
             <Metric label="accuracy" value="not measured" color="#7fa6ff" />
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -184,7 +184,7 @@ export function ReactiveCore({
               onClick={onToggleAutoScan}
               className="rounded-sm border px-1.5 py-1 font-mono text-[9px] tracking-[0.12em] uppercase transition-colors"
               style={{
-                color: autoScan ? "#5fe6a6" : "#8a90ac",
+                color: autoScan ? "#4ade80" : "#a3a3a3",
                 borderColor: autoScan ? "rgba(95,230,166,0.5)" : "rgba(49,58,99,0.8)",
                 background: autoScan ? "rgba(95,230,166,0.1)" : "transparent",
               }}

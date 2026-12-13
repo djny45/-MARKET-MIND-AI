@@ -46,7 +46,7 @@ export function Watchlist({
           <Chip
             key={key}
             active={filter === key}
-            color={key === "all" ? "#a78bfa" : FOCUS_COLOR[key]}
+            color={key === "all" ? "#f5a400" : FOCUS_COLOR[key]}
             onClick={() => {
               setFilter(key);
               if (key !== "all") onMarketChange(key);
@@ -60,7 +60,7 @@ export function Watchlist({
       <div className="flex-1 divide-y divide-line/50 overflow-y-auto">
         {visible.map((instrument) => {
           const selected = instrument.symbol === selectedSymbol;
-          const accent = FOCUS_COLOR[instrument.market] ?? "#a78bfa";
+          const accent = FOCUS_COLOR[instrument.market] ?? "#f5a400";
           const session = sessions.find((item) => item.market === instrument.market);
           return (
             <button
@@ -86,8 +86,8 @@ export function Watchlist({
                   <span
                     className="h-1 w-1 shrink-0 rounded-full"
                     style={{
-                      background: session?.status === "open" ? "#5fe6a6" : "#7c879e",
-                      boxShadow: session?.status === "open" ? "0 0 6px #5fe6a6" : "none",
+                      background: session?.status === "open" ? "#4ade80" : "#7c879e",
+                      boxShadow: session?.status === "open" ? "0 0 6px #4ade80" : "none",
                     }}
                   />
                 </div>
@@ -125,8 +125,8 @@ export function Watchlist({
                 <span
                   className="h-1 w-1 rounded-full"
                   style={{
-                    background: session?.status === "open" ? "#5fe6a6" : "#7c879e",
-                    boxShadow: session?.status === "open" ? "0 0 6px #5fe6a6" : "none",
+                    background: session?.status === "open" ? "#4ade80" : "#7c879e",
+                    boxShadow: session?.status === "open" ? "0 0 6px #4ade80" : "none",
                   }}
                 />
                 <span

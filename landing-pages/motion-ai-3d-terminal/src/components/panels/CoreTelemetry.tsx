@@ -23,19 +23,19 @@ export function CoreTelemetry({
         label="Verified agent records"
         value={stats.total > 0 ? stats.total.toLocaleString() : "—"}
         hint={stats.total > 0 ? `${stats.active + stats.scanning} active · ${stats.riskHold} risk-hold` : "Agent telemetry unavailable"}
-        accent="#a78bfa"
+        accent="#f5a400"
       />
       <Tile
         label="Research throughput"
         value={stats.totalSignals > 0 ? (stats.totalSignals / 1000).toFixed(1) + "k" : "—"}
         hint={stats.totalSignals > 0 ? `${Math.round(stats.avgLatency)}ms avg latency` : "Verified activity unavailable"}
-        accent="#4fe6d8"
+        accent="#ffb224"
       />
       <Tile
         label="Signal distribution"
         value={signals.length > 0 ? `${ratio}% / ${100 - ratio}%` : "— / —"}
         hint={signals.length > 0 ? `${signals.length} verified signals` : "Verified signals unavailable"}
-        accent="#c4b5fd"
+        accent="#d4d4d4"
         bar={signals.length > 0 ? ratio : undefined}
       />
       <div className="panel rounded-lg px-2.5 py-2">
@@ -93,8 +93,8 @@ function Tile({
       <div className="truncate font-mono text-[8px] tracking-[0.08em] text-muted/80 uppercase">{hint}</div>
       {typeof bar === "number" ? (
         <div className="mt-1 flex h-[2px] w-full overflow-hidden rounded-full bg-white/[0.06]">
-          <div className="h-full" style={{ width: `${bar}%`, background: "#5fe6a6" }} />
-          <div className="h-full flex-1" style={{ background: "#fd7f95" }} />
+          <div className="h-full" style={{ width: `${bar}%`, background: "#4ade80" }} />
+          <div className="h-full flex-1" style={{ background: "#f87171" }} />
         </div>
       ) : null}
     </div>

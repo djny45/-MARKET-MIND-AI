@@ -38,7 +38,7 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
   if (agentId === null) return null;
   const current = detail && detail.agent.id === agentId ? detail : null;
   const agent = current?.agent;
-  const accent = agent ? FOCUS_COLOR[agent.focus] ?? "#a78bfa" : "#a78bfa";
+  const accent = agent ? FOCUS_COLOR[agent.focus] ?? "#f5a400" : "#f5a400";
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -85,9 +85,9 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
 
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Stat label="Accuracy" value="not measured" accent={accent} />
-                <Stat label="P&L" value="not available" accent="#8a90ac" />
-                <Stat label="Signals" value="not available" accent="#4fe6d8" />
-                <Stat label="Inference" value="not measured" accent="#c4b5fd" />
+                <Stat label="P&L" value="not available" accent="#a3a3a3" />
+                <Stat label="Signals" value="not available" accent="#ffb224" />
+                <Stat label="Inference" value="not measured" accent="#d4d4d4" />
               </div>
 
               <div className="mt-3 rounded-md border border-line/70 bg-black/25 p-2.5">

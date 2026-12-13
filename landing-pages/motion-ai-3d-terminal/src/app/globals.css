@@ -1,21 +1,21 @@
 @import "tailwindcss";
 
 @theme {
-  --color-void: #05060f;
-  --color-carbon: #080a16;
-  --color-panel: #0b0e1c;
-  --color-panel-2: #111528;
-  --color-line: #1e2340;
-  --color-line-bright: #313a63;
-  --color-iris: #a78bfa;
-  --color-iris-bright: #e0d7ff;
-  --color-iris-dim: #6a5bb0;
-  --color-aqua: #4fe6d8;
-  --color-mint: #5fe6a6;
-  --color-rose: #fd7f95;
-  --color-amber: #f6c76b;
-  --color-ink: #e9ebf8;
-  --color-muted: #a8aec9; /* lifted from #8a90ac: AA contrast at /70+ opacities (impeccable audit) */
+  --color-void: #050505;
+  --color-carbon: #0a0a0a;
+  --color-panel: #101012;
+  --color-panel-2: #161618;
+  --color-line: #262628;
+  --color-line-bright: #3a3a3e;
+  --color-iris: #f5a400;
+  --color-iris-bright: #ffc95e;
+  --color-iris-dim: #8a6408;
+  --color-aqua: #ffb224;
+  --color-mint: #4ade80;
+  --color-rose: #f87171;
+  --color-amber: #fbbf24;
+  --color-ink: #f2f2f2;
+  --color-muted: #a3a3a3; /* lifted from #8a90ac: AA contrast at /70+ opacities (impeccable audit) */
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", "Menlo", "Consolas", monospace;
@@ -26,12 +26,8 @@ html {
 }
 
 body {
-  background-color: var(--color-void);
-  background-image:
-    radial-gradient(ellipse 90% 60% at 50% -10%, rgba(167, 139, 250, 0.13), transparent 70%),
-    radial-gradient(ellipse 60% 50% at 100% 0%, rgba(79, 230, 216, 0.07), transparent 65%),
-    radial-gradient(ellipse 70% 50% at 0% 100%, rgba(246, 199, 107, 0.05), transparent 70%),
-    linear-gradient(180deg, #05060f 0%, #05060f 100%);
+  background-color: #000000;
+  background-image: linear-gradient(180deg, #050505 0%, #000000 100%);
   color: var(--color-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -44,13 +40,13 @@ body {
 }
 
 ::selection {
-  background: rgba(167, 139, 250, 0.32);
-  color: #f1ecff;
+  background: rgba(245, 164, 0, 0.32);
+  color: #fff7e6;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #313a63 transparent;
+  scrollbar-color: #3a3a3e transparent;
 }
 
 *::-webkit-scrollbar {
@@ -59,7 +55,7 @@ body {
 }
 
 *::-webkit-scrollbar-thumb {
-  background: #313a63;
+  background: #3a3a3e;
   border-radius: 999px;
 }
 
@@ -70,30 +66,24 @@ body {
 @layer utilities {
   .panel {
     position: relative;
-    border: 1px solid rgba(43, 52, 70, 0.7);
-    background:
-      linear-gradient(160deg, rgba(18, 22, 32, 0.92) 0%, rgba(8, 10, 16, 0.96) 55%, rgba(6, 8, 13, 0.98) 100%);
-    box-shadow:
-      0 1px 0 0 rgba(255, 255, 255, 0.03) inset,
-      0 24px 60px -30px rgba(0, 0, 0, 0.9);
+    border: 1px solid #262628;
+    border-radius: 4px;
+    background: #101012;
   }
 
   .panel-iris {
-    border-color: rgba(167, 139, 250, 0.32);
-    box-shadow:
-      0 0 0 1px rgba(167, 139, 250, 0.06) inset,
-      0 30px 80px -40px rgba(167, 139, 250, 0.4);
+    border-color: rgba(245, 164, 0, 0.45);
   }
 
   .hairline {
-    border-color: rgba(43, 52, 70, 0.7);
+    border-color: #262628;
   }
 
   /* impeccable-disable-next-line codex-grid-background: measurement grid on the 3D trading canvas surface */
   .grid-backdrop {
     background-image:
-      linear-gradient(rgba(43, 52, 70, 0.35) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(43, 52, 70, 0.35) 1px, transparent 1px);
+      linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
     background-size: 44px 44px;
     mask-image: radial-gradient(ellipse 70% 70% at 50% 45%, black 10%, transparent 75%);
   }
@@ -103,7 +93,7 @@ body {
   }
 
   .text-glow-iris {
-    text-shadow: 0 0 18px rgba(167, 139, 250, 0.55);
+    color: var(--color-iris-bright);
   }
 
   /**
@@ -133,7 +123,7 @@ body {
   }
 
   .text-glow-aqua {
-    text-shadow: 0 0 16px rgba(79, 230, 216, 0.45);
+    color: var(--color-aqua);
   }
 
   .label {

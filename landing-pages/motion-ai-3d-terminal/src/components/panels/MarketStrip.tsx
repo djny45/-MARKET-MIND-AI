@@ -71,13 +71,13 @@ export function MarketStrip({
               <span
                 className="flex items-center gap-1 rounded-sm px-1 py-[1px] font-mono text-[8px] tracking-[0.12em] uppercase"
                 style={{
-                  color: session?.status === "open" ? "#5fe6a6" : "#ffa8b6",
+                  color: session?.status === "open" ? "#4ade80" : "#ffa8b6",
                   background: session?.status === "open" ? "rgba(87,224,160,0.1)" : "rgba(255,125,136,0.08)",
                 }}
               >
                 <span
                   className="h-1 w-1 rounded-full"
-                  style={{ background: session?.status === "open" ? "#5fe6a6" : "#fd7f95" }}
+                  style={{ background: session?.status === "open" ? "#4ade80" : "#f87171" }}
                 />
                 {session?.label ?? "—"}
               </span>
@@ -108,7 +108,7 @@ export function MarketStrip({
                 <div className="font-mono text-[8px] tracking-[0.12em] text-muted/80 uppercase">consensus unavailable</div>
                 <div
                   className="font-mono text-[10px] tracking-[0.1em] uppercase"
-                  style={{ color: view?.bias === "long" ? "#5fe6a6" : view?.bias === "short" ? "#fd7f95" : "#a78bfa" }}
+                  style={{ color: view?.bias === "long" ? "#4ade80" : view?.bias === "short" ? "#f87171" : "#f5a400" }}
                 >
                   {view && view.count > 0 ? view.bias : "unavailable"}
                 </div>

@@ -278,14 +278,14 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
                 <svg viewBox="0 0 40 40" className="h-9 w-9">
                   <defs>
                     <linearGradient id="logo-iris" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#e0d7ff" />
-                      <stop offset="100%" stopColor="#4fe6d8" />
+                      <stop offset="0%" stopColor="#ffc95e" />
+                      <stop offset="100%" stopColor="#ffb224" />
                     </linearGradient>
                   </defs>
                   <path d="M20 2 L35 11 L35 29 L20 38 L5 29 L5 11 Z" fill="none" stroke="url(#logo-iris)" strokeWidth="1.2" />
-                  <path d="M20 9 L29 14.5 L29 25.5 L20 31 L11 25.5 L11 14.5 Z" fill="rgba(167,139,250,0.12)" stroke="rgba(167,139,250,0.5)" strokeWidth="0.8" />
-                  <circle cx="20" cy="20" r="3" fill="#e0d7ff" />
-                  <circle cx="20" cy="20" r="6.5" fill="none" stroke="rgba(79,230,216,0.5)" strokeWidth="0.7" />
+                  <path d="M20 9 L29 14.5 L29 25.5 L20 31 L11 25.5 L11 14.5 Z" fill="rgba(245,164,0,0.12)" stroke="rgba(245,164,0,0.5)" strokeWidth="0.8" />
+                  <circle cx="20" cy="20" r="3" fill="#ffc95e" />
+                  <circle cx="20" cy="20" r="6.5" fill="none" stroke="rgba(255,178,36,0.5)" strokeWidth="0.7" />
                 </svg>
                 <span className="absolute inset-0 -z-10 rounded-full bg-gradient-to-br from-iris/30 to-aqua/20 blur-xl" />
               </span>
@@ -320,10 +320,10 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
                   style={{
                     background:
                       (backend?.status === "connected" || backend?.status === "direct")
-                        ? "#5fe6a6"
+                        ? "#4ade80"
                         : backend?.status === "disabled"
                           ? "#7d8994"
-                          : "#a78bfa",
+                          : "#f5a400",
                   }}
                 />
                 <span className="font-mono text-[8.5px] tracking-[0.14em] text-muted uppercase">
@@ -352,8 +352,8 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
                 <span
                   className="h-1.5 w-1.5 rounded-full"
                   style={{
-                    background: marketConnection === "offline" || marketConnection === "unavailable" ? "#fd7f95" : marketConnection === "stale" ? "#fbbf24" : "#5fe6a6",
-                    boxShadow: `0 0 8px ${marketConnection === "offline" ? "#fd7f95" : marketConnection === "stale" ? "#fbbf24" : "#a78bfa"}`,
+                    background: marketConnection === "offline" || marketConnection === "unavailable" ? "#f87171" : marketConnection === "stale" ? "#fbbf24" : "#4ade80",
+                    boxShadow: `0 0 8px ${marketConnection === "offline" ? "#f87171" : marketConnection === "stale" ? "#fbbf24" : "#f5a400"}`,
                   }}
                 />
                 <span className="font-mono text-[8.5px] tracking-[0.14em] text-muted uppercase">
@@ -380,7 +380,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         <TickerTape instruments={displayInstruments} />
       </header>
 
-      <section aria-label="Market Mind AI overview" className="border-b border-line/70 bg-panel/50 px-3 py-3 sm:px-5">
+      <section aria-label="Market Mind AI overview" className="border-b-2 border-iris bg-black px-3 py-3 sm:px-5">
         <div className="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="min-w-0">
             <p className="font-mono text-[13px] font-semibold tracking-[0.08em] text-ink sm:text-sm">
@@ -530,7 +530,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
 }
 
 function AssetCard({ instrument, onOpenDesk }: { instrument: InstrumentView; onOpenDesk: () => void }) {
-  const accent = FOCUS_COLOR[instrument.market] ?? "#a78bfa";
+  const accent = FOCUS_COLOR[instrument.market] ?? "#f5a400";
   return (
     <div className="panel overflow-hidden rounded-xl">
       <div className="flex items-center justify-between border-b border-line/70 px-3 py-2">

@@ -84,7 +84,7 @@ export function AgentDirectory({
       <PanelHeader
         title="Agent Grid"
         subtitle={unavailable ? "Agent records unavailable" : data?.dataOrigin ? `${total.toLocaleString()} template profiles · shared core · no execution records` : `${total.toLocaleString()} verified agent records`}
-        accent="#5fe6a6"
+        accent="#4ade80"
         right={
           <span className="flex items-center gap-1.5 font-mono text-[8.5px] tracking-[0.12em] uppercase">
             <span className={`h-1.5 w-1.5 rounded-full ${loading ? "bg-iris" : "bg-mint"} ${loading ? "animate-pulse" : ""}`} />
@@ -137,7 +137,7 @@ export function AgentDirectory({
       <div className="flex flex-wrap gap-1 border-b border-line/60 px-3 py-1.5">
         {FOCUS_FILTERS.map((filter) => {
           const active = focus === filter.key;
-          const color = filter.key === "all" ? "#a78bfa" : FOCUS_COLOR[filter.key] ?? "#7c879e";
+          const color = filter.key === "all" ? "#f5a400" : FOCUS_COLOR[filter.key] ?? "#7c879e";
           return (
             <button
               key={filter.key}

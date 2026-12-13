@@ -34,7 +34,7 @@ export function OrderFlowLab() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="h-3 w-[2px] rounded-full bg-aqua shadow-[0_0_10px_rgba(79,230,216,0.8)]" />
+              <span className="h-3 w-[2px] rounded-full bg-aqua shadow-[0_0_10px_rgba(255,178,36,0.8)]" />
               <p className="font-mono text-[9px] tracking-[0.2em] text-aqua/90 uppercase">Market Mind · Research Module</p>
             </div>
             <h2 id="order-flow-heading" className="mt-1 font-mono text-base font-semibold tracking-[0.12em] text-ink uppercase sm:text-lg">

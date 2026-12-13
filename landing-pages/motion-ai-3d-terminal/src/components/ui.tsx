@@ -44,9 +44,9 @@ export function StatusPill({ status }: { status: AgentStatus }) {
 
 export function DirectionPill({ direction }: { direction: "bullish" | "bearish" | "neutral" }) {
   const map = {
-    bullish: { color: "#5fe6a6", label: "LONG" },
-    bearish: { color: "#fd7f95", label: "SHORT" },
-    neutral: { color: "#a78bfa", label: "FLAT" },
+    bullish: { color: "#4ade80", label: "LONG" },
+    bearish: { color: "#f87171", label: "SHORT" },
+    neutral: { color: "#f5a400", label: "FLAT" },
   } as const;
   const style = map[direction];
   return (
@@ -78,7 +78,7 @@ export function PanelHeader({
   title,
   subtitle,
   right,
-  accent = "#a78bfa",
+  accent = "#f5a400",
 }: {
   title: string;
   subtitle?: string;
@@ -101,7 +101,7 @@ export function Chip({
   active,
   children,
   onClick,
-  color = "#a78bfa",
+  color = "#f5a400",
 }: {
   active?: boolean;
   children: ReactNode;

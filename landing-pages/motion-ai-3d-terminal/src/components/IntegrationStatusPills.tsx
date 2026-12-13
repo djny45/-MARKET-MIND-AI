@@ -28,7 +28,7 @@ export function IntegrationStatusPills({
         >
           <span
             className="h-1.5 w-1.5 rounded-full"
-            style={{ background: item.credential_configured ? "#5fe6a6" : "#7d8994" }}
+            style={{ background: item.credential_configured ? "#4ade80" : "#7d8994" }}
           />
           <span className="font-mono text-[8px] uppercase text-ink/80">{item.name}</span>
         </span>

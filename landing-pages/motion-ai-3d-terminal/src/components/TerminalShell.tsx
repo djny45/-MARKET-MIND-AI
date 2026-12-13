@@ -5,20 +5,12 @@ import { PriceChartPanel } from "@/components/panels/PriceChartPanel";
 import { PrimeCliDock } from "@/components/PrimeCliDock";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { AgentDirectory } from "@/components/panels/AgentDirectory";
-import { ConsensusBoard } from "@/components/panels/ConsensusBoard";
-import { CoreTelemetry } from "@/components/panels/CoreTelemetry";
-import { MarketStrip, TickerTape } from "@/components/panels/MarketStrip";
 import { SignalFeed } from "@/components/panels/SignalFeed";
-import { Watchlist } from "@/components/panels/Watchlist";
-import { FOCUS_COLOR } from "@/lib/ui";
 import { type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
-import { IntegrationStatusPills } from "@/components/IntegrationStatusPills";
 import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
-import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
-import { MarketStructureResearchPanel } from "@/components/panels/MarketStructureResearchPanel";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 import { deriveConnection, normalizeFiveMarketPayload, quotesToInstruments, usableQuotes, type FiveMarketData } from "@/lib/quoteState";
 
@@ -268,227 +260,115 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   const sessionStatus = snapshot.sessions;
   const activeSessions = sessionStatus.filter((session) => session.status === "open").length;
 
+  const [scenarios, setScenarios] = useState<ScenarioLog[]>([]);
+
+  const logScenario = useCallback((scenario: Omit<ScenarioLog, "id" | "at">) => {
+    setScenarios((prev) => [
+      { ...scenario, id: prev.length + 1, at: new Date().toISOString() },
+      ...prev,
+    ]);
+  }, []);
+
+  const connectionColor =
+    marketConnection === "offline" || marketConnection === "unavailable" ? "#ef4444"
+    : marketConnection === "stale" ? "#f59e0b" : "#10b981";
+
   return (
-    <div className="relative min-h-screen pb-14">
-      <header className="sticky top-0 z-40 border-b border-line/80 bg-void/90 backdrop-blur-xl">
-        <div className="mx-auto max-w-[1720px] px-3 lg:px-5">
-          <div className="flex items-center gap-3 py-2">
-            <div className="flex items-center gap-2.5">
-              <span className="relative grid h-9 w-9 place-items-center">
-                <svg viewBox="0 0 40 40" className="h-9 w-9">
-                  <defs>
-                    <linearGradient id="logo-iris" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#38bdf8" />
-                      <stop offset="100%" stopColor="#10b981" />
-                    </linearGradient>
-                  </defs>
-                  <path d="M20 2 L35 11 L35 29 L20 38 L5 29 L5 11 Z" fill="none" stroke="url(#logo-iris)" strokeWidth="1.2" />
-                  <path d="M20 9 L29 14.5 L29 25.5 L20 31 L11 25.5 L11 14.5 Z" fill="rgba(56,189,248,0.12)" stroke="rgba(56,189,248,0.5)" strokeWidth="0.8" />
-                  <circle cx="20" cy="20" r="3" fill="#38bdf8" />
-                  <circle cx="20" cy="20" r="6.5" fill="none" stroke="rgba(16,185,129,0.5)" strokeWidth="0.7" />
-                </svg>
-                <span className="absolute inset-0 -z-10 rounded-full bg-gradient-to-br from-iris/30 to-aqua/20 blur-xl" />
-              </span>
-              <div>
-                <h1 className="flex items-center gap-2 font-mono text-[13px] font-semibold leading-none tracking-[0.14em] text-ink uppercase">
-                  <span
-                    className="prime-pulse-dot"
-                    style={{
-                      background: marketConnection === "offline" || marketConnection === "unavailable" ? "#ef4444" : marketConnection === "stale" ? "#f59e0b" : "#10b981",
-                      boxShadow: `0 0 8px ${marketConnection === "offline" || marketConnection === "unavailable" ? "#ef4444" : marketConnection === "stale" ? "#f59e0b" : "#10b981"}`,
-                    }}
-                    aria-hidden="true"
-                  />
-                  AETHER <span className="text-aqua">{"//"}</span> SOVEREIGN <span className="text-mint">PRIME</span>
-                </h1>
-                <p className="mt-1 hidden font-mono text-[8px] tracking-[0.2em] text-muted uppercase sm:block">
-                  MARKET-MIND-AI · research terminal · no order execution
-                </p>
-              </div>
-            </div>
-
-            <div className="ml-2 hidden items-center gap-1.5 lg:flex">
-              {CLOCKS.map((clock) => (
-                <div key={clock.label} className="rounded-sm border border-line/70 bg-panel/70 px-2 py-1">
-                  <div className="font-mono text-[7.5px] tracking-[0.16em] text-muted/80 uppercase">{clock.label}</div>
-                  <div className="font-mono text-[10.5px] tabular-nums text-ink/85">
-                    {now ? formatZone(now, clock.zone) : "--:--:--"}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="ml-auto flex items-center gap-1.5">
-              <div
-                className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 xl:flex"
-                title={backend?.detail ?? "Optional MARKET-MIND-AI backend adapter"}
-              >
-                <span
-                  className="h-1.5 w-1.5 rounded-full"
-                  style={{
-                    background:
-                      (backend?.status === "connected" || backend?.status === "direct")
-                        ? "#4ade80"
-                        : backend?.status === "disabled"
-                          ? "#7d8994"
-                          : "#f5a400",
-                  }}
-                />
-                <span className="font-mono text-[8.5px] tracking-[0.14em] text-muted uppercase">
-                  backend {backend?.status ?? "checking"}
-                </span>
-              </div>
-              <IntegrationStatusPills integrations={backend?.integrations} />
-              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Template profiles from the verified registry; execution records are shown only when loaded from a verified source.">
-                <span className="relative flex h-1.5 w-1.5">
-                  {agentTemplateTotal !== null && agentTemplateTotal > 0 ? (
-                    <>
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint opacity-70" />
-                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-mint" />
-                    </>
-                  ) : (
-                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-muted" />
-                  )}
-                </span>
-                <span className="font-mono text-[9px] tracking-[0.12em] text-ink/80">
-                  {agentTemplateTotal !== null && agentTemplateTotal > 0
-                    ? `${agentTemplateTotal.toLocaleString()} AGENT TEMPLATES`
-                    : unavailableReason !== null ? "AGENT DATA UNAVAILABLE" : `${snapshot.agents.total.toLocaleString()} AGENT RECORDS`}
-                </span>
-              </div>
-              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 md:flex">
-                <span
-                  className="h-1.5 w-1.5 rounded-full"
-                  style={{
-                    background: marketConnection === "offline" || marketConnection === "unavailable" ? "#f87171" : marketConnection === "stale" ? "#fbbf24" : "#4ade80",
-                    boxShadow: `0 0 8px ${marketConnection === "offline" ? "#f87171" : marketConnection === "stale" ? "#fbbf24" : "#f5a400"}`,
-                  }}
-                />
-                <span className="font-mono text-[8.5px] tracking-[0.14em] text-muted uppercase">
-                  {marketConnection === "offline" ? "offline · retrying" : marketConnection === "stale" ? "stale feed · resyncing" : marketConnection === "unavailable" ? "market data unavailable" : "provider data available"}
-                </span>
-              </div>
-              <div className="hidden rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:block">
-                <div className="font-mono text-[7.5px] tracking-[0.16em] text-muted/80 uppercase">Sessions</div>
-                <div className="font-mono text-[10.5px] tabular-nums text-iris">
-                  {activeSessions}/4 <span className="text-muted/70">open</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={runScan}
-                disabled={scanning || unavailableReason !== null}
-                className="group relative overflow-hidden rounded-sm border border-iris/50 bg-gradient-to-b from-iris/20 to-iris/5 px-2.5 py-[7px] font-mono text-[9px] tracking-[0.16em] text-iris-bright uppercase transition-all hover:border-iris hover:shadow-[0_0_24px_-6px_rgba(242,196,107,0.6)] disabled:opacity-60"
-              >
-                {scanning ? "checking…" : "refresh research"}
-              </button>
-            </div>
+    <div className="relative min-h-screen pb-16">
+      {/* 1. TOP SOVEREIGN PRIME COMMAND BAR */}
+      <header className="prime-topbar">
+        <div className="topbar-left">
+          <div className="prime-crest mono">
+            <span className="pulse-dot" style={{ background: connectionColor, boxShadow: `0 0 8px ${connectionColor}` }} aria-hidden="true" />
+            <span>AETHER {"//"} SOVEREIGN PRIME</span>
+          </div>
+          <button
+            type="button"
+            className={`engine-toggle mono${autoScan ? "" : " standby"}`}
+            onClick={() => setAutoScan((value) => !value)}
+            aria-pressed={autoScan}
+            title="Toggles automatic research scanning only. Never executes orders."
+          >
+            <span>RESEARCH ENGINE: {autoScan ? "AUTO-SCAN ON" : "MANUAL"}</span>
+          </button>
+          <div className="colocation-strip mono">
+            <span style={{ color: "#38bdf8" }}>
+              UTC {now ? formatZone(now, "UTC") : "--:--:--"} | IST {now ? formatZone(now, "Asia/Kolkata") : "--:--:--"}
+            </span>
+            <span className="text-muted">|</span>
+            <span>BACKEND: <strong style={{ color: backend?.status === "connected" || backend?.status === "direct" ? "#10b981" : "#f59e0b" }}>{(backend?.status ?? "checking").toUpperCase()}</strong></span>
           </div>
         </div>
-        <TickerTape instruments={displayInstruments} />
+        <div className="prime-kpis mono">
+          <div className="kpi-box"><span className="kpi-label">Verified quotes</span><span className="kpi-num">{usableMarketQuotes.length}</span></div>
+          <div className="kpi-box"><span className="kpi-label">Agent templates</span><span className="kpi-num">{agentTemplateTotal ?? snapshot.agents.total}</span></div>
+          <div className="kpi-box"><span className="kpi-label">Sessions open</span><span className="kpi-num">{activeSessions}/4</span></div>
+          <button type="button" onClick={runScan} disabled={scanning || unavailableReason !== null} className="btn-prime" style={{ borderColor: "rgba(245,158,11,.5)", color: "#fbbf24" }}>
+            {scanning ? "CHECKING…" : "REFRESH RESEARCH"}
+          </button>
+        </div>
       </header>
 
-      <section aria-label="Market Mind AI overview" className="border-b-2 border-iris bg-black px-3 py-3 sm:px-5">
-        <div className="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <div className="min-w-0">
-            <p className="font-mono text-[13px] font-semibold tracking-[0.08em] text-ink sm:text-sm">
-              Verified market prices, with source and timestamps on every quote.
-            </p>
-            <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-muted sm:text-xs">
-              Crypto spot LIVE · equities, indices, FX and COMEX/NYMEX futures DELAYED or HISTORICAL ·
-              550 specialist templates on one shared core · research only, no order execution.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-sm border border-mint/30 bg-mint/10 px-2 py-1 font-mono text-[8.5px] tracking-[0.12em] text-mint uppercase" role="status">
-              <span className="h-1.5 w-1.5 rounded-full bg-mint" aria-hidden="true" />
-              {usableMarketQuotes.length > 0
-                ? `${usableMarketQuotes.length} verified quotes${fiveMarket?.generated_at ? ` · ${fiveMarket.generated_at.slice(11, 19)} UTC` : ""}`
-                : fiveMarketFailed ? "provider connection failed" : "awaiting provider quotes"}
-            </span>
-            {agentTemplateTotal !== null && agentTemplateTotal > 0 ? (
-              <span className="inline-flex items-center rounded-sm border border-line/70 bg-panel/70 px-2 py-1 font-mono text-[8.5px] tracking-[0.12em] text-muted uppercase">
-                {agentTemplateTotal.toLocaleString()} agent templates
+      {/* 2. MULTI-ASSET WATCHLIST RIBBON */}
+      <div className="watchlist-bar">
+        <div className="watchlist-scroll mono" role="list" aria-label="Instrument watchlist">
+          {displayInstruments.slice(0, 24).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="listitem"
+              onClick={() => handleSelectInstrument(item)}
+              className={`tick-chip${item.symbol === selectedInstrument?.symbol ? " active" : ""}`}
+              title={`${item.name} · ${item.market}`}
+            >
+              <span className="asset-badge">{item.market.toUpperCase()}</span>
+              <span className="font-bold">{item.symbol}</span>
+              <span className="tabular-nums">{item.price ? item.price.toLocaleString(undefined, { maximumFractionDigits: item.decimals }) : "—"}</span>
+              <span className="tabular-nums" style={{ color: item.changePct >= 0 ? "#10b981" : "#ef4444" }}>
+                {item.price ? `${item.changePct >= 0 ? "+" : ""}${item.changePct.toFixed(2)}%` : ""}
               </span>
-            ) : null}
-            <a href="#terminal-main" className="inline-flex items-center rounded-sm border border-iris/50 bg-iris/10 px-2.5 py-1 font-mono text-[8.5px] tracking-[0.12em] text-iris-bright uppercase transition-colors hover:border-iris hover:bg-iris/20">
-              Open terminal
-            </a>
-          </div>
+            </button>
+          ))}
+          {displayInstruments.length === 0 ? <span className="font-mono text-[10px] text-muted">NO VERIFIED INSTRUMENTS</span> : null}
         </div>
-      </section>
+        <span className="hidden font-mono text-[9px] tracking-[0.14em] text-muted uppercase md:inline">research only · no routing</span>
+      </div>
 
-      {unavailableReason !== null && usableMarketQuotes.length === 0 && (
-        <div
-          role="status"
-          className="sticky top-[57px] z-30 border-b border-amber-400/30 bg-amber-400/10 px-3 py-2 text-center font-mono text-[9px] uppercase tracking-[0.14em] text-amber-200"
-        >
+      {unavailableReason !== null && usableMarketQuotes.length === 0 ? (
+        <div role="status" className="border-b border-amber-400/30 bg-amber-400/10 px-3 py-2 text-center font-mono text-[9px] uppercase tracking-[0.14em] text-amber-200">
           market data unavailable · {unavailableReason} · no values published
         </div>
-      )}
+      ) : null}
 
-      <main id="terminal-main" tabIndex={-1} className="mx-auto max-w-[1720px] space-y-3 px-3 py-3 lg:px-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="rounded-sm border border-iris/30 bg-iris/[0.07] px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.16em] text-iris uppercase">
-              read-only research
-            </span>
-            <span className="font-mono text-[8.5px] tracking-[0.12em] text-muted uppercase">
-              gold · silver · crude · forex · usa · india · crypto
-            </span>
-          </div>
-          <div className="flex items-center gap-2 font-mono text-[8.5px] tracking-[0.1em] text-muted uppercase">
-            <span className="hidden sm:inline">snapshot {snapshot.asOf === new Date(0).toISOString() ? "unavailable" : new Date(snapshot.asOf).toISOString().slice(11, 19) + " utc"}</span>
-            <span className="text-line-bright">|</span>
-            <span className="text-iris/80">market mind core v4.2.1</span>
-          </div>
-        </div>
-
-
-        <MarketStrip
-          sessions={snapshot.sessions}
-          instruments={displayInstruments}
-          consensus={snapshot.consensus}
-          selectedMarket={selectedMarket}
-          onMarketChange={handleMarketChange}
-        />
-
-        {researchBars ? <ResearchBarStrip data={researchBars} /> : null}
-        {researchBars ? <MarketStructureResearchPanel data={researchBars} /> : null}
-
-        <FiveMarketQuotes externalSnapshot={fiveMarket as any} externalFailed={fiveMarketFailed} />
-        <ResearchSkillLibrary />
-
-        <div className="grid grid-cols-12 gap-3">
-          <div className="order-2 col-span-12 xl:order-1 xl:col-span-3">
-            <Watchlist
-              instruments={displayInstruments}
-              sessions={snapshot.sessions}
-              selectedSymbol={selectedInstrument?.symbol ?? ""}
-              selectedMarket={selectedMarket}
-              onSelect={handleSelectInstrument}
-              onMarketChange={handleMarketChange}
+      {/* 3. MAIN WORKSPACE */}
+      <div className="workstation-wrap">
+        <div className="upper-cockpit-grid">
+          <div className="rail-stack">
+            <ResearchDesk instruments={displayInstruments} selectedSymbol={selectedInstrument?.symbol ?? ""} onLog={logScenario} />
+            <ScenarioList scenarios={scenarios} instruments={displayInstruments} />
+            <CircuitBreakers
+              backendStatus={backend?.status ?? null}
+              marketConnection={marketConnection}
+              agentTemplateTotal={agentTemplateTotal}
+              quotesUsable={usableMarketQuotes.length}
+              barsAvailable={researchBars?.available ?? null}
             />
           </div>
-          <div className="order-1 col-span-12 space-y-3 xl:order-2 xl:col-span-6">
+
+          <section className="footprint-stage" aria-label="Price chart stage">
+            <div className="stage-top-hud mono">
+              <span className="font-bold tracking-[0.08em]">{selectedInstrument?.symbol ?? "—"} · PRICE CHART</span>
+              <span className="text-muted">SOURCE: {researchBars?.available ? "D1 HISTORY" : "DIRECT/BACKEND"} · {now ? `${formatZone(now, "UTC")} UTC` : ""}</span>
+            </div>
             <PriceChartPanel initial={researchBars} />
-            <CoreTelemetry
-              stats={snapshot.agents}
-              leaderboard={snapshot.leaderboard}
-              signals={snapshot.signals}
-              onOpenAgent={setDrawerAgent}
-            />
-          </div>
-          <div className="order-3 col-span-12 space-y-3 xl:col-span-3">
-            <ConsensusBoard consensus={snapshot.consensus} stats={snapshot.agents} focus={selectedMarket} />
-            {selectedInstrument ? (
-              <AssetCard instrument={selectedInstrument} onOpenDesk={() => handleMarketChange(selectedInstrument.market)} />
-            ) : null}
-          </div>
-        </div>
+            <div className="stage-bottom-hud mono">
+              <span className="text-muted">HISTORICAL BARS · NOT LIVE EXECUTION FEED</span>
+              <span style={{ color: connectionColor }}>{marketConnection === "unavailable" || marketConnection === "offline" ? "FEED UNAVAILABLE" : marketConnection === "stale" ? "FEED STALE" : "FEED AVAILABLE"}</span>
+            </div>
+          </section>
 
-        <div className="grid grid-cols-12 gap-3">
-          <div className="col-span-12 lg:col-span-5">
+          <div className="rail-stack">
+            <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} />
             <SignalFeed
               signals={snapshot.signals}
               onOpenAgent={setDrawerAgent}
@@ -499,67 +379,359 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
               unavailable={unavailableReason !== null}
             />
           </div>
-          <div className="col-span-12 lg:col-span-7">
-            <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} />
-          </div>
+        </div>
+
+        <div className="lower-prime-grid">
+          <PrimeCoverage quotes={usableMarketQuotes.length} barsAvailable={researchBars?.available ?? null} sessionsOpen={activeSessions} />
+          <PrimeCorrelationTape />
+          <ResearchSkillLibrary />
+          <IntegrationVenues backend={backend} />
         </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 py-3 font-mono text-[8.5px] tracking-[0.12em] text-muted/70 uppercase">
           <span>
-            market mind ai · {usableMarketQuotes.length > 0 || unavailableReason === null ? "provider observations" : "market data unavailable"} · {snapshot.agents.total > 0 ? snapshot.agents.total.toLocaleString() : "agent records unavailable"} · <span className="text-muted/70">research only</span>
+            AETHER // Sovereign Prime · MARKET-MIND-AI · {usableMarketQuotes.length > 0 || unavailableReason === null ? "provider observations" : "market data unavailable"} · research only — no order execution, no broker routing
           </span>
           <span className="flex items-center gap-2">
-            <span className="text-mint/80">{usableMarketQuotes.length > 0 ? `${usableMarketQuotes.length} verified provider quotes` : unavailableReason !== null ? "provider connection unavailable" : "provider availability pending"}</span>
+            <span className="text-mint/80">{usableMarketQuotes.length > 0 ? `${usableMarketQuotes.length} verified provider quotes` : "provider connection unavailable"}</span>
             <span className="text-line-bright">/</span>
             <span className="text-aqua/80">{snapshot.agents.totalSignals > 0 ? `${snapshot.agents.totalSignals.toLocaleString()} signals logged` : "no verified signal records"}</span>
-            <span className="text-line-bright">/</span>
-            <span>render: reactive 3d swarm</span>
           </span>
         </footer>
-      </main>
+      </div>
 
       <PrimeCliDock />
-
       <AgentDrawer agentId={drawerAgent} onClose={() => setDrawerAgent(null)} />
     </div>
   );
 }
 
-function AssetCard({ instrument, onOpenDesk }: { instrument: InstrumentView; onOpenDesk: () => void }) {
-  const accent = FOCUS_COLOR[instrument.market] ?? "#f5a400";
+type ScenarioLog = {
+  id: number;
+  symbol: string;
+  side: "long" | "short";
+  units: number;
+  entry: number | null;
+  at: string;
+};
+
+function ResearchDesk({
+  instruments,
+  selectedSymbol,
+  onLog,
+}: {
+  instruments: InstrumentView[];
+  selectedSymbol: string;
+  onLog: (scenario: Omit<ScenarioLog, "id" | "at">) => void;
+}) {
+  const [symbol, setSymbol] = useState(selectedSymbol || instruments[0]?.symbol || "BTCUSD");
+  const [side, setSide] = useState<"long" | "short">("long");
+  const [units, setUnits] = useState("1");
+  const instrument = instruments.find((item) => item.symbol === symbol);
+  const parsedUnits = Number(units);
+  const submit = (nextSide: "long" | "short") => {
+    onLog({
+      symbol,
+      side: nextSide,
+      units: Number.isFinite(parsedUnits) && parsedUnits > 0 ? parsedUnits : 1,
+      entry: instrument?.price && instrument.price > 0 ? instrument.price : null,
+    });
+  };
   return (
-    <div className="panel overflow-hidden rounded-xl">
-      <div className="flex items-center justify-between border-b border-line/70 px-3 py-2">
-        <div className="flex items-center gap-1.5">
-          <span className="h-3 w-[2px] rounded-full" style={{ background: accent, boxShadow: `0 0 8px ${accent}` }} />
-          <span className="font-mono text-[9.5px] tracking-[0.16em] text-ink/90 uppercase">Asset reference</span>
-        </div>
-        <button type="button" onClick={onOpenDesk} className="font-mono text-[8px] tracking-[0.12em] uppercase" style={{ color: accent }}>
-          {instrument.market} desk ↗
-        </button>
+    <section className="inst-panel" aria-label="Research scenario desk">
+      <div className="inst-head">
+        <span className="inst-title mono">Research Scenario Desk</span>
+        <span className="mono text-[8.5px] tracking-[0.14em] text-muted uppercase">hypothetical · not routed</span>
       </div>
-      <div className="space-y-2 px-3 py-3">
-        <div>
-          <div className="font-mono text-[13px] font-medium tracking-wide text-ink">{instrument.symbol}</div>
-          <div className="font-mono text-[8.5px] tracking-[0.08em] text-muted uppercase">{instrument.name} · {instrument.unit}</div>
-        </div>
-        {instrument.price > 0 ? (
-          <div className="rounded-md border border-mint/25 bg-mint/[0.06] px-3 py-3">
-            <div className="font-mono text-[11px] font-semibold tracking-[0.12em] text-mint uppercase">{instrument.kind} · verified quote</div>
-            <p className="mt-1 font-mono text-[13px] tabular-nums text-ink">{instrument.price.toLocaleString("en-US", { maximumFractionDigits: 6 })} {instrument.currency}</p>
-            <p className="mt-1 font-mono text-[9px] leading-relaxed text-muted">Change {instrument.changePct >= 0 ? "+" : ""}{instrument.changePct.toFixed(2)}% · source-validated provider observation</p>
+      <div className="inst-body">
+        <div className="sor-form-grid">
+          <div className="field-group">
+            <label className="field-lbl mono" htmlFor="desk-symbol">Instrument</label>
+            <select id="desk-symbol" className="prime-select mono" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
+              {instruments.map((item) => (
+                <option key={item.id} value={item.symbol}>{item.symbol}</option>
+              ))}
+            </select>
           </div>
-        ) : (
-          <>
-            <div className="rounded-md border border-amber-400/25 bg-amber-400/[0.06] px-3 py-3">
-              <div className="font-mono text-[11px] font-semibold tracking-[0.12em] text-amber-200 uppercase">No verified quote</div>
-              <p className="mt-1 font-mono text-[9px] leading-relaxed text-muted">No provider-backed observation is currently available. Values will appear only after source and timestamp validation.</p>
-            </div>
-            <div className="font-mono text-[8px] tracking-[0.1em] text-muted/70 uppercase">Price, change, volume and OHLC values remain hidden until a provider observation is verified.</div>
-          </>
-        )}
+          <div className="field-group">
+            <label className="field-lbl mono" htmlFor="desk-units">Research units</label>
+            <input id="desk-units" className="prime-input mono" inputMode="decimal" value={units} onChange={(e) => setUnits(e.target.value)} />
+          </div>
+        </div>
+        <div className="sor-exec-row">
+          <button type="button" className={`btn-prime btn-buy mono${side === "long" ? " active" : ""}`} onClick={() => { setSide("long"); submit("long"); }}>LOG LONG SCENARIO</button>
+          <button type="button" className={`btn-prime btn-sell mono${side === "short" ? " active" : ""}`} onClick={() => { setSide("short"); submit("short"); }}>LOG SHORT SCENARIO</button>
+          <div className="sor-route-banner mono"><span>ROUTE</span><span style={{ color: "#38bdf8" }}>LOCAL LOG ONLY</span></div>
+        </div>
+        <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">
+          Scenarios are recorded in this browser session for research review. Nothing is sent to a broker; no orders exist.
+        </p>
       </div>
-    </div>
+    </section>
   );
 }
 
+function ScenarioList({ scenarios, instruments }: { scenarios: ScenarioLog[]; instruments: InstrumentView[] }) {
+  return (
+    <section className="inst-panel" aria-label="Tracked research scenarios">
+      <div className="inst-head">
+        <span className="inst-title mono">Tracked Scenarios</span>
+        <span className="mono text-[8.5px] tracking-[0.14em] text-muted uppercase">{scenarios.length} logged</span>
+      </div>
+      <div className="inst-body">
+        {scenarios.length === 0 ? (
+          <p className="m-0 font-mono text-[10px] text-muted">No scenarios logged yet. Log one from the research desk.</p>
+        ) : (
+          <div className="positions-scroll mono">
+            {scenarios.map((scenario) => {
+              const current = instruments.find((item) => item.symbol === scenario.symbol)?.price ?? null;
+              const deltaPct = scenario.entry && current
+                ? ((current - scenario.entry) / scenario.entry) * 100 * (scenario.side === "long" ? 1 : -1)
+                : null;
+              const fillPct = deltaPct === null ? 0 : Math.min(66, Math.abs(deltaPct) * 13);
+              return (
+                <div key={scenario.id} className={`pos-item${scenario.side === "short" ? " short" : ""}`}>
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold">{scenario.symbol} · {scenario.side.toUpperCase()}</span>
+                    <span className="text-muted">{scenario.units}u @ {scenario.entry ?? "—"}</span>
+                  </div>
+                  <div className="bracket-track" aria-hidden="true">
+                    <span className="bracket-zero" />
+                    {deltaPct !== null ? (
+                      <span
+                        className="bracket-fill"
+                        style={{
+                          left: deltaPct >= 0 ? "34%" : `${34 - fillPct}%`,
+                          width: `${fillPct}%`,
+                          background: deltaPct >= 0 ? "#10b981" : "#ef4444",
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                  <div className="flex items-center justify-between text-muted">
+                    <span>now {current ?? "—"}</span>
+                    <span style={{ color: deltaPct === null ? undefined : deltaPct >= 0 ? "#10b981" : "#ef4444" }}>
+                      {deltaPct === null ? "no live mark" : `${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(2)}% hypothetical`}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function CircuitBreakers({
+  backendStatus,
+  marketConnection,
+  agentTemplateTotal,
+  quotesUsable,
+  barsAvailable,
+}: {
+  backendStatus: string | null;
+  marketConnection: string;
+  agentTemplateTotal: number | null;
+  quotesUsable: number;
+  barsAvailable: boolean | null;
+}) {
+  const rows: Array<{ label: string; state: string; ok: boolean | null }> = [
+    { label: "DATA FEED", state: marketConnection.toUpperCase(), ok: marketConnection === "available" },
+    { label: "RESEARCH BACKEND", state: (backendStatus ?? "checking").toUpperCase(), ok: backendStatus === "connected" || backendStatus === "direct" },
+    { label: "D1 HISTORY STORE", state: barsAvailable === null ? "UNKNOWN" : barsAvailable ? "AVAILABLE" : "UNAVAILABLE", ok: barsAvailable },
+    { label: "AGENT TEMPLATES", state: agentTemplateTotal ? `${agentTemplateTotal} REGISTERED` : "UNAVAILABLE", ok: agentTemplateTotal !== null && agentTemplateTotal > 0 },
+    { label: "VERIFIED QUOTES", state: quotesUsable > 0 ? `${quotesUsable} LIVE` : "NONE", ok: quotesUsable > 0 },
+  ];
+  return (
+    <section className="inst-panel" aria-label="System status breakers">
+      <div className="inst-head"><span className="inst-title mono">System Breakers</span></div>
+      <div className="inst-body">
+        {rows.map((row) => (
+          <div key={row.label} className="cb-card mono">
+            <div className="flex items-center justify-between">
+              <span className="text-muted">{row.label}</span>
+              <span style={{ color: row.ok ? "#10b981" : row.ok === false ? "#ef4444" : "#f59e0b" }}>{row.state}</span>
+            </div>
+          </div>
+        ))}
+        <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Breakers are status indicators only. No automatic trading halt is needed because no execution path exists.</p>
+      </div>
+    </section>
+  );
+}
+
+function PrimeCoverage({ quotes, barsAvailable, sessionsOpen }: { quotes: number; barsAvailable: boolean | null; sessionsOpen: number }) {
+  const [skillsCount, setSkillsCount] = useState<number | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/skills", { signal: controller.signal, cache: "no-store" })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null);
+        if (typeof payload?.count === "number") setSkillsCount(payload.count);
+      })
+      .catch(() => undefined);
+    return () => { controller.abort(); };
+  }, []);
+  const stats: Array<[string, string]> = [
+    ["VERIFIED QUOTES", quotes > 0 ? String(quotes) : "—"],
+    ["D1 HISTORY", barsAvailable === null ? "UNKNOWN" : barsAvailable ? "AVAILABLE" : "UNAVAILABLE"],
+    ["SKILL CATALOG", skillsCount === null ? "…" : `${skillsCount}`],
+    ["SESSIONS OPEN", `${sessionsOpen}/4`],
+  ];
+  return (
+    <section className="inst-panel" aria-label="Research coverage">
+      <div className="inst-head"><span className="inst-title mono">Research Coverage</span></div>
+      <div className="inst-body">
+        <div className="margin-var-grid mono">
+          {stats.map(([label, value]) => (
+            <div key={label} className="mini-stat">
+              <div className="mini-stat-lbl">{label}</div>
+              <div className="mini-stat-val">{value}</div>
+            </div>
+          ))}
+        </div>
+        <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Coverage counts verified provider observations only. Empty means unavailable — never estimated.</p>
+      </div>
+    </section>
+  );
+}
+
+function pearson(xs: number[], ys: number[]): number | null {
+  const n = xs.length;
+  if (n < 3) return null;
+  const mx = xs.reduce((a, b) => a + b, 0) / n;
+  const my = ys.reduce((a, b) => a + b, 0) / n;
+  let num = 0; let dx = 0; let dy = 0;
+  for (let i = 0; i < n; i += 1) {
+    num += (xs[i] - mx) * (ys[i] - my);
+    dx += (xs[i] - mx) ** 2;
+    dy += (ys[i] - my) ** 2;
+  }
+  if (dx === 0 || dy === 0) return null;
+  return num / Math.sqrt(dx * dy);
+}
+
+type DirectBarLike = { timestamp: string; close: number };
+
+const CORR_SYMBOLS = ["BTCUSD", "ETHUSD", "SOLUSD", "BNBUSD"] as const;
+
+function PrimeCorrelationTape() {
+  const [series, setSeries] = useState<Record<string, DirectBarLike[]> | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all(CORR_SYMBOLS.map(async (symbol) => {
+      const response = await fetch(`/api/direct-bars?symbols=${symbol}&interval=1d`, { signal: controller.signal, cache: "no-store" });
+      const payload = await response.json().catch(() => null);
+      return [symbol, payload?.available && Array.isArray(payload.bars) ? payload.bars : []] as const;
+    }))
+      .then((entries) => { if (!controller.signal.aborted) setSeries(Object.fromEntries(entries)); })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => { controller.abort(); };
+  }, []);
+
+  const matrix = useMemo(() => {
+    if (!series) return null;
+    const byTime = CORR_SYMBOLS.map((symbol) => new Map((series[symbol] ?? []).map((bar) => [bar.timestamp, bar.close])));
+    return CORR_SYMBOLS.map((a, i) => CORR_SYMBOLS.map((b, j) => {
+      if (i === j) return 1;
+      const xs: number[] = []; const ys: number[] = [];
+      for (const [time, close] of byTime[i]) {
+        const other = byTime[j].get(time);
+        if (other !== undefined) { xs.push(close); ys.push(other); }
+      }
+      return pearson(xs, ys);
+    }));
+  }, [series]);
+
+  const tape = useMemo(() => {
+    if (!series) return [];
+    const rows: Array<{ symbol: string; timestamp: string; close: number; changePct: number | null }> = [];
+    for (const symbol of CORR_SYMBOLS) {
+      const bars = series[symbol] ?? [];
+      bars.forEach((bar, index) => {
+        const prev = bars[index - 1];
+        rows.push({
+          symbol,
+          timestamp: bar.timestamp,
+          close: bar.close,
+          changePct: prev && prev.close > 0 ? ((bar.close - prev.close) / prev.close) * 100 : null,
+        });
+      });
+    }
+    return rows.sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 14);
+  }, [series]);
+
+  return (
+    <section className="inst-panel" aria-label="Correlation and recent bars">
+      <div className="inst-head"><span className="inst-title mono">Correlation · Tape</span><span className="mono text-[8.5px] text-muted uppercase">direct bars 1d</span></div>
+      <div className="inst-body">
+        {failed || (series && Object.values(series).every((bars) => bars.length === 0)) ? (
+          <p className="m-0 font-mono text-[10px] text-muted">Direct-bar correlation unavailable from provider.</p>
+        ) : !matrix ? (
+          <p className="m-0 font-mono text-[10px] text-muted">Loading direct bars…</p>
+        ) : (
+          <>
+            <div className="corr-matrix mono" aria-label="Symbol correlation matrix">
+              <span />
+              {CORR_SYMBOLS.map((s) => <span key={s} className="font-bold text-muted">{s.replace("USD", "")}</span>)}
+              {matrix.map((row, i) => (
+                <>
+                  <span key={`h-${CORR_SYMBOLS[i]}`} className="font-bold text-muted">{CORR_SYMBOLS[i].replace("USD", "")}</span>
+                  {row.map((value, j) => (
+                    <span
+                      key={`${CORR_SYMBOLS[i]}-${CORR_SYMBOLS[j]}`}
+                      className="corr-cell tabular-nums"
+                      style={{
+                        background: value === null ? "rgba(23,29,40,.6)" : value >= 0 ? `rgba(16,185,129,${Math.abs(value) * 0.35})` : `rgba(239,68,68,${Math.abs(value) * 0.35})`,
+                        color: value === null ? "#5a677d" : "#f1f5f9",
+                      }}
+                    >
+                      {value === null ? "—" : value.toFixed(2)}
+                    </span>
+                  ))}
+                </>
+              ))}
+            </div>
+            <div className="tape-list mono" aria-label="Latest bars tape">
+              {tape.map((row, index) => (
+                <div key={`${row.symbol}-${row.timestamp}-${index}`} className="tape-row">
+                  <span className="text-muted">{row.timestamp.slice(5, 16).replace("T", " ")}</span>
+                  <span className="font-bold">{row.symbol}</span>
+                  <span className="tabular-nums text-right">{row.close.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                  <span className="tabular-nums text-right" style={{ color: (row.changePct ?? 0) >= 0 ? "#10b981" : "#ef4444" }}>
+                    {row.changePct === null ? "—" : `${row.changePct >= 0 ? "+" : ""}${row.changePct.toFixed(2)}%`}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Pearson on aligned daily closes from keyless public bars. Descriptive only — not a trading signal.</p>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function IntegrationVenues({ backend }: { backend: BackendSnapshot | null }) {
+  const integrations = backend?.integrations ?? [];
+  return (
+    <section className="inst-panel" aria-label="Integration status">
+      <div className="inst-head"><span className="inst-title mono">Integration Venues</span><span className="mono text-[8.5px] text-muted uppercase">status only · no credentials here</span></div>
+      <div className="inst-body">
+        {integrations.length === 0 ? (
+          <p className="m-0 font-mono text-[10px] text-muted">Backend integration status unavailable{backend?.detail ? ` — ${backend.detail}` : ""}.</p>
+        ) : integrations.map((item) => (
+          <div key={item.name} className="fix-venue-row mono">
+            <span className="font-bold">{item.label ?? item.name}</span>
+            <span className="text-muted">{item.credential_configured ? "credential configured" : "not configured"}</span>
+            <span style={{ color: item.credential_configured ? "#10b981" : "#5a677d" }}>{item.credential_configured ? "READY" : "OFF"}</span>
+          </div>
+        ))}
+        <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Credentials live only in the backend environment. This terminal never receives or stores them.</p>
+      </div>
+    </section>
+  );
+}

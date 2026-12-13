@@ -57,6 +57,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   const [backend, setBackend] = useState<BackendSnapshot | null>(null);
   const [fiveMarket, setFiveMarket] = useState<FiveMarketData | null>(null);
   const [fiveMarketFailed, setFiveMarketFailed] = useState(false);
+  const [agentTemplateTotal, setAgentTemplateTotal] = useState<number | null>(null);
   const [researchBars, setResearchBars] = useState<ResearchBarsResult | null>(null);
   const scanningRef = useRef(false);
 
@@ -187,6 +188,28 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
     };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    const check = async () => {
+      try {
+        const response = await fetch("/api/agents?page=1&perPage=1", { signal: controller.signal, cache: "no-store" });
+        if (!response.ok || cancelled) return;
+        const payload = await response.json();
+        if (typeof payload?.total === "number") setAgentTemplateTotal(payload.total);
+      } catch {
+        /* informational pill only; never break the terminal */
+      }
+    };
+    void check();
+    const timer = setInterval(() => void check(), 30_000);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, []);
+
   const runScan = useCallback(async () => {
     if (scanningRef.current || unavailableReason !== null) return;
     scanningRef.current = true;
@@ -308,13 +331,21 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
                 </span>
               </div>
               <IntegrationStatusPills integrations={backend?.integrations} />
-              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Agent records are shown only when loaded from a verified source.">
+              <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 sm:flex" title="Template profiles from the verified registry; execution records are shown only when loaded from a verified source.">
                 <span className="relative flex h-1.5 w-1.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint opacity-70" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-mint" />
+                  {agentTemplateTotal !== null && agentTemplateTotal > 0 ? (
+                    <>
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-mint opacity-70" />
+                      <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-mint" />
+                    </>
+                  ) : (
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-muted" />
+                  )}
                 </span>
                 <span className="font-mono text-[9px] tracking-[0.12em] text-ink/80">
-                  {unavailableReason !== null ? "AGENT DATA UNAVAILABLE" : `${snapshot.agents.total.toLocaleString()} AGENT RECORDS`}
+                  {agentTemplateTotal !== null && agentTemplateTotal > 0
+                    ? `${agentTemplateTotal.toLocaleString()} AGENT TEMPLATES`
+                    : unavailableReason !== null ? "AGENT DATA UNAVAILABLE" : `${snapshot.agents.total.toLocaleString()} AGENT RECORDS`}
                 </span>
               </div>
               <div className="hidden items-center gap-1.5 rounded-sm border border-line/70 bg-panel/70 px-2 py-1 md:flex">
@@ -349,6 +380,36 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         <TickerTape instruments={displayInstruments} />
       </header>
 
+      <section aria-label="Market Mind AI overview" className="border-b border-line/70 bg-panel/50 px-3 py-3 sm:px-5">
+        <div className="mx-auto flex max-w-[1720px] flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0">
+            <p className="font-mono text-[13px] font-semibold tracking-[0.08em] text-ink sm:text-sm">
+              Verified market prices, with source and timestamps on every quote.
+            </p>
+            <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-muted sm:text-xs">
+              Crypto spot LIVE · equities, indices, FX and COMEX/NYMEX futures DELAYED or HISTORICAL ·
+              550 specialist templates on one shared core · research only, no order execution.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-sm border border-mint/30 bg-mint/10 px-2 py-1 font-mono text-[8.5px] tracking-[0.12em] text-mint uppercase" role="status">
+              <span className="h-1.5 w-1.5 rounded-full bg-mint" aria-hidden="true" />
+              {usableMarketQuotes.length > 0
+                ? `${usableMarketQuotes.length} verified quotes${fiveMarket?.generated_at ? ` · ${fiveMarket.generated_at.slice(11, 19)} UTC` : ""}`
+                : fiveMarketFailed ? "provider connection failed" : "awaiting provider quotes"}
+            </span>
+            {agentTemplateTotal !== null && agentTemplateTotal > 0 ? (
+              <span className="inline-flex items-center rounded-sm border border-line/70 bg-panel/70 px-2 py-1 font-mono text-[8.5px] tracking-[0.12em] text-muted uppercase">
+                {agentTemplateTotal.toLocaleString()} agent templates
+              </span>
+            ) : null}
+            <a href="#terminal-main" className="inline-flex items-center rounded-sm border border-iris/50 bg-iris/10 px-2.5 py-1 font-mono text-[8.5px] tracking-[0.12em] text-iris-bright uppercase transition-colors hover:border-iris hover:bg-iris/20">
+              Open terminal
+            </a>
+          </div>
+        </div>
+      </section>
+
       {unavailableReason !== null && usableMarketQuotes.length === 0 && (
         <div
           role="status"
@@ -358,7 +419,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         </div>
       )}
 
-      <main className="mx-auto max-w-[1720px] space-y-3 px-3 py-3 lg:px-5">
+      <main id="terminal-main" tabIndex={-1} className="mx-auto max-w-[1720px] space-y-3 px-3 py-3 lg:px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="rounded-sm border border-iris/30 bg-iris/[0.07] px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.16em] text-iris uppercase">

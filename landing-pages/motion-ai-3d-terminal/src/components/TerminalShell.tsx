@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PriceChartPanel } from "@/components/panels/PriceChartPanel";
+import { PrimeCliDock } from "@/components/PrimeCliDock";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { AgentDirectory } from "@/components/panels/AgentDirectory";
 import { ConsensusBoard } from "@/components/panels/ConsensusBoard";
@@ -268,7 +269,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   const activeSessions = sessionStatus.filter((session) => session.status === "open").length;
 
   return (
-    <div className="relative min-h-screen">
+    <div className="relative min-h-screen pb-14">
       <header className="sticky top-0 z-40 border-b border-line/80 bg-void/90 backdrop-blur-xl">
         <div className="mx-auto max-w-[1720px] px-3 lg:px-5">
           <div className="flex items-center gap-3 py-2">
@@ -277,23 +278,31 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
                 <svg viewBox="0 0 40 40" className="h-9 w-9">
                   <defs>
                     <linearGradient id="logo-iris" x1="0" y1="0" x2="1" y2="1">
-                      <stop offset="0%" stopColor="#ffc95e" />
-                      <stop offset="100%" stopColor="#ffb224" />
+                      <stop offset="0%" stopColor="#38bdf8" />
+                      <stop offset="100%" stopColor="#10b981" />
                     </linearGradient>
                   </defs>
                   <path d="M20 2 L35 11 L35 29 L20 38 L5 29 L5 11 Z" fill="none" stroke="url(#logo-iris)" strokeWidth="1.2" />
-                  <path d="M20 9 L29 14.5 L29 25.5 L20 31 L11 25.5 L11 14.5 Z" fill="rgba(245,164,0,0.12)" stroke="rgba(245,164,0,0.5)" strokeWidth="0.8" />
-                  <circle cx="20" cy="20" r="3" fill="#ffc95e" />
-                  <circle cx="20" cy="20" r="6.5" fill="none" stroke="rgba(255,178,36,0.5)" strokeWidth="0.7" />
+                  <path d="M20 9 L29 14.5 L29 25.5 L20 31 L11 25.5 L11 14.5 Z" fill="rgba(56,189,248,0.12)" stroke="rgba(56,189,248,0.5)" strokeWidth="0.8" />
+                  <circle cx="20" cy="20" r="3" fill="#38bdf8" />
+                  <circle cx="20" cy="20" r="6.5" fill="none" stroke="rgba(16,185,129,0.5)" strokeWidth="0.7" />
                 </svg>
                 <span className="absolute inset-0 -z-10 rounded-full bg-gradient-to-br from-iris/30 to-aqua/20 blur-xl" />
               </span>
               <div>
-                <h1 className="font-mono text-[13px] font-semibold leading-none tracking-[0.18em] text-ink uppercase">
-                  MARKET MIND <span className="text-iris">AI</span><span className="ml-1 text-aqua/70">Ω</span>
+                <h1 className="flex items-center gap-2 font-mono text-[13px] font-semibold leading-none tracking-[0.14em] text-ink uppercase">
+                  <span
+                    className="prime-pulse-dot"
+                    style={{
+                      background: marketConnection === "offline" || marketConnection === "unavailable" ? "#ef4444" : marketConnection === "stale" ? "#f59e0b" : "#10b981",
+                      boxShadow: `0 0 8px ${marketConnection === "offline" || marketConnection === "unavailable" ? "#ef4444" : marketConnection === "stale" ? "#f59e0b" : "#10b981"}`,
+                    }}
+                    aria-hidden="true"
+                  />
+                  AETHER <span className="text-aqua">{"//"}</span> SOVEREIGN <span className="text-mint">PRIME</span>
                 </h1>
                 <p className="mt-1 hidden font-mono text-[8px] tracking-[0.2em] text-muted uppercase sm:block">
-                  multi-market research terminal
+                  MARKET-MIND-AI · research terminal · no order execution
                 </p>
               </div>
             </div>
@@ -508,6 +517,8 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
           </span>
         </footer>
       </main>
+
+      <PrimeCliDock />
 
       <AgentDrawer agentId={drawerAgent} onClose={() => setDrawerAgent(null)} />
     </div>

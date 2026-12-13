@@ -3,13 +3,13 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "MARKET MIND AI · Multi-Market Research Terminal",
+  title: "AETHER // Sovereign Prime — MARKET-MIND-AI Research Terminal",
   description:
-    "Read-only multi-market research terminal for gold, forex, US and India markets. Verified provider observations only; explicit unavailable states are shown when provenance cannot be established.",
+    "Read-only multi-market research terminal (AETHER Sovereign Prime layout) for gold, forex, US and India markets. Verified provider observations only; explicit unavailable states are shown when provenance cannot be established. No order execution.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#05060a",
+  themeColor: "#040507",
   colorScheme: "dark",
 };
 

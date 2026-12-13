@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ReactiveCore } from "@/components/ReactiveCore";
+import { PriceChartPanel } from "@/components/panels/PriceChartPanel";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { AgentDirectory } from "@/components/panels/AgentDirectory";
 import { ConsensusBoard } from "@/components/panels/ConsensusBoard";
@@ -17,7 +17,6 @@ import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
 import { IntegrationStatusPills } from "@/components/IntegrationStatusPills";
 import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
 import { ResearchBarStrip } from "@/components/panels/ResearchBarStrip";
-import { OrderFlowLab } from "@/components/panels/OrderFlowLab";
 import { MarketStructureResearchPanel } from "@/components/panels/MarketStructureResearchPanel";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 import { deriveConnection, normalizeFiveMarketPayload, quotesToInstruments, usableQuotes, type FiveMarketData } from "@/lib/quoteState";
@@ -448,8 +447,6 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         {researchBars ? <ResearchBarStrip data={researchBars} /> : null}
         {researchBars ? <MarketStructureResearchPanel data={researchBars} /> : null}
 
-        <OrderFlowLab />
-
         <FiveMarketQuotes externalSnapshot={fiveMarket as any} externalFailed={fiveMarketFailed} />
         <ResearchSkillLibrary />
 
@@ -465,19 +462,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
             />
           </div>
           <div className="order-1 col-span-12 space-y-3 xl:order-2 xl:col-span-6">
-            <ReactiveCore
-              instrument={selectedInstrument}
-              stats={snapshot.agents}
-              consensus={snapshot.consensus}
-              signals={snapshot.signals}
-              selectedMarket={selectedMarket}
-              onMarketChange={handleMarketChange}
-              onScan={runScan}
-              scanning={scanning}
-              autoScan={autoScan}
-              onToggleAutoScan={() => setAutoScan((value) => !value)}
-              unavailable={unavailableReason !== null}
-            />
+            <PriceChartPanel initial={researchBars} />
             <CoreTelemetry
               stats={snapshot.agents}
               leaderboard={snapshot.leaderboard}

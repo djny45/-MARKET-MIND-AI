@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta name="robots" content="noindex, nofollow, noarchive">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AETHER // 2027 SOVEREIGN PRIME — Institutional Prime-Brokerage &amp; Autonomous Quant Workstation</title>
+  
+  
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-obsidian: #040507;
+      --bg-tungsten: #0a0d12;
+      --bg-panel: #0d1118;
+      --bg-elevated: #121822;
+      --border-1px: #171d28;
+      --border-active: #273244;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #5a677d;
+      --emerald: #10b981;
+      --emerald-dim: rgba(16, 185, 129, 0.13);
+      --cyan: #38bdf8;
+      --cyan-dim: rgba(56, 189, 248, 0.13);
+      --amber: #f59e0b;
+      --amber-dim: rgba(245, 158, 11, 0.14);
+      --crimson: #ef4444;
+      --crimson-dim: rgba(239, 68, 68, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      background: var(--bg-obsidian);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 12px;
+      line-height: 1.38;
+      overflow-x: hidden;
+      min-height: 100vh;
+      transition: box-shadow 0.35s ease;
+    }
+
+    body.regime-expansion    { box-shadow: inset 0 0 38px rgba(16, 185, 129, 0.11); }
+    body.regime-volatility   { box-shadow: inset 0 0 38px rgba(245, 158, 11, 0.12); }
+    body.regime-defensive    { box-shadow: inset 0 0 50px rgba(239, 68, 68, 0.22); }
+
+    .mono {
+      font-family: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg-obsidian); }
+    ::-webkit-scrollbar-thumb { background: #1e2736; border-radius: 2px; }
+
+    
+    .prime-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(4, 5, 7, 0.97);
+      border-bottom: 1px solid var(--border-1px);
+      padding: 6px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .topbar-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .prime-crest {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 700;
+      font-size: 12.5px;
+      letter-spacing: 0.08em;
+      color: var(--text-primary);
+    }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+      animation: dotPulse 1.7s infinite ease-in-out;
+    }
+    .pulse-dot.standby { background: var(--amber); box-shadow: 0 0 7px var(--amber); animation: none; }
+
+    @keyframes dotPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.42; transform: scale(0.86); }
+    }
+
+    .engine-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 2px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      border: 1px solid rgba(16, 185, 129, 0.42);
+      background: var(--emerald-dim);
+      color: var(--emerald);
+      transition: all 0.14s ease;
+    }
+    .engine-toggle.standby {
+      border-color: rgba(245, 158, 11, 0.45);
+      background: var(--amber-dim);
+      color: var(--amber);
+    }
+
+    .colocation-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 7px;
+      font-size: 9.8px;
+      color: var(--text-secondary);
+      background: var(--bg-tungsten);
+      border: 1px solid var(--border-1px);
+      padding: 3px 8px;
+      border-radius: 2px;
+    }
+
+    .fpga-meter {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .fpga-rail {
+      width: 34px;
+      height: 4px;
+      background: #151c27;
+      border-radius: 1px;
+      overflow: hidden;
+    }
+    .fpga-bar {
+      height: 100%;
+      width: 62%;
+      background: var(--cyan);
+      transition: width 0.35s ease;
+    }
+
+    .prime-kpis {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .kpi-box {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      border-left: 1px solid var(--border-1px);
+      padding-left: 9px;
+    }
+    .kpi-box:first-child { border-left: none; padding-left: 0; }
+    .kpi-label {
+      font-size: 8.5px;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+    .kpi-num {
+      font-size: 11.2px;
+      font-weight: 700;
+    }
+
+    
+    .watchlist-bar {
+      background: var(--bg-tungsten);
+      border-bottom: 1px solid var(--border-1px);
+      padding: 4px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .watchlist-scroll {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      white-space: nowrap;
+      flex: 1;
+      padding-bottom: 1px;
+    }
+
+    .tick-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2.5px 7px;
+      border-radius: 2px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-1px);
+      font-size: 10px;
+      cursor: pointer;
+      transition: background-color 0.16s ease, border-color 0.12s ease;
+    }
+    .tick-chip:hover { border-color: var(--border-active); background: var(--bg-elevated); }
+    .tick-chip.active {
+      border-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.1);
+    }
+    .tick-chip.flash-up { background: rgba(16, 185, 129, 0.22); }
+    .tick-chip.flash-dn { background: rgba(239, 68, 68, 0.22); }
+
+    .asset-badge {
+      font-size: 8px;
+      color: var(--text-muted);
+      padding: 0 3px;
+      border: 1px solid var(--border-1px);
+      border-radius: 2px;
+    }
+
+    .filter-box {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-obsidian);
+      border: 1px solid var(--border-1px);
+      border-radius: 2px;
+      padding: 2.5px 7px;
+      flex-shrink: 0;
+    }
+    .filter-box:focus-within { border-color: var(--cyan); }
+    .filter-box input {
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      width: 125px;
+      outline: none;
+    }
+
+    
+    .workstation-wrap {
+      max-width: 2040px;
+      margin: 0 auto;
+      padding: 8px 12px 54px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .upper-cockpit-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    @media (min-width: 1280px) {
+      .upper-cockpit-grid {
+        grid-template-columns: 335px minmax(0, 1fr) 365px;
+        align-items: stretch;
+      }
+    }
+
+    .lower-prime-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    @media (min-width: 1180px) {
+      .lower-prime-grid {
+        grid-template-columns: 1.15fr 1fr 1.05fr 0.95fr;
+      }
+    }
+
+    .rail-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    
+    .inst-panel {
+      background: var(--bg-tungsten);
+      border: 1px solid var(--border-1px);
+      border-radius: 2px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .inst-head {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-1px);
+      padding: 5px 9px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .inst-title {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .inst-body {
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    button, select, input { font-family: inherit; }
+    button { cursor: pointer; }
+
+    .btn-prime {
+      border-radius: 2px;
+      padding: 4.5px 7px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      border: 1px solid var(--border-1px);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      transition: all 0.12s ease;
+    }
+    .btn-prime:hover { color: var(--text-primary); border-color: var(--cyan); }
+    .btn-prime.active { background: var(--cyan-dim); border-color: var(--cyan); color: var(--cyan); }
+
+    .btn-buy {
+      background: var(--emerald-dim);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: var(--emerald);
+    }
+    .btn-buy:hover { background: rgba(16, 185, 129, 0.24); }
+
+    .btn-sell {
+      background: var(--crimson-dim);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: var(--crimson);
+    }
+    .btn-sell:hover { background: rgba(239, 68, 68, 0.24); }
+
+    
+    .sor-form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2.5px;
+    }
+    .field-lbl {
+      font-size: 8.8px;
+      color: var(--text-muted);
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    .prime-select, .prime-input {
+      background: var(--bg-obsidian);
+      border: 1px solid var(--border-1px);
+      color: var(--text-primary);
+      border-radius: 2px;
+      padding: 4px 6px;
+      font-size: 10.2px;
+      outline: none;
+      width: 100%;
+    }
+    .prime-select:focus, .prime-input:focus { border-color: var(--cyan); }
+
+    .sor-exec-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 0.85fr;
+      gap: 5px;
+    }
+
+    .sor-route-banner {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-1px);
+      padding: 4px 7px;
+      border-radius: 2px;
+      font-size: 9.5px;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .positions-scroll {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 235px;
+      overflow-y: auto;
+    }
+
+    .pos-item {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-1px);
+      border-left: 2.5px solid var(--emerald);
+      border-radius: 2px;
+      padding: 6px 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 3.5px;
+      font-size: 10px;
+    }
+    .pos-item.short { border-left-color: var(--crimson); }
+
+    .bracket-track {
+      position: relative;
+      height: 3.5px;
+      background: #151c28;
+      border-radius: 1px;
+      overflow: hidden;
+    }
+    .bracket-zero {
+      position: absolute;
+      left: 34%;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--text-muted);
+    }
+    .bracket-fill {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      transition: all 0.22s ease;
+    }
+
+    .cb-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-1px);
+      border-radius: 2px;
+      padding: 5px 7px;
+      display: flex;
+      flex-direction: column;
+      gap: 2.5px;
+      font-size: 10px;
+    }
+
+    
+    .footprint-stage {
+      background: var(--bg-tungsten);
+      border: 1px solid var(--border-1px);
+      border-radius: 2px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .stage-top-hud {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-1px);
+      padding: 5px 9px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 10.2px;
+    }
+
+    .stage-canvas-box {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      min-height: 510px;
+      background: #040507;
+    }
+
+    #prime-footprint-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .stage-bottom-hud {
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border-1px);
+      padding: 5px 9px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10px;
+    }
+
+    
+    .swarm-grid-box {
+      position: relative;
+      width: 100%;
+      height: 184px;
+      background: #040507;
+      border: 1px solid var(--border-1px);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    #swarm-550-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: pointer;
+    }
+
+    .agent-inspector-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-1px);
+      border-radius: 2px;
+      padding: 6px 7px;
+      font-size: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .comms-feed-list {
+      height: 245px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding-right: 2px;
+    }
+
+    .comms-msg {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-1px);
+      border-left: 2px solid var(--cyan);
+      border-radius: 2px;
+      padding: 4px 6px;
+      font-size: 10px;
+      display: grid;
+      grid-template-columns: auto auto 1fr auto;
+      align-items: baseline;
+      gap: 5px;
+    }
+    .comms-msg.type-EXEC   { border-left-color: var(--emerald); }
+    .comms-msg.type-SIGNAL { border-left-color: var(--cyan); }
+    .comms-msg.type-RISK   { border-left-color: var(--amber); }
+
+    .badge-type {
+      font-size: 8.5px;
+      font-weight: 700;
+      padding: 0 3.5px;
+      border-radius: 2px;
+    }
+    .badge-EXEC   { background: var(--emerald-dim); color: var(--emerald); }
+    .badge-SIGNAL { background: var(--cyan-dim); color: var(--cyan); }
+    .badge-RISK   { background: var(--amber-dim); color: var(--amber); }
+
+    .nl-dispatch-bar {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-obsidian);
+      border: 1px solid var(--border-1px);
+      border-radius: 2px;
+      padding: 4px 7px;
+    }
+    .nl-dispatch-bar:focus-within { border-color: var(--cyan); }
+    .nl-dispatch-bar input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      outline: none;
+    }
+
+    
+    .margin-var-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .mini-stat {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-1px);
+      padding: 4px 6px;
+      border-radius: 2px;
+    }
+    .mini-stat-lbl { font-size: 8.5px; color: var(--text-muted); }
+    .mini-stat-val { font-size: 10.8px; font-weight: 700; }
+
+    .corr-matrix {
+      display: grid;
+      grid-template-columns: 44px repeat(5, 1fr);
+      gap: 2px;
+      font-size: 9px;
+      text-align: center;
+    }
+    .corr-cell {
+      padding: 3px 2px;
+      border-radius: 1px;
+      border: 1px solid rgba(23, 29, 40, 0.7);
+    }
+
+    .alloc-bar-wrap {
+      display: flex;
+      height: 7px;
+      border-radius: 1px;
+      overflow: hidden;
+      background: var(--bg-obsidian);
+      border: 1px solid var(--border-1px);
+    }
+
+    .dom-tape-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 6px;
+    }
+    .dom-line {
+      position: relative;
+      display: flex;
+      justify-content: space-between;
+      padding: 1px 4px;
+      font-size: 9.5px;
+      margin-bottom: 1px;
+      overflow: hidden;
+    }
+    .dom-bar {
+      position: absolute;
+      top: 0; bottom: 0; right: 0;
+      opacity: 0.16;
+      pointer-events: none;
+    }
+    .dom-mid-line {
+      text-align: center;
+      padding: 2px 0;
+      margin: 2px 0;
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border-1px);
+      border-bottom: 1px solid var(--border-1px);
+      font-size: 9.5px;
+      color: var(--cyan);
+      font-weight: 700;
+    }
+
+    .tape-list {
+      max-height: 245px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .tape-row {
+      display: grid;
+      grid-template-columns: 48px 32px 1fr 34px;
+      font-size: 9.3px;
+      padding: 1.5px 3px;
+      background: rgba(13, 17, 24, 0.75);
+    }
+
+    .mc-fan-box {
+      width: 100%;
+      height: 152px;
+      background: #040507;
+      border: 1px solid var(--border-1px);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    #mc-fan-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .fix-venue-row {
+      display: grid;
+      grid-template-columns: 112px 1fr 44px auto;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-1px);
+      padding: 4px 6px;
+      border-radius: 2px;
+      font-size: 9.8px;
+    }
+    .fix-key-box {
+      background: var(--bg-obsidian);
+      border: 1px solid var(--border-1px);
+      color: var(--text-secondary);
+      padding: 2.5px 5px;
+      border-radius: 2px;
+      font-size: 9.5px;
+      width: 100%;
+    }
+
+    
+    .prime-cli-dock {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 55;
+      background: rgba(4, 5, 7, 0.98);
+      border-top: 1px solid var(--border-active);
+      padding: 5px 12px;
+    }
+
+    .cli-output-log {
+      max-height: 78px;
+      overflow-y: auto;
+      font-size: 10px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+      display: none;
+    }
+    .cli-output-log.open { display: block; }
+
+    .cli-prompt-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .cli-prompt-line input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      outline: none;
+    }
+
+    .prime-toast {
+      position: fixed;
+      top: 48px;
+      right: 12px;
+      z-index: 70;
+      background: var(--bg-elevated);
+      border: 1px solid var(--cyan);
+      color: var(--text-primary);
+      padding: 6px 11px;
+      border-radius: 2px;
+      font-size: 10.5px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.8);
+      display: none;
+    }
+
+    .c-emerald { color: var(--emerald); }
+    .c-cyan    { color: var(--cyan); }
+    .c-amber   { color: var(--amber); }
+    .c-crimson { color: var(--crimson); }
+    .c-muted   { color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <!-- Static design mock: preserved verbatim from the supplied AETHER HTML.
+       It is NOT connected to live data and executes no trades. -->
+  <div id="aether-mock-banner" role="note" style="position:relative;z-index:200;padding:6px 12px;background:#0a0d12;border-bottom:1px solid #273244;color:#94a3b8;font:10px 'JetBrains Mono',monospace;letter-spacing:.08em;text-transform:uppercase">
+    Static AETHER design mock · no live data · no trading or execution · <a href="/" style="color:#38bdf8;text-decoration:none">return to research terminal</a>
+  </div>
+
+  
+  <header class="prime-topbar">
+    <div class="topbar-left">
+      <div class="prime-crest mono">
+        <span id="prime-led" class="pulse-dot"></span>
+        <span>AETHER // 2027 SOVEREIGN PRIME</span>
+      </div>
+
+      
+        <span>AUTONOMOUS ENGINE: ENGAGED</span>
+      
+
+      <div class="colocation-strip mono">
+        <span id="clocks-utc-ist" class="c-cyan">UTC --:--:--.--- | IST --:--:--</span>
+        <span class="c-muted">|</span>
+        <span id="fix-colo-strip">FIX 5.0 SP2: <strong class="c-emerald">0.38ms NY4</strong> • 0.64ms BOM • 1.08ms TYO</span>
+        <span class="c-muted">|</span>
+        <span class="fpga-meter">
+          <span>FPGA</span>
+          <span class="fpga-rail"><span id="fpga-fill" class="fpga-bar"></span></span>
+          <span id="fpga-pct" class="c-cyan">62%</span>
+        </span>
+      </div>
+    </div>
+
+    <div class="prime-kpis mono">
+      <div class="kpi-box">
+        <span class="kpi-label">PORTFOLIO NAV</span>
+        <span id="kpi-nav" class="kpi-num c-emerald">$25,418,640.00</span>
+      </div>
+      <div class="kpi-box">
+        <span class="kpi-label">UNREALIZED P&amp;L</span>
+        <span id="kpi-unrealized" class="kpi-num c-emerald">+$48,920.00</span>
+      </div>
+      <div class="kpi-box">
+        <span class="kpi-label">REALIZED P&amp;L</span>
+        <span id="kpi-realized" class="kpi-num c-emerald">+$369,720.00</span>
+      </div>
+      <div class="kpi-box">
+        <span class="kpi-label">99% 1D VAR</span>
+        <span id="kpi-var" class="kpi-num c-amber">$284,500</span>
+      </div>
+      <div class="kpi-box">
+        <span class="kpi-label">SPAN MARGIN</span>
+        <span id="kpi-span" class="kpi-num c-cyan">34.8%</span>
+      </div>
+      <div class="kpi-box">
+        <span class="kpi-label">SHARPE</span>
+        <span id="kpi-sharpe" class="kpi-num c-cyan">3.64</span>
+      </div>
+      <div class="kpi-box">
+        <span class="kpi-label">NET DELTA</span>
+        <span id="kpi-delta" class="kpi-num c-emerald">+$2.45M</span>
+      </div>
+      <div class="kpi-box">
+        <span class="kpi-label">REGIME STATE</span>
+        <span id="kpi-regime" class="kpi-num c-emerald">EXPANSION</span>
+      </div>
+    </div>
+  </header>
+
+  
+  <nav class="watchlist-bar">
+    <div class="watchlist-scroll mono" id="watchlist-strip"></div>
+    <div class="filter-box mono">
+      <span class="c-cyan">/</span>
+      
+    </div>
+  </nav>
+
+  
+  <main class="workstation-wrap">
+
+    
+    <div class="upper-cockpit-grid">
+
+      
+      <div class="rail-stack">
+
+        
+        <section class="inst-panel">
+          <div class="inst-head">
+            <div class="inst-title mono">
+              <span class="pulse-dot" style="width:6px;height:6px"></span>
+              <span>SOR &amp; ALGO EXECUTION DESK</span>
+            </div>
+            <span id="cycle-badge" class="mono c-cyan" style="font-size:9.5px">CYCLE #108</span>
+          </div>
+
+          <div class="inst-body mono">
+            <div class="sor-form-grid">
+              <div class="field-group">
+                EXECUTION ALGO
+                
+                  
+                  
+                  
+                  
+                  
+                
+              </div>
+              <div class="field-group">
+                INSTITUTIONAL SIZE
+                
+                  
+                  
+                  
+                  
+                
+              </div>
+            </div>
+
+            <div class="sor-form-grid">
+              <div class="field-group">
+                AUTO TP BRACKET (%)
+                
+              </div>
+              <div class="field-group">
+                AUTO SL BRACKET (%)
+                
+              </div>
+            </div>
+
+            <div class="sor-route-banner">
+              <span id="sor-route-venue">VENUE: NASDAQ + IEX + DARK</span>
+              <span id="sor-slippage-est" class="c-emerald">EST SLIP: 0.2 bps</span>
+            </div>
+
+            <div class="sor-exec-row">
+              ▲ LONG
+              ▼ SHORT
+              FLATTEN
+            </div>
+          </div>
+        </section>
+
+        
+        <section class="inst-panel">
+          <div class="inst-head">
+            <div class="inst-title mono">PRIME OPEN POSITIONS LEDGER</div>
+            <span id="positions-count-lbl" class="mono c-emerald" style="font-size:9.5px">4 ACTIVE</span>
+          </div>
+          <div class="inst-body mono">
+            <div id="open-positions-list" class="positions-scroll"></div>
+          </div>
+        </section>
+
+        
+        <section class="inst-panel">
+          <div class="inst-head">
+            <div class="inst-title mono">IF/THEN RISK CIRCUIT BREAKERS</div>
+            <span class="mono c-emerald" style="font-size:9px">3/3 ARMED</span>
+          </div>
+          <div class="inst-body mono" id="circuit-breakers-box"></div>
+        </section>
+
+      </div>
+
+      
+      <section class="footprint-stage">
+        <div class="stage-top-hud mono">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong id="hud-sym" style="font-size:13px;color:var(--text-primary)">NVDA</strong>
+            <span id="hud-venue" class="c-muted">NASDAQ / NYSE ARCA • US EQ</span>
+            <span class="c-muted">|</span>
+            <span>LAST: <strong id="hud-last" class="c-emerald">144.20</strong></span>
+            <span id="hud-chg" class="c-emerald">+3.18%</span>
+            <span class="c-muted">|</span>
+            <span>O: <span id="hud-o">141.10</span> H: <span id="hud-h">144.85</span> L: <span id="hud-l">140.90</span></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
+            <span>VWAP: <strong id="hud-vwap" class="c-cyan">143.12</strong></span>
+            <span>POC: <strong id="hud-poc" class="c-amber">143.90</strong></span>
+            <span>SESSION CVD: <strong id="hud-cvd" class="c-emerald">+8,420</strong></span>
+          </div>
+        </div>
+
+        <div class="stage-canvas-box">
+          
+        </div>
+
+        <div class="stage-bottom-hud mono">
+          <div>
+            <span class="c-cyan" style="font-weight:700">MICROSTRUCTURE LEVEL INSPECTOR:</span>
+            <span id="insp-price">NVDA 143.90</span>
+            <span class="c-muted">|</span>
+            <span>BID: <strong id="insp-bid" class="c-emerald">640</strong></span>
+            <span>×</span>
+            <span>ASK: <strong id="insp-ask" class="c-crimson">1,890</strong></span>
+            <span class="c-muted">|</span>
+            <span>DELTA: <strong id="insp-delta" class="c-emerald">+1,250</strong></span>
+            <span class="c-muted">|</span>
+            <span>IMB: <strong id="insp-imb" class="c-amber">295%</strong></span>
+            <span class="c-muted">|</span>
+            <span>BOOK WALL: <strong id="insp-wall" class="c-cyan">POC ANCHOR</strong></span>
+          </div>
+          <span id="insp-pin-lbl" class="c-muted" style="font-size:9px">HOVER OR CLICK LEVEL TO PIN</span>
+        </div>
+      </section>
+
+      
+      <div class="rail-stack">
+
+        
+        <section class="inst-panel">
+          <div class="inst-head">
+            <div class="inst-title mono">550-AGENT SWARM MATRIX (25×22)</div>
+            <span id="swarm-counts-lbl" class="mono c-emerald" style="font-size:9.3px">278L / 142S / 84H / 46I</span>
+          </div>
+
+          <div class="inst-body mono">
+            <div class="swarm-grid-box">
+              
+            </div>
+
+            <div class="agent-inspector-card">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <span><strong id="ag-id" class="c-cyan">AGT-019</strong> • <span id="ag-cluster">ORDERFLOW ALPHA</span></span>
+                <span id="ag-state-badge" class="badge-type badge-EXEC">LONG</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;color:var(--text-secondary);font-size:9.5px">
+                <span>WIN: <strong id="ag-win" class="c-emerald">71.4%</strong></span>
+                <span>SHARPE: <strong id="ag-sharpe" class="c-cyan">3.82</strong></span>
+                <span>ALPHA P&amp;L: <strong id="ag-pnl" class="c-emerald">+$14,820</strong></span>
+              </div>
+              <div id="ag-note" class="c-muted" style="font-size:9.2px">EXEC: VWAP Slice +295% Ask Imbalance breakout on NVDA</div>
+            </div>
+          </div>
+        </section>
+
+        
+        <section class="inst-panel" style="flex:1">
+          <div class="inst-head">
+            <div class="inst-title mono">
+              <span class="pulse-dot" style="width:6px;height:6px"></span>
+              <span>SWARM COMMS // 550</span>
+            </div>
+            <div style="display:flex;gap:3px" class="mono">
+              ALL
+              EXEC
+              SIG
+              RISK
+            </div>
+          </div>
+
+          <div class="inst-body mono" style="flex:1;justify-content:space-between">
+            <div id="comms-feed-box" class="comms-feed-list"></div>
+
+            <div class="nl-dispatch-bar">
+              <span class="c-cyan" style="font-weight:700">550&gt;</span>
+              
+              SEND
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    
+    <div class="lower-prime-grid">
+
+      
+      <section class="inst-panel">
+        <div class="inst-head">
+          <div class="inst-title mono">PORTFOLIO RISK &amp; SPAN MARGIN ENGINE</div>
+          <span class="mono c-emerald" style="font-size:9px">PRIME TIER-1</span>
+        </div>
+        <div class="inst-body mono">
+          <div class="margin-var-grid">
+            <div class="mini-stat">
+              <div class="mini-stat-lbl">SPAN INITIAL / MAINT</div>
+              <div id="rm-span-vals" class="mini-stat-val c-cyan">$8.84M / $6.63M</div>
+            </div>
+            <div class="mini-stat">
+              <div class="mini-stat-lbl">99% HIST / PARAM VAR</div>
+              <div id="rm-var-vals" class="mini-stat-val c-amber">$284.5k / $261.2k</div>
+            </div>
+          </div>
+
+          <div style="font-size:9px;color:var(--text-muted);letter-spacing:0.05em">5×5 CROSS-ASSET CORRELATION MATRIX (LIVE 30D)</div>
+          <div id="correlation-matrix-grid" class="corr-matrix"></div>
+
+          <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text-secondary)">
+            <span>CAPITAL ALLOCATION:</span>
+            <span>US 34% • IND 24% • CRY 18% • FX 14% • CMD 10%</span>
+          </div>
+          <div class="alloc-bar-wrap" title="US Eq 34% | India NSE 24% | Crypto 18% | FX 14% | Gold/Cmdty 10%">
+            <div style="width:34%;background:#38bdf8"></div>
+            <div style="width:24%;background:#10b981"></div>
+            <div style="width:18%;background:#818cf8"></div>
+            <div style="width:14%;background:#f59e0b"></div>
+            <div style="width:10%;background:#fbbf24"></div>
+          </div>
+        </div>
+      </section>
+
+      
+      <section class="inst-panel">
+        <div class="inst-head">
+          <div class="inst-title mono">L2 DOM (10-LVL) &amp; TIME-AND-SALES</div>
+          <span id="dom-spread-lbl" class="mono c-cyan" style="font-size:9.5px">SPREAD: 1.1 bps</span>
+        </div>
+        <div class="inst-body mono">
+          <div class="dom-tape-grid">
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:8.8px;color:var(--text-muted);margin-bottom:2px">
+                <span>PRICE</span><span>QTY / CUM</span>
+              </div>
+              <div id="dom-asks-list"></div>
+              <div id="dom-mid-bar" class="dom-mid-line">MID: 144.20</div>
+              <div id="dom-bids-list"></div>
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:8.8px;color:var(--text-muted);margin-bottom:2px">
+                <span>AGENT</span><span>SIDE / PX / LOT</span>
+              </div>
+              <div id="time-sales-list" class="tape-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      
+      <section class="inst-panel">
+        <div class="inst-head">
+          <div class="inst-title mono">2027 MONTE CARLO &amp; MACRO STRESS</div>
+          <div style="display:flex;gap:4px" class="mono">
+            SIM 10K
+            DEPLOY SWARM
+          </div>
+        </div>
+        <div class="inst-body mono">
+          <div style="display:flex;justify-content:space-between;font-size:9.3px;background:var(--bg-panel);padding:4px 6px;border:1px solid var(--border-1px);border-radius:2px">
+            <span>2008 GFC: <strong id="st-2008" class="c-amber">-3.4%</strong></span>
+            <span>2020 COVID: <strong id="st-2020" class="c-amber">-2.8%</strong></span>
+            <span>+200BP RATE: <strong id="st-rate" class="c-crimson">-1.9%</strong></span>
+            <span>P50 90D: <strong id="st-p50" class="c-emerald">+$3.82M</strong></span>
+          </div>
+          <div class="mc-fan-box">
+            
+          </div>
+        </div>
+      </section>
+
+      
+      <section class="inst-panel">
+        <div class="inst-head">
+          <div class="inst-title mono">INSTITUTIONAL API &amp; FIX 5.0 GATEWAY</div>
+          <span class="mono c-emerald" style="font-size:9px">6/6 VENUES LIVE</span>
+        </div>
+        <div class="inst-body mono" id="fix-gateways-list"></div>
+      </section>
+
+    </div>
+
+  </main>
+
+  
+  <footer class="prime-cli-dock mono">
+    <div id="cli-output-log" class="cli-output-log"></div>
+    <div class="cli-prompt-line">
+      <span class="c-emerald" style="font-weight:700">PRIME&gt;</span>
+      
+      EXEC
+    </div>
+  </footer>
+
+  <div id="prime-toast" class="prime-toast mono"></div>
+
+  
+</body>
+</html>

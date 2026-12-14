@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import { ApiProvider } from "@/components/ApiProvider";
 
 export const metadata: Metadata = {
   title: "AETHER // Sovereign Prime — MARKET-MIND-AI Research Terminal",
@@ -16,7 +17,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-void text-ink antialiased">{children}</body>
+      <body className="min-h-screen bg-void text-ink antialiased">
+        <ApiProvider>{children}</ApiProvider>
+      </body>
     </html>
   );
 }

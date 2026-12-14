@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LiveChartLite } from "@/components/panels/LiveChartLite";
 import { LiveDataStatus } from "@/components/panels/LiveDataStatus";
+import { LiveMicrostructure } from "@/components/panels/LiveMicrostructure";
 import { PrimeCliDock } from "@/components/PrimeCliDock";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { AgentDirectory } from "@/components/panels/AgentDirectory";
@@ -384,6 +385,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
               <span className="text-muted">SOURCE: {researchBars?.available ? "D1 HISTORY" : "DIRECT/BACKEND"} · {now ? `${formatZone(now, "UTC")} UTC` : ""}</span>
             </div>
             <LiveChartLite symbol="BTCUSD" interval="4h" />
+            <LiveMicrostructure symbol="BTCUSD" />
             <div className="stage-bottom-hud mono">
               <span className="text-muted">HISTORICAL BARS · NOT LIVE EXECUTION FEED</span>
               <span style={{ color: connectionColor }}>{marketConnection === "unavailable" || marketConnection === "offline" ? "FEED UNAVAILABLE" : marketConnection === "stale" ? "FEED STALE" : "FEED AVAILABLE"}</span>

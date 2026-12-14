@@ -6,7 +6,7 @@ import { normalizeBars, normalizeHealth, normalizeQuotes, normalizeSkills, norma
 import { getJson, withEmpty } from "./rest";
 import { DEFAULT_WS_URL, ResearchSocket } from "../ws";
 import type { WsFrame } from "../ws";
-import type { FeedStatus, NormalizedBar, NormalizedHealth, NormalizedQuote, NormalizedSignal, NormalizedSkill, PanelPayload } from "./types";
+import type { FeedStatus, NormalizedBar, NormalizedHealth, NormalizedMicrostructure, NormalizedQuote, NormalizedSignal, NormalizedSkill, PanelPayload } from "./types";
 
 // Operators may override at build time. Keyless Binance public WS is the
 // zero-config default so the live site is never stuck in "OFFLINE".
@@ -88,6 +88,33 @@ export function useHealth() {
       data: r.state === "ready" ? normalizeHealth(r.data) : { ok: false, dataOrigin: null, database: null },
     })),
     refetchInterval: POLL_MS,
+  });
+}
+
+/** L2 order book + Time & Sales from the public Binance REST bridge. */
+export function useMicrostructure(symbol: string) {
+  return useQuery<PanelPayload<NormalizedMicrostructure>>({
+    queryKey: ["microstructure", symbol],
+    queryFn: async ({ signal }) => {
+      const result = await getJson<unknown>(`/api/microstructure?symbol=${encodeURIComponent(symbol)}`, signal);
+      if (result.state !== "ready") {
+        return {
+          state: result.state,
+          data: { symbol, bids: [], asks: [], trades: [], spread: null, mid: null, source: "binance-public-l2" },
+          detail: result.detail,
+          updatedAt: result.updatedAt,
+        };
+      }
+      const data = result.data as NormalizedMicrostructure & { available?: boolean };
+      return {
+        state: data.available && (data.bids?.length || data.trades?.length) ? "ready" : "empty",
+        data,
+        detail: data.detail ?? null,
+        updatedAt: result.updatedAt,
+      };
+    },
+    refetchInterval: POLL_MS,
+    staleTime: POLL_MS - 500,
   });
 }
 

@@ -32,6 +32,28 @@ export type NormalizedSkill = {
   available: boolean;
 };
 
+export type NormalizedBookLevel = { price: number; quantity: number; total: number };
+
+export type NormalizedTrade = {
+  id: number;
+  price: number;
+  quantity: number;
+  time: string;
+  side: "buy" | "sell";
+};
+
+export type NormalizedMicrostructure = {
+  symbol: string;
+  bids: NormalizedBookLevel[];
+  asks: NormalizedBookLevel[];
+  trades: NormalizedTrade[];
+  spread: number | null;
+  mid: number | null;
+  source: string;
+  detail?: string | null;
+  available?: boolean;
+};
+
 export type NormalizedSignal = {
   id: number;
   symbol: string;

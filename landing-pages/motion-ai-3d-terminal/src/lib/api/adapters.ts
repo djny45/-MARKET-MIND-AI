@@ -1,5 +1,6 @@
 /** Adapters: all upstream shapes -> lib/api/types.ts. No fabricated values. */
 import type { NormalizedBar, NormalizedHealth, NormalizedQuote, NormalizedSkill } from "./types";
+import type { WsFrame } from "../ws";
 
 function finite(value: unknown): number | null {
   const n = typeof value === "string" ? Number(value) : value;
@@ -74,6 +75,35 @@ export function normalizeBars(payload: unknown, symbol: string): NormalizedBar[]
   return bars.sort((a, b) => a.time - b.time);
 }
 
+/** Binance public combined ticker frame -> normalized quote (live public data). */
+const WS_DISPLAY_SYMBOLS: Record<string, string> = {
+  BTCUSDT: "BTCUSD",
+  ETHUSDT: "ETHUSD",
+  SOLUSDT: "SOLUSD",
+  BNBUSDT: "BNBUSD",
+};
+
+export function normalizeWsFrame(frame: WsFrame): NormalizedQuote | null {
+  const data = frame.data ?? (frame as Record<string, unknown>);
+  const providerSymbol = text(data.s);
+  if (!providerSymbol) return null;
+  const display = WS_DISPLAY_SYMBOLS[providerSymbol];
+  if (!display) return null;
+  const last = finite(data.c);
+  const eventMs = finite(data.E);
+  return {
+    symbol: display,
+    name: providerSymbol.replace("USDT", "/USDT"),
+    marketGroup: "crypto",
+    last,
+    changePct: finite(data.P),
+    status: "LIVE",
+    source: "binance-public-ws",
+    eventAt: eventMs !== null && Number.isFinite(eventMs) ? new Date(eventMs).toISOString() : null,
+    retrievedAt: new Date().toISOString(),
+  };
+}
+
 export function normalizeSkills(payload: unknown): NormalizedSkill[] {
   const rows = (payload as { skills?: unknown })?.skills;
   if (!Array.isArray(rows)) return [];
@@ -81,6 +111,8 @@ export function normalizeSkills(payload: unknown): NormalizedSkill[] {
     .filter((row): row is Record<string, unknown> => !!row && typeof row === "object")
     .map((row) => ({
       id: text(row.id) ?? "",
+      name: text(row.name) ?? text(row.id) ?? "",
+      domain: text(row.domain) ?? "",
       description: text(row.description) ?? "",
       mode: text(row.mode) ?? "catalog_only",
       available: row.available === true || row.available === 1,

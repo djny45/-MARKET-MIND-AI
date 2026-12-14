@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 
 type Skill = {
   id: string;
+  name?: string;
+  domain?: string;
   description: string;
   path: string;
   available: boolean;
@@ -120,9 +122,10 @@ export function ResearchSkillLibrary() {
               className={`w-full rounded-md border p-2 text-left transition-colors ${selected === skill.id ? "border-iris/50 bg-iris/10" : "border-line/50 bg-carbon/30 hover:border-line-bright"}`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[10px] text-ink">{skill.id}</span>
+                <span className="font-mono text-[10px] font-semibold text-ink">{skill.name ?? skill.id}</span>
                 <span className="font-mono text-[8px] uppercase text-muted">{skill.available ? "available" : "missing"}</span>
               </div>
+              <div className="mt-0.5 font-mono text-[8px] uppercase text-aqua/70">{skill.domain ?? skill.id}</div>
               <p className="mt-1 text-[9px] leading-relaxed text-muted">{skill.description}</p>
               <div className="mt-1 font-mono text-[8px] text-aqua/80">{label(skill.mode)}</div>
             </button>

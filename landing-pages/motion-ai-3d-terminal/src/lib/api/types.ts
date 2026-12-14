@@ -25,9 +25,27 @@ export type NormalizedBar = {
 
 export type NormalizedSkill = {
   id: string;
+  name: string;
+  domain: string;
   description: string;
   mode: string;
   available: boolean;
+};
+
+export type NormalizedSignal = {
+  id: number;
+  symbol: string;
+  market: string;
+  direction: "bullish" | "bearish" | "neutral";
+  confidence: number;
+  timeframe: string;
+  rationale: string;
+  entry: number | null;
+  target: number | null;
+  stop: number | null;
+  createdAt: string;
+  source: string;
+  label: string;
 };
 
 export type NormalizedHealth = {

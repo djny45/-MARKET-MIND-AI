@@ -7,7 +7,7 @@ export function LiveDataStatus() {
   const quotes = useQuotes();
   const skills = useSkills();
   const health = useHealth();
-  const { status } = useLiveFeed();
+  const { status, quotes: wsQuotes } = useLiveFeed();
 
   const rows: Array<{ label: string; state: string; value: string; ok: boolean }> = [
     {
@@ -31,7 +31,7 @@ export function LiveDataStatus() {
     {
       label: "WEBSOCKET",
       state: status.connected ? (status.stale ? "stale" : "live") : status.reconnecting ? "reconnecting" : "offline",
-      value: status.detail ?? "unknown",
+      value: wsQuotes.length ? `${wsQuotes.length} tickers · ${status.detail ?? ""}` : (status.detail ?? "unknown"),
       ok: status.connected && !status.stale,
     },
   ];

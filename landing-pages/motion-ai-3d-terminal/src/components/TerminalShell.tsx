@@ -7,6 +7,7 @@ import { PrimeCliDock } from "@/components/PrimeCliDock";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { AgentDirectory } from "@/components/panels/AgentDirectory";
 import { SignalFeed } from "@/components/panels/SignalFeed";
+import { useDerivedSignals } from "@/lib/api/hooks";
 import { type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
@@ -261,6 +262,27 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   const sessionStatus = snapshot.sessions;
   const activeSessions = sessionStatus.filter((session) => session.status === "open").length;
 
+  const derivedSignals = useDerivedSignals();
+  const liveSignals = useMemo<SignalView[]>(() => (derivedSignals.data?.data ?? []).map((signal) => ({
+    id: signal.id,
+    symbol: signal.symbol,
+    market: signal.market as SignalView["market"],
+    direction: signal.direction,
+    confidence: signal.confidence,
+    timeframe: signal.timeframe,
+    rationale: `${signal.label}: ${signal.rationale}`,
+    entry: signal.entry ?? 0,
+    target: signal.target ?? signal.entry ?? 0,
+    stop: signal.stop ?? signal.entry ?? 0,
+    createdAt: signal.createdAt,
+    agentId: 0,
+    codename: "PUBLIC DATA DERIVATION",
+    role: "research signal",
+    focus: "crypto",
+    accuracy: null,
+    status: "template",
+  })), [derivedSignals.data]);
+
   const [scenarios, setScenarios] = useState<ScenarioLog[]>([]);
 
   const logScenario = useCallback((scenario: Omit<ScenarioLog, "id" | "at">) => {
@@ -371,13 +393,13 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
           <div className="rail-stack">
             <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} />
             <SignalFeed
-              signals={snapshot.signals}
+              signals={liveSignals}
               onOpenAgent={setDrawerAgent}
-              onScan={runScan}
-              scanning={scanning}
+              onScan={() => { void derivedSignals.refetch(); }}
+              scanning={derivedSignals.isFetching}
               autoScan={autoScan}
               onToggleAutoScan={() => setAutoScan((value) => !value)}
-              unavailable={unavailableReason !== null}
+              unavailable={false}
             />
           </div>
         </div>

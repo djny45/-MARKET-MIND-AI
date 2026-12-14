@@ -1,32 +1,46 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { normalizeBars, normalizeHealth, normalizeQuotes, normalizeSkills } from "./adapters";
+import { normalizeBars, normalizeHealth, normalizeQuotes, normalizeSkills, normalizeWsFrame } from "./adapters";
 import { getJson, withEmpty } from "./rest";
-import { ResearchSocket } from "./ws";
-import type { FeedStatus, NormalizedBar, NormalizedHealth, NormalizedQuote, NormalizedSkill, PanelPayload } from "./types";
+import { DEFAULT_WS_URL, ResearchSocket } from "../ws";
+import type { WsFrame } from "../ws";
+import type { FeedStatus, NormalizedBar, NormalizedHealth, NormalizedQuote, NormalizedSignal, NormalizedSkill, PanelPayload } from "./types";
 
-const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "";
+// Operators may override at build time. Keyless Binance public WS is the
+// zero-config default so the live site is never stuck in "OFFLINE".
+const WS_URL = process.env.NEXT_PUBLIC_WS_URL || DEFAULT_WS_URL;
 const POLL_MS = 5_000;
 
 export function useLiveFeed() {
   const [status, setStatus] = useState<FeedStatus>({
-    connected: false, reconnecting: false, stale: false, lastFrameAt: null,
-    detail: WS_URL ? "Connecting" : "NEXT_PUBLIC_WS_URL not configured",
+    connected: false,
+    reconnecting: true,
+    stale: false,
+    lastFrameAt: null,
+    detail: "Connecting",
   });
-  const [frames, setFrames] = useState<unknown[]>([]);
+  const [frames, setFrames] = useState<WsFrame[]>([]);
+
   useEffect(() => {
-    if (!WS_URL) return;
-    const socket = new ResearchSocket(
-      WS_URL,
-      (frame) => setFrames((prev) => [frame, ...prev].slice(0, 50)),
-      setStatus,
-    );
+    const socket = new ResearchSocket(WS_URL, (frame) => {
+      setFrames((prev) => [frame, ...prev].slice(0, 50));
+    }, setStatus);
     socket.start();
     return () => socket.stop();
   }, []);
-  return { status, frames };
+
+  const quotes = useMemo<NormalizedQuote[]>(() => {
+    const bySymbol = new Map<string, NormalizedQuote>();
+    for (const frame of frames) {
+      const quote = normalizeWsFrame(frame);
+      if (quote) bySymbol.set(quote.symbol, quote);
+    }
+    return [...bySymbol.values()];
+  }, [frames]);
+
+  return { status, frames, quotes };
 }
 
 export function useQuotes() {
@@ -42,9 +56,15 @@ export function useBars(symbol: string, interval: string) {
   return useQuery<PanelPayload<NormalizedBar[]>>({
     queryKey: ["normalized-bars", symbol, interval],
     queryFn: async ({ signal }) => {
-      const primary = withEmpty(await getJson<unknown>(`/api/research-bars?symbols=${encodeURIComponent(symbol)}&interval=${interval}`, signal), (data) => normalizeBars(data, symbol));
+      const primary = withEmpty(
+        await getJson<unknown>(`/api/research-bars?symbols=${encodeURIComponent(symbol)}&interval=${interval}`, signal),
+        (data) => normalizeBars(data, symbol),
+      );
       if (primary.state === "ready") return primary;
-      const direct = withEmpty(await getJson<unknown>(`/api/direct-bars?symbols=${encodeURIComponent(symbol)}&interval=${interval}`, signal), (data) => normalizeBars(data, symbol));
+      const direct = withEmpty(
+        await getJson<unknown>(`/api/direct-bars?symbols=${encodeURIComponent(symbol)}&interval=${interval}`, signal),
+        (data) => normalizeBars(data, symbol),
+      );
       return direct;
     },
     refetchInterval: POLL_MS,
@@ -68,5 +88,21 @@ export function useHealth() {
       data: r.state === "ready" ? normalizeHealth(r.data) : { ok: false, dataOrigin: null, database: null },
     })),
     refetchInterval: POLL_MS,
+  });
+}
+
+/** Research signals derived from real public klines (no broker, no execution). */
+export function useDerivedSignals() {
+  return useQuery<PanelPayload<NormalizedSignal[]>>({
+    queryKey: ["derived-signals"],
+    queryFn: async ({ signal }) => withEmpty(
+      await getJson<unknown>("/api/signals/live", signal),
+      (data) => {
+        const rows = (data as { signals?: unknown })?.signals;
+        return Array.isArray(rows) ? rows as NormalizedSignal[] : [];
+      },
+    ),
+    refetchInterval: POLL_MS,
+    staleTime: POLL_MS - 500,
   });
 }

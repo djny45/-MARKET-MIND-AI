@@ -769,6 +769,22 @@
     .c-amber   { color: var(--amber); }
     .c-crimson { color: var(--crimson); }
     .c-muted   { color: var(--text-muted); }
+    /* SYNTHETIC heatmap / liquidity / swarm chat additions */
+    .heatmap-grid{display:grid;grid-template-columns:1fr;gap:8px}
+    @media(min-width:1180px){.heatmap-grid{grid-template-columns:1.15fr 1fr 1fr}}
+    .heatmap-cell{display:flex;flex-direction:column;gap:4px;min-width:0;background:var(--bg-panel);border:1px solid var(--border-1px);padding:5px;border-radius:2px}
+    .heatmap-lbl{font-size:8.5px;letter-spacing:.1em;color:var(--text-muted);text-transform:uppercase}
+    .heatmap-cell canvas{width:100%;height:150px;display:block;background:var(--bg-obsidian);border:1px solid var(--border-1px)}
+    .heatmap-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:9px;color:var(--text-secondary);align-items:center}
+    .heatmap-legend span{display:inline-flex;align-items:center;gap:5px}
+    .heatmap-legend i{display:inline-block;width:8px;height:8px;border-radius:1px}
+    .chat-thread{height:230px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;padding-right:3px}
+    .chat-msg{border:1px solid var(--border-1px);border-left:2px solid var(--cyan);background:var(--bg-panel);padding:5px 7px;font-size:10px;line-height:1.45}
+    .chat-msg.user{border-left-color:var(--amber);background:var(--bg-elevated)}
+    .chat-msg .chat-meta{display:flex;justify-content:space-between;gap:8px;font-size:8.5px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+    .chat-controls{display:grid;grid-template-columns:130px 1fr auto;gap:5px}
+    @media(max-width:767px){.chat-controls{grid-template-columns:1fr}}
+    .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
   </style>
 </head>
 <body>
@@ -956,7 +972,7 @@
         </div>
 
         <div class="stage-canvas-box">
-          
+          <canvas id="prime-footprint-canvas" aria-label="Synthetic order flow footprint (design mock)"></canvas>
         </div>
 
         <div class="stage-bottom-hud mono">
@@ -978,6 +994,36 @@
         </div>
       </section>
 
+      <!-- SYNTHETIC LIQUIDITY INTELLIGENCE (design mock only, no live data) -->
+      <section class="inst-panel">
+        <div class="inst-head">
+          <div class="inst-title mono">LIQUIDITY HEATMAP · DEPTH MAP · IMPACT MAP</div>
+          <span class="mono c-amber" style="font-size:9px">SYNTHETIC DEMO · NOT LIVE BOOK</span>
+        </div>
+        <div class="inst-body mono" style="gap:8px">
+          <div class="heatmap-grid">
+            <div class="heatmap-cell">
+              <span class="heatmap-lbl">ORDER BOOK HEATMAP (PRICE × TIME)</span>
+              <canvas id="liquidity-heatmap-canvas" aria-label="Synthetic order book heatmap"></canvas>
+            </div>
+            <div class="heatmap-cell">
+              <span class="heatmap-lbl">CUMULATIVE DEPTH MAP (BID / ASK WALLS)</span>
+              <canvas id="liquidity-map-canvas" aria-label="Synthetic cumulative depth map"></canvas>
+            </div>
+            <div class="heatmap-cell">
+              <span class="heatmap-lbl">VENUE LIQUIDITY MAP (6 VENUES × 5 BANDS)</span>
+              <canvas id="liquidity-venue-canvas" aria-label="Synthetic venue liquidity map"></canvas>
+            </div>
+          </div>
+          <div class="heatmap-legend">
+            <span><i style="background:#10b981"></i> BID SUPPORT</span>
+            <span><i style="background:#ef4444"></i> ASK PRESSURE</span>
+            <span><i style="background:#38bdf8"></i> NEUTRAL / ABSORPTION</span>
+            <span class="c-muted">All values generated locally for visual design review.</span>
+          </div>
+        </div>
+      </section>
+
       
       <div class="rail-stack">
 
@@ -990,7 +1036,7 @@
 
           <div class="inst-body mono">
             <div class="swarm-grid-box">
-              
+              <canvas id="swarm-550-canvas" aria-label="Synthetic 550-agent swarm matrix (design mock)"></canvas>
             </div>
 
             <div class="agent-inspector-card">
@@ -1118,7 +1164,7 @@
             <span>P50 90D: <strong id="st-p50" class="c-emerald">+$3.82M</strong></span>
           </div>
           <div class="mc-fan-box">
-            
+            <canvas id="mc-fan-canvas" aria-label="Synthetic Monte Carlo fan (design mock)"></canvas>
           </div>
         </div>
       </section>
@@ -1134,6 +1180,25 @@
 
     </div>
 
+      <!-- 550-AGENT SWARM CHATBOX (synthetic local demo, no external API) -->
+      <section class="inst-panel" id="swarm-chatbox">
+        <div class="inst-head">
+          <div class="inst-title mono">550-AGENT SWARM CHATBOX</div>
+          <span class="mono c-cyan" style="font-size:9px">LOCAL DEMO · NO MODEL CALLS · RESEARCH ONLY</span>
+        </div>
+        <div class="inst-body mono" style="gap:8px">
+          <div class="chat-thread" id="chat-thread" role="log" aria-live="polite"></div>
+          <div class="chat-controls">
+            <label class="sr-only" for="chat-agent">Agent</label>
+            <select id="chat-agent" class="prime-select mono" aria-label="Select agent"></select>
+            <label class="sr-only" for="chat-input">Message</label>
+            <input id="chat-input" class="prime-input mono" placeholder="Ask an agent about a research scenario (local demo)…" autocomplete="off" />
+            <button type="button" class="btn-prime mono" id="chat-send" style="border-color:#38bdf8;color:#38bdf8">SEND</button>
+          </div>
+          <p class="c-muted" style="font-size:9px;margin:0;line-height:1.5">Replies are deterministic, locally generated design text. No prompts are sent anywhere and no trading actions can be triggered.</p>
+        </div>
+      </section>
+
   </main>
 
   
@@ -1148,6 +1213,197 @@
 
   <div id="prime-toast" class="prime-toast mono"></div>
 
-  
+  <script>
+  /* Synthetic local demo renderer. Every value below is deterministic and
+     generated in this page. Nothing here is a live quote, order, or model call. */
+  (function () {
+    function rng(seed) {
+      let s = seed >>> 0;
+      return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+    }
+    function sizeCanvas(canvas) {
+      if (!canvas) return null;
+      const w = Math.max(320, canvas.clientWidth || 720);
+      const h = Math.max(120, canvas.clientHeight || 180);
+      const ratio = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = Math.round(w * ratio);
+      canvas.height = Math.round(h * ratio);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      ctx.scale(ratio, ratio);
+      return { ctx, w, h };
+    }
+    function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+    function drawFootprint() {
+      const c = document.getElementById('prime-footprint-canvas');
+      const s = sizeCanvas(c); if (!s) return;
+      const { ctx, w, h } = s;
+      const r = rng(2027);
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#040507'; ctx.fillRect(0, 0, w, h);
+      const cols = 42, cw = w / cols, mid = h * 0.37;
+      for (let i = 0; i < cols; i++) {
+        const drift = Math.sin(i / 5) * 0.5;
+        const buy = clamp(0.15 + r() * 0.55 + drift, 0.08, 0.92);
+        ctx.fillStyle = 'rgba(16,185,129,' + (buy * 0.75).toFixed(3) + ')';
+        ctx.fillRect(i * cw + 1, mid - buy * (mid - 10), cw - 2, buy * (mid - 10));
+        ctx.fillStyle = 'rgba(239,68,68,' + ((1 - buy) * 0.75).toFixed(3) + ')';
+        ctx.fillRect(i * cw + 1, mid + 2, cw - 2, (1 - buy) * (h - mid - 14));
+        ctx.font = '9px monospace'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(String(Math.round(r() * 1400)), i * cw + cw / 2, h - 4);
+      }
+      const pocX = w * 0.53;
+      ctx.strokeStyle = '#f59e0b'; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(pocX, 0); ctx.lineTo(pocX, h - 14); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = '#f59e0b';
+      ctx.font = '10px monospace'; ctx.textAlign = 'left';
+      ctx.fillText('POC 143.90 · SYNTHETIC', 8, 14);
+    }
+
+    function drawHeatmap() {
+      const c = document.getElementById('liquidity-heatmap-canvas');
+      const s = sizeCanvas(c); if (!s) return;
+      const { ctx, w, h } = s; const r = rng(77);
+      ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#040507'; ctx.fillRect(0, 0, w, h);
+      const rows = 12, cols = 30, ch = h / rows, cw = w / cols;
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const depth = Math.pow(r(), 2.2);
+          const bid = y > rows / 2;
+          const alpha = clamp(0.08 + depth * 0.9, 0.08, 0.95);
+          ctx.fillStyle = bid ? 'rgba(16,185,129,' + alpha + ')' : 'rgba(239,68,68,' + alpha + ')';
+          ctx.fillRect(x * cw + 1, y * ch + 1, cw - 2, ch - 2);
+        }
+      }
+      ctx.fillStyle = '#f1f5f9'; ctx.font = '9px monospace';
+      ctx.fillText('ASK', 6, 12); ctx.fillText('BID', 6, h - 6);
+    }
+
+    function drawLiquidityMap() {
+      const c = document.getElementById('liquidity-map-canvas');
+      const s = sizeCanvas(c); if (!s) return;
+      const { ctx, w, h } = s; const r = rng(404);
+      ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#040507'; ctx.fillRect(0, 0, w, h);
+      const mid = w / 2, steps = 28, baseY = h - 12;
+      for (let side = 0; side < 2; side++) {
+        ctx.beginPath(); ctx.moveTo(mid, baseY);
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const depth = (0.2 + Math.pow(r(), 1.7) * 0.6) * (h - 26);
+          const x = side ? mid + t * (w - mid - 8) : mid - t * (mid - 8);
+          ctx.lineTo(x, baseY - depth);
+        }
+        ctx.lineTo(side ? w - 8 : 8, baseY); ctx.closePath();
+        ctx.fillStyle = side ? 'rgba(239,68,68,.22)' : 'rgba(16,185,129,.22)';
+        ctx.fill(); ctx.strokeStyle = side ? '#ef4444' : '#10b981'; ctx.lineWidth = 1; ctx.stroke();
+      }
+      ctx.strokeStyle = '#38bdf8'; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(mid, 12); ctx.lineTo(mid, h - 12); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#94a3b8'; ctx.font = '9px monospace';
+      ctx.fillText('BID DEPTH', 8, 14); ctx.textAlign = 'right'; ctx.fillText('ASK DEPTH', w - 8, 14); ctx.textAlign = 'left';
+    }
+
+    function drawVenueMap() {
+      const c = document.getElementById('liquidity-venue-canvas');
+      const s = sizeCanvas(c); if (!s) return;
+      const { ctx, w, h } = s; const r = rng(909);
+      ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#040507'; ctx.fillRect(0, 0, w, h);
+      var venues = ['NYSE', 'NASDAQ', 'CME', 'ICE', 'BINANCE', 'LMAX'];
+      var bands = ['0-5', '5-20', '20-60', '60-120', '120+'];
+      var cw = w / (bands.length + 1), ch = h / (venues.length + 1);
+      ctx.font = '8px monospace';
+      for (var v = 0; v < venues.length; v++) {
+        ctx.fillStyle = '#94a3b8'; ctx.fillText(venues[v], 3, (v + 1) * ch + ch / 2 + 3);
+        for (var b = 0; b < bands.length; b++) {
+          var v2 = r();
+          ctx.fillStyle = v2 > 0.62 ? 'rgba(16,185,129,' + (v2 * 0.75).toFixed(2) + ')'
+            : v2 > 0.34 ? 'rgba(56,189,248,' + (v2 * 0.6).toFixed(2) + ')'
+            : 'rgba(239,68,68,' + (v2 * 0.7).toFixed(2) + ')';
+          ctx.fillRect((b + 1) * cw + 1, v * ch + ch + 1, cw - 2, ch - 2);
+        }
+      }
+      ctx.fillStyle = '#94a3b8';
+      bands.forEach(function (band, i) { ctx.fillText(band, (i + 1) * cw + 3, ch - 3); });
+    }
+
+    function drawSwarm() {
+      const c = document.getElementById('swarm-550-canvas');
+      const s = sizeCanvas(c); if (!s) return;
+      const { ctx, w, h } = s; const r = rng(550);
+      ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#040507'; ctx.fillRect(0, 0, w, h);
+      var cols = 25, rows = 22, cw = w / cols, ch = h / rows;
+      for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) {
+        var t = r();
+        ctx.fillStyle = t > 0.72 ? '#10b981' : t > 0.45 ? '#38bdf8' : t > 0.25 ? '#f59e0b' : '#444b57';
+        ctx.fillRect(x * cw + 1, y * ch + 1, Math.max(2, cw - 3), Math.max(2, ch - 3));
+      }
+    }
+
+    function drawFan() {
+      const c = document.getElementById('mc-fan-canvas');
+      const s = sizeCanvas(c); if (!s) return;
+      const { ctx, w, h } = s; const r = rng(10000);
+      ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#040507'; ctx.fillRect(0, 0, w, h);
+      for (var p = 0; p < 9; p++) {
+        ctx.beginPath(); ctx.strokeStyle = 'rgba(56,189,248,' + (0.18 + p * 0.06).toFixed(2) + ')';
+        ctx.moveTo(0, h / 2);
+        for (var x = 0; x <= w; x += 8) ctx.lineTo(x, h / 2 + Math.sin(x / 55 + p) * 14 + (r() - 0.5) * p * 2.4);
+        ctx.stroke();
+      }
+    }
+
+    var AGENT_NAMES = ['ORDERFLOW ALPHA','LIQUIDITY SENTINEL','RISK GATEKEEPER','MOMENTUM SCAN','VOL REGIME','CORRELATION DESK','PROVENANCE AUDIT','MACRO BRIDGE'];
+    var select = document.getElementById('chat-agent');
+    for (var i = 1; i <= 550; i++) {
+      var opt = document.createElement('option');
+      opt.value = 'AGT-' + String(i).padStart(3, '0');
+      opt.textContent = 'AGT-' + String(i).padStart(3, '0') + ' · ' + AGENT_NAMES[i % AGENT_NAMES.length];
+      if (select) select.appendChild(opt);
+    }
+    var thread = document.getElementById('chat-thread');
+    function addMsg(agent, text, user) {
+      if (!thread) return;
+      var div = document.createElement('div');
+      div.className = 'chat-msg' + (user ? ' user' : '');
+      var meta = document.createElement('div'); meta.className = 'chat-meta';
+      meta.textContent = user ? 'OPERATOR · LOCAL' : agent + ' · SYNTHETIC';
+      var body = document.createElement('div'); body.textContent = text;
+      div.appendChild(meta); div.appendChild(body); thread.appendChild(div);
+      thread.scrollTop = thread.scrollHeight;
+    }
+    addMsg('AGT-019', 'Synthetic demo ready. I can describe a research scenario, not execute one.', false);
+    function reply(text) {
+      var lower = text.toLowerCase();
+      if (lower.indexOf('liquid') >= 0) return 'Liquidity view is illustrative: bid support clusters near POC, ask pressure above. No live book is connected.';
+      if (lower.indexOf('risk') >= 0) return 'Risk breaker checklist is synthetic and armed for display only. No execution path exists in this mock.';
+      if (lower.indexOf('footprint') >= 0) return 'Footprint columns are generated with a fixed seed so the design review is reproducible.';
+      return 'Noted. This design mock generates deterministic local text only — no data feed, no model call, no trade.';
+    }
+    function send() {
+      var input = document.getElementById('chat-input');
+      if (!input) return;
+      var text = (input.value || '').trim(); if (!text) return;
+      var agent = select ? select.value : 'AGT-001';
+      addMsg(agent, text, true); input.value = '';
+      window.setTimeout(function () { addMsg(agent, reply(text), false); }, 220);
+    }
+    var sendBtn = document.getElementById('chat-send');
+    if (sendBtn) sendBtn.addEventListener('click', send);
+    var chatInput = document.getElementById('chat-input');
+    if (chatInput) chatInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+
+    function renderAll() {
+      drawFootprint(); drawHeatmap(); drawLiquidityMap(); drawVenueMap(); drawSwarm(); drawFan();
+    }
+    renderAll();
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(renderAll, 120);
+    });
+  })();
+  </script>
 </body>
 </html>

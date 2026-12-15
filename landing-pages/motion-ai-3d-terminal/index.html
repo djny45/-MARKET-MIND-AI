@@ -1,0 +1,1663 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MARKET MIND AI // BLOOMBERG &amp; EXOCHART TERMINAL</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            bb: {
+              bg: '#000000',
+              panel: '#0a0c10',
+              elevated: '#11151d',
+              border: '#222834',
+              amber: '#ff9900',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #000000;
+      color: #e5e7eb;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .scrollbar-thin::-webkit-scrollbar { width: 5px; height: 5px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: #0a0c10; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #2c3444; border-radius: 2px; }
+    .tab-active {
+      background-color: #ff9900;
+      color: #000000 !important;
+      border-color: #ff9900 !important;
+      font-weight: 700;
+    }
+    .bb-panel {
+      background-color: #0a0c10;
+      border: 1px solid #222834;
+    }
+    .bb-header-bar {
+      background-color: #11151d;
+      border-bottom: 1px solid #222834;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden selection:bg-amber-500/30">
+  <!-- Bloomberg Top Bar -->
+  <header class="border-b border-bb-border bg-black sticky top-0 z-30">
+    <div class="max-w-[1680px] mx-auto px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+      <!-- Brand + Bloomberg Command <GO> -->
+      <div class="flex items-center gap-3 min-w-0 flex-wrap">
+        <div class="flex items-center gap-2">
+          <div class="px-2 py-1 rounded-sm bg-[#ff9900] text-black font-bold text-xs mono tracking-wider">MM//BB</div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-bold tracking-tight text-sm text-[#ff9900] mono truncate">MARKET MIND AI</span>
+              <span class="hidden sm:inline-block text-[10px] mono px-1.5 py-0.5 bg-amber-500/10 text-[#ff9900] border border-amber-500/30">PRO TERMINAL</span>
+            </div>
+            <div class="text-[10px] text-slate-400 mono truncate" id="clock-display">UTC --:--:-- | IST --:--:--</div>
+          </div>
+        </div>
+
+        <!-- Bloomberg <GO> Command Bar -->
+        <form id="bb-go-form" class="hidden md:flex items-center bg-[#0a0c10] border border-amber-500/40 rounded-sm overflow-hidden">
+          <span class="px-2 text-[10px] mono text-[#ff9900] font-bold bg-[#11151d] py-1 border-r border-bb-border">CMD&gt;</span>
+          <input id="bb-go-input" type="text" placeholder="BTCUSDT, AAPL, HEATMAP, EXO..." class="bg-transparent px-2.5 py-1 text-xs mono text-[#ff9900] placeholder-slate-500 w-44 focus:outline-none uppercase" />
+          <button type="submit" class="px-2 py-1 bg-[#ff9900] text-black text-[10px] font-bold mono hover:bg-amber-400 cursor-pointer">&lt;GO&gt;</button>
+        </form>
+      </div>
+
+      <!-- Function-Key Nav Tabs -->
+      <nav class="flex items-center gap-1 bg-[#0a0c10] p-1 border border-bb-border rounded-sm flex-wrap">
+        <button data-view="terminal" class="nav-tab tab-active px-2.5 py-1 rounded-sm text-[11px] mono border border-transparent transition cursor-pointer">F1 TERMINAL</button>
+        <button data-view="heatmap" class="nav-tab px-2.5 py-1 rounded-sm text-[11px] mono text-slate-300 hover:text-[#ff9900] border border-transparent transition cursor-pointer">F2 HEATMAP</button>
+        <button data-view="exochart" class="nav-tab px-2.5 py-1 rounded-sm text-[11px] mono text-slate-300 hover:text-[#ff9900] border border-transparent transition cursor-pointer">F3 EXOCHART</button>
+        <button data-view="feeds" class="nav-tab px-2.5 py-1 rounded-sm text-[11px] mono text-slate-300 hover:text-[#ff9900] border border-transparent transition cursor-pointer">
+          F4 FEEDS <span id="nav-feed-badge" class="text-[10px] ml-0.5 px-1 bg-emerald-500/20 text-emerald-400">0/25</span>
+        </button>
+        <button data-view="agents" class="nav-tab px-2.5 py-1 rounded-sm text-[11px] mono text-slate-300 hover:text-[#ff9900] border border-transparent transition cursor-pointer">F5 AGENTS</button>
+      </nav>
+
+      <!-- Global Controls -->
+      <div class="flex items-center gap-1.5">
+        <button id="btn-autoscan" class="px-2 py-1 rounded-sm text-[11px] mono font-medium border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 transition cursor-pointer">
+          AUTO-SCAN: ON
+        </button>
+        <button id="btn-exec-mode" class="px-2 py-1 rounded-sm text-[11px] mono font-medium border border-amber-500/50 bg-amber-500/10 text-[#ff9900] hover:bg-amber-500/20 transition cursor-pointer">
+          MODE: PAPER
+        </button>
+        <button id="btn-refresh-all" class="px-2.5 py-1 rounded-sm text-[11px] mono font-bold bg-[#ff9900] hover:bg-amber-400 text-black flex items-center gap-1 transition cursor-pointer">
+          <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+          <span class="hidden sm:inline">SYNC</span>
+        </button>
+        <button id="btn-open-config" title="Proxy & Broker API Settings" class="p-1.5 rounded-sm border border-bb-border bg-[#0a0c10] text-slate-300 hover:text-[#ff9900] transition cursor-pointer">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Locked Multi-Asset Ticker Strip -->
+    <div class="border-t border-bb-border bg-[#05070a]">
+      <div id="ticker-strip" class="max-w-[1680px] mx-auto px-3 sm:px-4 py-1 flex items-center gap-1.5 overflow-x-auto scrollbar-thin">
+        <!-- Populated in fixed order by JS -->
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-[1680px] w-full mx-auto px-3 sm:px-4 py-3 space-y-3">
+
+    <!-- VIEW 1: BLOOMBERG TERMINAL -->
+    <section id="view-terminal" class="space-y-3">
+      <!-- Top KPI Strip -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <div class="bb-panel rounded-sm p-2.5">
+          <div class="text-[10px] text-[#ff9900] mono uppercase font-bold">Active Security</div>
+          <div class="flex items-baseline justify-between mt-1">
+            <span id="kpi-symbol" class="text-sm font-bold text-white mono">BTCUSDT</span>
+            <span id="kpi-source" class="text-[10px] mono px-1.5 py-0.5 bg-emerald-500/15 text-emerald-400">BINANCE LIVE</span>
+          </div>
+        </div>
+        <div class="bb-panel rounded-sm p-2.5">
+          <div class="text-[10px] text-[#ff9900] mono uppercase font-bold">Last Px &amp; 24h Chg</div>
+          <div class="flex items-baseline justify-between mt-1 gap-2">
+            <span id="kpi-price" class="text-sm font-bold text-white mono">--</span>
+            <span id="kpi-change" class="text-xs font-semibold mono text-emerald-400">--</span>
+          </div>
+        </div>
+        <div class="bb-panel rounded-sm p-2.5">
+          <div class="text-[10px] text-[#ff9900] mono uppercase font-bold">FX &amp; DEX Pulse</div>
+          <div class="flex items-baseline justify-between mt-1 gap-2">
+            <span id="kpi-usdinr" class="text-xs font-semibold text-sky-300 mono">USD/INR --</span>
+            <span id="kpi-dex" class="text-[11px] text-slate-400 mono truncate">ETH Pool --</span>
+          </div>
+        </div>
+        <div class="bb-panel rounded-sm p-2.5">
+          <div class="text-[10px] text-[#ff9900] mono uppercase font-bold">Paper Equity &amp; PnL</div>
+          <div class="flex items-baseline justify-between mt-1 gap-2">
+            <span id="kpi-equity" class="text-sm font-bold text-white mono">$100,000.00</span>
+            <span id="kpi-pnl" class="text-xs font-semibold mono text-slate-400">$0.00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3-Zone Workspace -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <!-- Center-Left: Chart + Mini Heatmap + L2 Book (8 cols) -->
+        <div class="lg:col-span-8 space-y-3 min-w-0">
+          <!-- Price Chart / Inline Exochart Card -->
+          <div class="bb-panel rounded-sm overflow-hidden">
+            <div class="bb-header-bar px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <h2 id="chart-title" class="text-xs font-bold text-[#ff9900] mono truncate">BTCUSDT · GP &lt;GO&gt;</h2>
+                <span id="chart-badge" class="text-[10px] mono px-1.5 py-0.5 bg-sky-500/15 text-sky-400">1H · LIVE KLINES</span>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <!-- Line vs Exochart toggle -->
+                <div class="flex items-center bg-black p-0.5 border border-bb-border rounded-sm">
+                  <button data-chartmode="line" class="chartmode-btn tab-active px-2 py-0.5 text-[10px] mono rounded-sm cursor-pointer">LINE</button>
+                  <button data-chartmode="exo" class="chartmode-btn px-2 py-0.5 text-[10px] mono rounded-sm text-slate-400 hover:text-white cursor-pointer">EXOCHART</button>
+                </div>
+                <div class="flex items-center bg-black rounded-sm p-0.5 border border-bb-border">
+                  <button data-tf="1m" class="tf-btn px-2 py-0.5 text-[10px] mono rounded-sm text-slate-400 hover:text-white cursor-pointer">1m</button>
+                  <button data-tf="15m" class="tf-btn px-2 py-0.5 text-[10px] mono rounded-sm text-slate-400 hover:text-white cursor-pointer">15m</button>
+                  <button data-tf="1h" class="tf-btn tab-active px-2 py-0.5 text-[10px] mono rounded-sm cursor-pointer">1h</button>
+                  <button data-tf="4h" class="tf-btn px-2 py-0.5 text-[10px] mono rounded-sm text-slate-400 hover:text-white cursor-pointer">4h</button>
+                  <button data-tf="1d" class="tf-btn px-2 py-0.5 text-[10px] mono rounded-sm text-slate-400 hover:text-white cursor-pointer">1d</button>
+                </div>
+                <button id="btn-run-agent-chart" class="px-2.5 py-1 rounded-sm text-[11px] mono font-bold bg-[#ff9900] hover:bg-amber-400 text-black flex items-center gap-1 transition cursor-pointer">
+                  <i data-lucide="sparkles" class="w-3 h-3"></i>
+                  <span>ANALYZE</span>
+                </button>
+              </div>
+            </div>
+            <div class="p-3">
+              <div id="line-chart-wrap" class="relative h-72 w-full">
+                <canvas id="price-chart"></canvas>
+              </div>
+              <div id="inline-exo-wrap" class="hidden relative h-72 w-full">
+                <canvas id="inline-exo-canvas" class="w-full h-full block"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- L2 Book + Cross-Venue + Mini Heatmap Strip -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div class="bb-panel rounded-sm overflow-hidden min-w-0">
+              <div class="bb-header-bar px-3 py-1.5 flex items-center justify-between">
+                <h3 class="text-[11px] font-bold text-[#ff9900] mono uppercase">L2 Order Book Depth</h3>
+                <span id="l2-source-badge" class="text-[10px] mono text-emerald-400">binance.vision</span>
+              </div>
+              <div class="p-3">
+                <div class="grid grid-cols-2 gap-3 text-xs mono">
+                  <div>
+                    <div class="flex justify-between text-[10px] text-slate-400 pb-1 border-b border-bb-border">
+                      <span>BID</span><span>SIZE</span>
+                    </div>
+                    <div id="l2-bids" class="space-y-1 mt-1.5"></div>
+                  </div>
+                  <div>
+                    <div class="flex justify-between text-[10px] text-slate-400 pb-1 border-b border-bb-border">
+                      <span>ASK</span><span>SIZE</span>
+                    </div>
+                    <div id="l2-asks" class="space-y-1 mt-1.5"></div>
+                  </div>
+                </div>
+                <div class="mt-2.5 pt-2 border-t border-bb-border flex justify-between text-[11px] mono text-slate-400">
+                  <span>Spread: <strong id="l2-spread" class="text-slate-200">--</strong></span>
+                  <span>Imbalance: <strong id="l2-imbalance" class="text-[#ff9900]">--</strong></span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cross-Venue & On-Chain Pulse -->
+            <div class="bb-panel rounded-sm overflow-hidden min-w-0">
+              <div class="bb-header-bar px-3 py-1.5 flex items-center justify-between">
+                <h3 class="text-[11px] font-bold text-[#ff9900] mono uppercase">Cross-Venue &amp; DEX Pulse</h3>
+                <span class="text-[10px] mono text-sky-400">MULTI-SOURCE</span>
+              </div>
+              <div id="cross-venue-list" class="p-3 space-y-1.5 text-xs"></div>
+            </div>
+          </div>
+
+          <!-- Compact Market Heatmap Bar on Main Terminal -->
+          <div class="bb-panel rounded-sm overflow-hidden">
+            <div class="bb-header-bar px-3 py-1.5 flex items-center justify-between">
+              <h3 class="text-[11px] font-bold text-[#ff9900] mono uppercase">Multi-Asset Heatmap (Click Tile to Sync)</h3>
+              <button id="btn-expand-heatmap" class="text-[10px] mono text-sky-400 hover:text-[#ff9900] cursor-pointer">Expand F2 Heatmap →</button>
+            </div>
+            <div id="mini-heatmap-grid" class="p-2.5 grid grid-cols-3 sm:grid-cols-6 gap-1.5"></div>
+          </div>
+        </div>
+
+        <!-- Right Dock: Tabbed Signals / Order Ticket / Agentic CLI (4 cols) -->
+        <div class="lg:col-span-4 bb-panel rounded-sm flex flex-col min-w-0 overflow-hidden">
+          <div class="bb-header-bar p-1.5 flex items-center gap-1">
+            <button data-dock="signals" class="dock-tab tab-active flex-1 py-1.5 px-1.5 rounded-sm text-[10px] sm:text-[11px] mono border border-transparent cursor-pointer">AI SIGNALS</button>
+            <button data-dock="chat" class="dock-tab flex-1 py-1.5 px-1.5 rounded-sm text-[10px] sm:text-[11px] mono text-slate-400 hover:text-white border border-transparent cursor-pointer">AI CHAT</button>
+            <button data-dock="trade" class="dock-tab flex-1 py-1.5 px-1 rounded-sm text-[10px] mono text-slate-400 hover:text-white border border-transparent cursor-pointer whitespace-nowrap">ORDER TICKET</button>
+            <button data-dock="cli" class="dock-tab flex-1 py-1.5 px-1 rounded-sm text-[10px] mono text-slate-400 hover:text-white border border-transparent cursor-pointer whitespace-nowrap">BB CLI</button>
+          </div>
+
+          <!-- Dock 1: AI Signals & Reasoning -->
+          <div id="dock-signals" class="p-3 space-y-2.5 flex-1 overflow-y-auto max-h-[640px] scrollbar-thin">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-[#ff9900] mono">ACTIVE AGENT SIGNALS</span>
+              <button id="btn-generate-signal" class="text-[10px] mono px-2 py-1 rounded-sm bg-amber-500/15 text-[#ff9900] border border-amber-500/30 hover:bg-amber-500/25 cursor-pointer">+ RUN SCAN</button>
+            </div>
+            <div id="signals-container" class="space-y-2"></div>
+          </div>
+
+          <!-- Dock 1B: Everyday AI Agent Chat Box -->
+          <div id="dock-chat" class="hidden p-3 flex flex-col flex-1 min-h-[440px] max-h-[640px]">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="text-[11px] font-bold text-[#ff9900] mono">MARKET MIND // AI CHAT</span>
+              </div>
+              <button id="btn-chat-clear" class="text-[10px] mono text-slate-400 hover:text-white cursor-pointer">CLEAR</button>
+            </div>
+            <div class="flex flex-wrap gap-1 mb-2">
+              <button type="button" data-prompt="What is happening with the active symbol?" class="chat-chip text-[10px] mono px-2 py-0.5 rounded-sm bg-[#11151d] border border-bb-border text-slate-300 hover:border-[#ff9900] hover:text-[#ff9900] cursor-pointer">Market Check</button>
+              <button type="button" data-prompt="Summarize global market mood right now" class="chat-chip text-[10px] mono px-2 py-0.5 rounded-sm bg-[#11151d] border border-bb-border text-slate-300 hover:border-[#ff9900] hover:text-[#ff9900] cursor-pointer">Market Mood</button>
+              <button type="button" data-prompt="Check my portfolio risk and PnL" class="chat-chip text-[10px] mono px-2 py-0.5 rounded-sm bg-[#11151d] border border-bb-border text-slate-300 hover:border-[#ff9900] hover:text-[#ff9900] cursor-pointer">My Risk</button>
+              <button type="button" data-prompt="Give me a trade idea for today" class="chat-chip text-[10px] mono px-2 py-0.5 rounded-sm bg-[#11151d] border border-bb-border text-slate-300 hover:border-[#ff9900] hover:text-[#ff9900] cursor-pointer">Trade Idea</button>
+            </div>
+            <div id="chat-messages" class="flex-1 bg-black border border-bb-border rounded-sm p-2.5 space-y-2.5 overflow-y-auto scrollbar-thin mb-2.5 text-xs"></div>
+            <form id="chat-form" class="flex gap-1.5">
+              <input id="chat-input" type="text" placeholder="Chat with Market Mind AI..." class="flex-1 bg-black border border-bb-border rounded-sm px-2.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#ff9900]" />
+              <button type="submit" class="px-3 py-2 rounded-sm bg-[#ff9900] hover:bg-amber-400 text-black text-xs font-bold mono cursor-pointer">SEND</button>
+            </form>
+          </div>
+
+          <!-- Dock 2: Paper/Live Order Ticket & Positions -->
+          <div id="dock-trade" class="hidden p-3 space-y-3.5 flex-1 overflow-y-auto max-h-[640px] scrollbar-thin">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-[#ff9900] mono">EXECUTION TICKET</span>
+                <span id="ticket-mode-badge" class="text-[10px] mono px-1.5 py-0.5 bg-amber-500/15 text-[#ff9900]">PAPER SIM</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] mono text-slate-400 mb-1">SYMBOL</label>
+                  <input id="order-symbol" type="text" readonly class="w-full bg-black border border-bb-border rounded-sm px-2.5 py-1.5 text-xs mono text-[#ff9900]" value="BTCUSDT" />
+                </div>
+                <div>
+                  <label class="block text-[10px] mono text-slate-400 mb-1">UNITS / QTY</label>
+                  <input id="order-qty" type="number" step="0.01" min="0.001" value="0.25" class="w-full bg-black border border-bb-border rounded-sm px-2.5 py-1.5 text-xs mono text-white" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] mono text-slate-400 mb-1">STOP LOSS (%)</label>
+                  <input id="order-sl" type="number" step="0.1" min="0.1" value="1.5" class="w-full bg-black border border-bb-border rounded-sm px-2.5 py-1.5 text-xs mono text-white" />
+                </div>
+                <div>
+                  <label class="block text-[10px] mono text-slate-400 mb-1">TAKE PROFIT (%)</label>
+                  <input id="order-tp" type="number" step="0.1" min="0.1" value="3.0" class="w-full bg-black border border-bb-border rounded-sm px-2.5 py-1.5 text-xs mono text-white" />
+                </div>
+              </div>
+              <div id="order-risk-preview" class="text-[11px] mono text-slate-300 bg-black border border-bb-border rounded-sm p-2">
+                Est. Notional: -- | Max Risk: --
+              </div>
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button id="btn-buy-long" class="py-2 rounded-sm bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold mono cursor-pointer transition">BUY / LONG</button>
+                <button id="btn-sell-short" class="py-2 rounded-sm bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold mono cursor-pointer transition">SELL / SHORT</button>
+              </div>
+            </div>
+
+            <div class="border-t border-bb-border pt-3 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold text-[#ff9900] mono">OPEN POSITIONS (<span id="positions-count">0</span>)</span>
+                <button id="btn-close-all" class="text-[10px] mono text-slate-400 hover:text-rose-400 cursor-pointer">CLOSE ALL</button>
+              </div>
+              <div id="positions-list" class="space-y-2 text-xs">
+                <div class="text-slate-500 mono text-[11px]">No open positions yet.</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Dock 3: Agentic CLI -->
+          <div id="dock-cli" class="hidden p-3 flex flex-col flex-1 min-h-[420px] max-h-[640px]">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[11px] font-bold text-[#ff9900] mono">BLOOMBERG // AGENTIC CLI</span>
+              <button id="btn-cli-clear" class="text-[10px] mono text-slate-400 hover:text-white cursor-pointer">CLEAR</button>
+            </div>
+            <div id="cli-output" class="flex-1 bg-black border border-bb-border rounded-sm p-2.5 text-[11px] mono space-y-1.5 overflow-y-auto scrollbar-thin mb-2.5">
+              <div class="text-[#ff9900]">MARKET MIND AI // TERMINAL READY.</div>
+              <div class="text-slate-400">Commands: <span class="text-slate-200">help</span>, <span class="text-slate-200">scan</span>, <span class="text-slate-200">analyze</span>, <span class="text-slate-200">heatmap</span>, <span class="text-slate-200">exo</span>, <span class="text-slate-200">feeds</span>, <span class="text-slate-200">risk</span></div>
+            </div>
+            <form id="cli-form" class="flex gap-1.5">
+              <input id="cli-input" type="text" placeholder="Type command &lt;GO&gt;..." class="flex-1 bg-black border border-bb-border rounded-sm px-2.5 py-1.5 text-xs mono text-[#ff9900] focus:outline-none focus:border-[#ff9900]" />
+              <button type="submit" class="px-3 py-1.5 rounded-sm bg-[#ff9900] hover:bg-amber-400 text-black text-xs font-bold mono cursor-pointer">&lt;GO&gt;</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: BLOOMBERG MARKET HEATMAP (F2) -->
+    <section id="view-heatmap" class="hidden space-y-3">
+      <div class="bb-panel rounded-sm p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-[#ff9900] mono">F2 // GLOBAL MULTI-ASSET HEATMAP</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Live color-graded treemap across Crypto, DEX, US Equities, India NSE, FX &amp; Commodities. Click any block to open its Terminal &amp; Exochart.</p>
+        </div>
+        <div class="flex items-center gap-2 text-[10px] mono">
+          <span class="px-2 py-1 bg-rose-900/60 border border-rose-500/40 text-rose-200">-2%+ BEAR</span>
+          <span class="px-2 py-1 bg-slate-800 border border-slate-600 text-slate-300">0% FLAT</span>
+          <span class="px-2 py-1 bg-emerald-900/60 border border-emerald-500/40 text-emerald-200">+2%+ BULL</span>
+        </div>
+      </div>
+      <div id="full-heatmap-container" class="space-y-3"></div>
+    </section>
+
+    <!-- VIEW 3: EXOCHART ORDERFLOW TERMINAL (F3) -->
+    <section id="view-exochart" class="hidden space-y-3">
+      <div class="bb-panel rounded-sm overflow-hidden">
+        <div class="bb-header-bar px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-bold text-[#ff9900] mono">F3 // EXOCHART FOOTPRINT &amp; VOLUME PROFILE</span>
+            <select id="exo-symbol-select" class="bg-black border border-bb-border rounded-sm px-2 py-1 text-xs mono text-white"></select>
+            <span id="exo-status-badge" class="text-[10px] mono px-1.5 py-0.5 bg-emerald-500/15 text-emerald-400">FOOTPRINT + VPVR + CVD</span>
+          </div>
+          <div class="flex items-center gap-2 text-[11px] mono">
+            <label class="flex items-center gap-1 text-slate-300 cursor-pointer">
+              <input id="exo-toggle-vpvr" type="checkbox" checked class="accent-[#ff9900]" /> VPVR + POC
+            </label>
+            <label class="flex items-center gap-1 text-slate-300 cursor-pointer">
+              <input id="exo-toggle-imbalance" type="checkbox" checked class="accent-[#ff9900]" /> Bid×Ask Imbalance
+            </label>
+            <button id="btn-exo-refresh" class="px-2.5 py-1 rounded-sm bg-[#ff9900] text-black font-bold text-[10px] cursor-pointer">REBUILD</button>
+          </div>
+        </div>
+        <div class="p-3 space-y-2">
+          <div id="exo-readout" class="text-[11px] mono text-slate-300 bg-black border border-bb-border px-3 py-1.5 flex flex-wrap gap-4">
+            <span>Hover bars to inspect Footprint Bid×Ask, Volume Profile POC, and Cumulative Delta.</span>
+          </div>
+          <div class="relative h-96 w-full bg-black border border-bb-border rounded-sm">
+            <canvas id="full-exo-canvas" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: LIVE FEEDS (ALL 25 ENDPOINTS) -->
+    <section id="view-feeds" class="hidden space-y-3">
+      <div class="bb-panel rounded-sm p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-[#ff9900] mono">F4 // 25-ENDPOINT LIVE DATA &amp; BROKER REGISTRY</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Public CORS-enabled REST feeds poll live in your browser. Cookie/key-gated feeds route through your optional proxy URL.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <select id="feed-filter-cat" class="bg-black border border-bb-border rounded-sm px-2.5 py-1.5 text-xs mono text-slate-200">
+            <option value="ALL">All Categories (25)</option>
+            <option value="CRYPTO">Crypto REST &amp; WS</option>
+            <option value="DEX">DEX / On-Chain</option>
+            <option value="EQUITIES">Equities (US &amp; India)</option>
+            <option value="FX_MACRO">FX &amp; Macro</option>
+            <option value="BROKER">Broker &amp; Institutional</option>
+          </select>
+          <button id="btn-test-all-feeds" class="px-3 py-1.5 rounded-sm bg-[#ff9900] hover:bg-amber-400 text-black text-xs font-bold mono cursor-pointer">POLL FEEDS</button>
+        </div>
+      </div>
+      <div id="feeds-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5"></div>
+    </section>
+
+    <!-- VIEW 5: AGENTS & SKILLS -->
+    <section id="view-agents" class="hidden space-y-3">
+      <div class="bb-panel rounded-sm p-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-sm font-bold text-[#ff9900] mono">F5 // AGENTIC SKILL LIBRARY</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Execute any skill module against <span id="skills-active-sym" class="mono text-[#ff9900]">BTCUSDT</span>.</p>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <input id="skill-search" type="text" placeholder="Search skills..." class="bg-black border border-bb-border rounded-sm px-2.5 py-1.5 text-xs mono text-white focus:outline-none focus:border-[#ff9900]" />
+          <select id="skill-cat-filter" class="bg-black border border-bb-border rounded-sm px-2.5 py-1.5 text-xs mono text-slate-200">
+            <option value="ALL">All Pillars</option>
+            <option value="MARKET-DATA">Market Data</option>
+            <option value="QUANT">Quant &amp; Technical</option>
+            <option value="DEFI">DeFi &amp; On-Chain</option>
+            <option value="RISK">Risk &amp; Breakers</option>
+            <option value="EXECUTION">Paper / Broker Routing</option>
+          </select>
+        </div>
+      </div>
+      <div id="skills-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5"></div>
+    </section>
+
+  </main>
+
+  <!-- Proxy & API Key Modal -->
+  <div id="config-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bb-panel rounded-sm max-w-lg w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-[#ff9900] mono">PROXY &amp; BROKER API SETTINGS</h3>
+        <button id="btn-close-config" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <p class="text-xs text-slate-400">Point to your Vercel serverless proxy (e.g. <code class="mono text-[#ff9900]">https://your-app.vercel.app/api/proxy?url=</code>) to unlock Yahoo Finance, NSE India, FRED, and authenticated broker feeds.</p>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block text-[10px] mono text-slate-400 mb-1">CORS PROXY PREFIX</label>
+          <input id="cfg-proxy" type="text" placeholder="https://your-vercel-app.vercel.app/api/proxy?url=" class="w-full bg-black border border-bb-border rounded-sm px-3 py-2 mono text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] mono text-slate-400 mb-1">ALPACA KEY ID</label>
+            <input id="cfg-alpaca-key" type="password" placeholder="Optional" class="w-full bg-black border border-bb-border rounded-sm px-3 py-2 mono text-white" />
+          </div>
+          <div>
+            <label class="block text-[10px] mono text-slate-400 mb-1">DHAN / SHOONYA TOKEN</label>
+            <input id="cfg-india-key" type="password" placeholder="Optional" class="w-full bg-black border border-bb-border rounded-sm px-3 py-2 mono text-white" />
+          </div>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="btn-save-config" class="px-4 py-1.5 rounded-sm bg-[#ff9900] hover:bg-amber-400 text-black text-xs font-bold mono cursor-pointer">SAVE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick AI Chat Launcher -->
+  <button id="btn-floating-chat" class="fixed bottom-4 right-4 z-40 px-3 py-2 rounded-sm bg-[#ff9900] hover:bg-amber-400 text-black text-xs font-bold mono shadow-lg flex items-center gap-1.5 cursor-pointer transition">
+    <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+    <span>AI CHAT</span>
+  </button>
+
+  <!-- Toast Banner -->
+  <div id="toast" class="hidden fixed bottom-4 right-4 z-50 bg-[#11151d] border border-[#ff9900] text-slate-100 text-xs mono px-3.5 py-2.5 rounded-sm shadow-xl max-w-sm"></div>
+
+  <script>
+    // =========================================================================
+    // 1. ALL 25 USER-PROVIDED ENDPOINTS REGISTRY
+    // =========================================================================
+    const FEED_REGISTRY = [
+      { id: 'yf-chart', name: 'Yahoo Finance Chart', cat: 'EQUITIES', proto: 'REST', access: 'PROXY_REQ', url: 'https://query1.finance.yahoo.com/v8/finance/chart/AAPL?interval=1d&range=1mo', note: '1M daily OHLCV for AAPL (requires server/CORS proxy in browser).' },
+      { id: 'yf-quote', name: 'Yahoo Finance Multi-Quote', cat: 'EQUITIES', proto: 'REST', access: 'PROXY_REQ', url: 'https://query1.finance.yahoo.com/v7/finance/quote?symbols=AAPL,RELIANCE.NS,BTC-USD,USDINR=X,GC=F', note: 'Cross-asset quotes: AAPL, RELIANCE.NS, BTC-USD, USDINR, Gold.' },
+      { id: 'bin-depth', name: 'Binance Vision L2 Depth', cat: 'CRYPTO', proto: 'REST', access: 'LIVE', url: 'https://data-api.binance.vision/api/v3/depth?symbol=BTCUSDT&limit=1000', note: 'Live order-book depth (polled at 20-level slice in terminal).' },
+      { id: 'bin-klines', name: 'Binance Vision Klines', cat: 'CRYPTO', proto: 'REST', access: 'LIVE', url: 'https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m', note: 'Live OHLCV candlestick bars for crypto pairs & Exochart.' },
+      { id: 'bin-24hr', name: 'Binance Vision 24hr Ticker', cat: 'CRYPTO', proto: 'REST', access: 'LIVE', url: 'https://data-api.binance.vision/api/v3/ticker/24hr', note: 'Live 24h prices, volume, and % changes.' },
+      { id: 'bin-ws', name: 'Binance 100ms Depth Stream', cat: 'CRYPTO', proto: 'WS', access: 'WS_BRIDGE', url: 'wss://stream.binance.com:9443/ws/btcusdt@depth@100ms', note: '100ms L2 stream (bridged via REST polling in preview).' },
+      { id: 'cb-ws', name: 'Coinbase Exchange WS Feed', cat: 'CRYPTO', proto: 'WS', access: 'WS_BRIDGE', url: 'wss://ws-feed.exchange.coinbase.com', note: 'Institutional spot L2/ticker WebSocket feed.' },
+      { id: 'bybit-ws', name: 'Bybit V5 Spot WS', cat: 'CRYPTO', proto: 'WS', access: 'WS_BRIDGE', url: 'wss://stream.bybit.com/v5/public/spot', note: 'Bybit public spot orderbook & trades stream.' },
+      { id: 'okx-ws', name: 'OKX V5 Public WS', cat: 'CRYPTO', proto: 'WS', access: 'WS_BRIDGE', url: 'wss://ws.okx.com:8443/ws/v5/public', note: 'OKX public spot & derivatives WebSocket.' },
+      { id: 'coingecko', name: 'CoinGecko Simple Price', cat: 'CRYPTO', proto: 'REST', access: 'LIVE', url: 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd,inr', note: 'Live BTC & ETH pricing in both USD and INR.' },
+      { id: 'dexscreener', name: 'DexScreener ETH/USDC Pair', cat: 'DEX', proto: 'REST', access: 'LIVE', url: 'https://api.dexscreener.com/latest/dex/pairs/ethereum/0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640', note: 'Uniswap v3 WETH/USDC live DEX price, liquidity & volume.' },
+      { id: 'geckoterm', name: 'GeckoTerminal ETH Pool', cat: 'DEX', proto: 'REST', access: 'LIVE', url: 'https://api.geckoterminal.com/api/v2/networks/eth/pools/0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640', note: 'On-chain pool reserves, 24h txns & FDV metrics.' },
+      { id: 'nse-home', name: 'NSE India Portal', cat: 'EQUITIES', proto: 'REST', access: 'PROXY_REQ', url: 'https://www.nseindia.com', note: 'Session cookie origin required for NSE API endpoints.' },
+      { id: 'nse-eq', name: 'NSE Equity Quote (RELIANCE)', cat: 'EQUITIES', proto: 'REST', access: 'PROXY_REQ', url: 'https://www.nseindia.com/api/quote-equity?symbol=RELIANCE&section=trade_info', note: 'Indian equity delivery/order-book data (requires NSE session proxy).' },
+      { id: 'nse-oc', name: 'NSE Option Chain (NIFTY)', cat: 'EQUITIES', proto: 'REST', access: 'PROXY_REQ', url: 'https://www.nseindia.com/api/option-chain-indices?symbol=NIFTY', note: 'NIFTY 50 PCR, OI & strike chain (requires NSE session proxy).' },
+      { id: 'dhanhq', name: 'DhanHQ API v2 Docs', cat: 'BROKER', proto: 'DOCS', access: 'AUTH_REQ', url: 'https://dhanhq.co/docs/v2/', note: 'Indian equity/F&O order routing & live market feed SDK.' },
+      { id: 'shoonya', name: 'Shoonya Finvasia API', cat: 'BROKER', proto: 'DOCS', access: 'AUTH_REQ', url: 'https://shoonya.com/api-documentation', note: 'Zero-brokerage India execution & WebSocket API.' },
+      { id: 'alpaca-rest', name: 'Alpaca US Equity Quote', cat: 'BROKER', proto: 'REST', access: 'AUTH_REQ', url: 'https://data.alpaca.markets/v2/stocks/AAPL/quotes/latest', note: 'NBBO/IEX US stock quotes (requires APCA-API-KEY-ID).' },
+      { id: 'alpaca-ws', name: 'Alpaca IEX Stream WS', cat: 'BROKER', proto: 'WS', access: 'AUTH_REQ', url: 'wss://stream.data.alpaca.markets/v2/iex', note: 'Real-time US equity trades & quotes stream.' },
+      { id: 'databento', name: 'Databento Institutional', cat: 'BROKER', proto: 'DOCS', access: 'AUTH_REQ', url: 'https://databento.com', note: 'Nanosecond MBO/L3 market data & historical replay.' },
+      { id: 'frankfurter', name: 'Frankfurter ECB FX', cat: 'FX_MACRO', proto: 'REST', access: 'LIVE', url: 'https://api.frankfurter.app/latest?from=USD&to=INR,EUR', note: 'Live ECB reference FX rates for USD/INR and USD/EUR.' },
+      { id: 'open-er', name: 'Open Exchange Rates API', cat: 'FX_MACRO', proto: 'REST', access: 'LIVE', url: 'https://open.er-api.com/v6/latest/USD', note: 'Global 160+ currency spot rates.' },
+      { id: 'dukascopy', name: 'Dukascopy Tick (.bi5)', cat: 'FX_MACRO', proto: 'BIN', access: 'PROXY_REQ', url: 'https://datafeed.dukascopy.com/datafeed/EURUSD/2026/00/01/00h_ticks.bi5', note: 'LZMA-compressed binary tick archive (server decoder needed).' },
+      { id: 'oanda', name: 'OANDA v20 Instruments', cat: 'BROKER', proto: 'DOCS', access: 'AUTH_REQ', url: 'https://developer.oanda.com/rest-live-v20/instrument-ep/', note: 'FX & CFD candles, orderbook & execution API.' },
+      { id: 'fred-wti', name: 'FRED WTI Crude (DCOILWTICO)', cat: 'FX_MACRO', proto: 'CSV', access: 'PROXY_REQ', url: 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILWTICO', note: 'St. Louis Fed WTI Crude Oil daily benchmark CSV.' }
+    ];
+
+    const INSTRUMENTS = [
+      { symbol: 'BTCUSDT', label: 'BTC/USDT', cat: 'CRYPTO', binanceSym: 'BTCUSDT', price: 96420.50, change: 2.14, source: 'BINANCE LIVE', mcap: '1.91T' },
+      { symbol: 'ETHUSDT', label: 'ETH/USDT', cat: 'CRYPTO', binanceSym: 'ETHUSDT', price: 3420.80, change: 1.48, source: 'BINANCE LIVE', mcap: '412B' },
+      { symbol: 'SOLUSDT', label: 'SOL/USDT', cat: 'CRYPTO', binanceSym: 'SOLUSDT', price: 214.35, change: -0.92, source: 'BINANCE LIVE', mcap: '101B' },
+      { symbol: 'ETH/USDC', label: 'ETH DEX', cat: 'DEX', binanceSym: null, price: 3419.90, change: 1.42, source: 'DEXSCREENER', mcap: 'POOL' },
+      { symbol: 'USDINR', label: 'USD/INR', cat: 'FX', binanceSym: null, price: 84.88, change: 0.12, source: 'FRANKFURTER', mcap: 'FX' },
+      { symbol: 'EURUSD', label: 'EUR/USD', cat: 'FX', binanceSym: null, price: 1.0524, change: -0.18, source: 'FRANKFURTER', mcap: 'FX' },
+      { symbol: 'AAPL', label: 'US AAPL', cat: 'US', binanceSym: null, price: 248.10, change: 0.85, source: 'YAHOO/ALPACA (SIM)', mcap: '3.74T' },
+      { symbol: 'MSFT', label: 'US MSFT', cat: 'US', binanceSym: null, price: 447.20, change: -0.44, source: 'ALPACA (SIM)', mcap: '3.32T' },
+      { symbol: 'RELIANCE.NS', label: 'IN RELIANCE', cat: 'INDIA', binanceSym: null, price: 1274.40, change: 0.64, source: 'NSE/YAHOO (SIM)', mcap: '17.2T' },
+      { symbol: 'NIFTY50', label: 'IN NIFTY 50', cat: 'INDIA', binanceSym: null, price: 24618.00, change: 0.41, source: 'NSE CHAIN (SIM)', mcap: 'IDX' },
+      { symbol: 'XAUUSD', label: 'GOLD', cat: 'MACRO', binanceSym: null, price: 2658.40, change: 0.55, source: 'YAHOO GC=F (SIM)', mcap: 'CMDTY' },
+      { symbol: 'WTI', label: 'WTI CRUDE', cat: 'MACRO', binanceSym: null, price: 70.42, change: -1.35, source: 'FRED WTI (SIM)', mcap: 'OIL' }
+    ];
+
+    const SKILLS_CATALOG = [
+      { id: 'sk-l2-imbalance', name: 'L2 Order-Book Imbalance Detector', cat: 'MARKET-DATA', desc: 'Computes bid/ask depth skew across top 20 levels from Binance Vision.', latency: '12ms' },
+      { id: 'sk-exo-footprint', name: 'Exochart Footprint & POC Scanner', cat: 'QUANT', desc: 'Builds Bid×Ask cluster imbalances, Volume Profile POC, and CVD delta.', latency: '19ms' },
+      { id: 'sk-regime', name: 'Volatility & Regime Classifier', cat: 'QUANT', desc: 'Detects trending vs. mean-reverting regimes using ATR and EMA slope.', latency: '28ms' },
+      { id: 'sk-dex-arb', name: 'CEX vs. DEX Spread Scanner', cat: 'DEFI', desc: 'Compares Binance ETHUSDT against Uniswap v3 WETH/USDC via DexScreener.', latency: '45ms' },
+      { id: 'sk-kelly', name: 'Kelly & Drawdown Position Sizer', cat: 'RISK', desc: 'Calculates optimal unit size capped by account equity and stop-loss %.', latency: '8ms' },
+      { id: 'sk-fx-macro', name: 'USD/INR & Macro Carry Monitor', cat: 'MARKET-DATA', desc: 'Tracks ECB/Frankfurter FX shifts and WTI crude macro sensitivity.', latency: '34ms' },
+      { id: 'sk-router', name: 'Paper / Broker Execution Gate', cat: 'EXECUTION', desc: 'Validates risk limits before staging Paper or Broker API orders.', latency: '15ms' }
+    ];
+
+    // =========================================================================
+    // 2. APP STATE
+    // =========================================================================
+    const state = {
+      activeView: 'terminal',
+      activeDock: 'signals',
+      chartMode: 'line',
+      activeSymbol: 'BTCUSDT',
+      timeframe: '1h',
+      autoScan: true,
+      execMode: 'PAPER',
+      equity: 100000,
+      positions: [],
+      signals: [],
+      feedStatus: {},
+      ohlcv: [], // { time, open, high, low, close, vol, bidVol, askVol, delta }
+      crossVenue: {
+        cgBtcUsd: null, cgBtcInr: null, cgEthUsd: null,
+        dexPrice: null, dexLiq: null, geckoVol24h: null,
+        usdInr: null, usdEur: null
+      },
+      proxyUrl: '',
+      chartInstance: null
+    };
+
+    try { state.proxyUrl = localStorage.getItem('mm_proxy_url') || ''; } catch (_) {}
+    function getEffectiveProxy() {
+      if (state.proxyUrl) return state.proxyUrl;
+      if (typeof window !== 'undefined' && window.location && window.location.hostname.endsWith('vercel.app')) {
+        return `${window.location.origin}/api/proxy?url=`;
+      }
+      return '';
+    }
+
+    // =========================================================================
+    // 3. UTILITIES & NAVIGATION
+    // =========================================================================
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function fmtPrice(val, sym) {
+      if (val == null || Number.isNaN(val)) return '--';
+      if (sym === 'EURUSD') return Number(val).toFixed(4);
+      if (val < 100) return Number(val).toFixed(2);
+      return Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function getInstrument(sym) {
+      return INSTRUMENTS.find(i => i.symbol === sym) || INSTRUMENTS[0];
+    }
+
+    function switchView(viewName) {
+      state.activeView = viewName;
+      document.querySelectorAll('.nav-tab').forEach(t => {
+        t.classList.toggle('tab-active', t.dataset.view === viewName);
+      });
+      ['terminal', 'heatmap', 'exochart', 'feeds', 'agents'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
+      });
+      if (viewName === 'exochart') {
+        requestAnimationFrame(() => drawExochart('full-exo-canvas', 'exo-readout'));
+      }
+    }
+
+    function selectSymbol(sym) {
+      state.activeSymbol = sym;
+      document.getElementById('order-symbol').value = sym;
+      document.getElementById('skills-active-sym').textContent = sym;
+      document.getElementById('exo-symbol-select').value = sym;
+      fetchActiveSymbolChartAndDepth();
+      renderAll();
+    }
+
+    function updateClock() {
+      const now = new Date();
+      const utc = now.toISOString().slice(11, 19);
+      const ist = new Date(now.getTime() + 5.5 * 3600 * 1000).toISOString().slice(11, 19);
+      document.getElementById('clock-display').textContent = `UTC ${utc} | IST ${ist}`;
+    }
+
+    // =========================================================================
+    // 4. LIVE DATA FETCHERS
+    // =========================================================================
+    async function trackedFetch(feedId, url, parser) {
+      const t0 = performance.now();
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const ms = Math.round(performance.now() - t0);
+        state.feedStatus[feedId] = { ok: true, ms, label: 'LIVE' };
+        if (parser) parser(data);
+        return data;
+      } catch (err) {
+        const ms = Math.round(performance.now() - t0);
+        const feed = FEED_REGISTRY.find(f => f.id === feedId);
+        const label = feed && feed.access !== 'LIVE' ? feed.access.replace('_', ' ') : 'FALLBACK';
+        state.feedStatus[feedId] = { ok: false, ms, label, err: err.message };
+        return null;
+      }
+    }
+
+    async function fetchAllLiveFeeds() {
+      const tasks = [
+        trackedFetch('bin-24hr', 'https://data-api.binance.vision/api/v3/ticker/24hr?symbols=%5B%22BTCUSDT%22,%22ETHUSDT%22,%22SOLUSDT%22%5D', (arr) => {
+          if (!Array.isArray(arr)) return;
+          arr.forEach(item => {
+            const inst = getInstrument(item.symbol);
+            if (inst && inst.symbol === item.symbol) {
+              inst.price = parseFloat(item.lastPrice);
+              inst.change = parseFloat(item.priceChangePercent);
+              inst.source = 'BINANCE LIVE';
+            }
+          });
+        }),
+        trackedFetch('coingecko', 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd,inr', (d) => {
+          if (d && d.bitcoin) {
+            state.crossVenue.cgBtcUsd = d.bitcoin.usd;
+            state.crossVenue.cgBtcInr = d.bitcoin.inr;
+          }
+          if (d && d.ethereum) state.crossVenue.cgEthUsd = d.ethereum.usd;
+        }),
+        trackedFetch('dexscreener', 'https://api.dexscreener.com/latest/dex/pairs/ethereum/0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640', (d) => {
+          const p = d && d.pair;
+          if (p) {
+            state.crossVenue.dexPrice = parseFloat(p.priceUsd);
+            state.crossVenue.dexLiq = p.liquidity ? p.liquidity.usd : null;
+            const dexInst = getInstrument('ETH/USDC');
+            dexInst.price = parseFloat(p.priceUsd);
+            dexInst.change = p.priceChange && p.priceChange.h24 != null ? parseFloat(p.priceChange.h24) : dexInst.change;
+            dexInst.source = 'DEXSCREENER LIVE';
+          }
+        }),
+        trackedFetch('geckoterm', 'https://api.geckoterminal.com/api/v2/networks/eth/pools/0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640', (d) => {
+          const attr = d && d.data && d.data.attributes;
+          if (attr && attr.volume_usd) state.crossVenue.geckoVol24h = parseFloat(attr.volume_usd.h24);
+        }),
+        trackedFetch('frankfurter', 'https://api.frankfurter.app/latest?from=USD&to=INR,EUR', (d) => {
+          if (d && d.rates) {
+            state.crossVenue.usdInr = d.rates.INR;
+            state.crossVenue.usdEur = d.rates.EUR;
+            const inr = getInstrument('USDINR');
+            inr.price = d.rates.INR;
+            inr.source = 'FRANKFURTER LIVE';
+            const eur = getInstrument('EURUSD');
+            eur.price = 1 / d.rates.EUR;
+            eur.source = 'FRANKFURTER LIVE';
+          }
+        }),
+        trackedFetch('open-er', 'https://open.er-api.com/v6/latest/USD', (d) => {
+          if (d && d.rates && !state.crossVenue.usdInr) state.crossVenue.usdInr = d.rates.INR;
+        })
+      ];
+
+      const activeProxy = getEffectiveProxy();
+      if (activeProxy) {
+        const yfTarget = encodeURIComponent('https://query1.finance.yahoo.com/v7/finance/quote?symbols=AAPL,RELIANCE.NS,BTC-USD,USDINR=X,GC=F');
+        tasks.push(trackedFetch('yf-quote', `${activeProxy}${yfTarget}`, (d) => {
+          const list = d && d.quoteResponse && d.quoteResponse.result;
+          if (!Array.isArray(list)) return;
+          list.forEach(q => {
+            const map = { 'AAPL': 'AAPL', 'RELIANCE.NS': 'RELIANCE.NS', 'GC=F': 'XAUUSD' };
+            const sym = map[q.symbol];
+            if (sym) {
+              const inst = getInstrument(sym);
+              inst.price = q.regularMarketPrice;
+              inst.change = q.regularMarketChangePercent;
+              inst.source = 'YAHOO PROXY';
+            }
+          });
+        }));
+
+        const nseTarget = encodeURIComponent('https://www.nseindia.com/api/quote-equity?symbol=RELIANCE&section=trade_info');
+        tasks.push(trackedFetch('nse-eq', `${activeProxy}${nseTarget}`, (d) => {
+          if (d && d.priceInfo && d.priceInfo.lastPrice) {
+            const rel = getInstrument('RELIANCE.NS');
+            rel.price = parseFloat(d.priceInfo.lastPrice);
+            if (d.priceInfo.pChange != null) rel.change = parseFloat(d.priceInfo.pChange);
+            rel.source = 'NSE INDIA LIVE';
+          }
+        }));
+
+        const fredTarget = encodeURIComponent('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DCOILWTICO');
+        tasks.push((async () => {
+          const t0 = performance.now();
+          try {
+            const res = await fetch(`${activeProxy}${fredTarget}`);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const csv = await res.text();
+            const lines = csv.trim().split('\n').filter(l => l && !l.startsWith('DATE') && !l.endsWith('.'));
+            const last = lines[lines.length - 1];
+            if (last) {
+              const val = parseFloat(last.split(',')[1]);
+              if (!Number.isNaN(val)) {
+                const wti = getInstrument('WTI');
+                wti.price = val;
+                wti.source = 'FRED WTI LIVE';
+              }
+            }
+            state.feedStatus['fred-wti'] = { ok: true, ms: Math.round(performance.now() - t0), label: 'LIVE' };
+          } catch (err) {
+            state.feedStatus['fred-wti'] = { ok: false, ms: Math.round(performance.now() - t0), label: 'PROXY REQ', err: err.message };
+          }
+        })());
+      }
+
+      await Promise.all(tasks);
+      await fetchActiveSymbolChartAndDepth();
+      renderAll();
+    }
+
+    async function fetchActiveSymbolChartAndDepth() {
+      const inst = getInstrument(state.activeSymbol);
+      let bars = [];
+
+      if (inst.binanceSym) {
+        const kUrl = `https://data-api.binance.vision/api/v3/klines?symbol=${inst.binanceSym}&interval=${state.timeframe}&limit=28`;
+        const klines = await trackedFetch('bin-klines', kUrl);
+        if (Array.isArray(klines)) {
+          bars = klines.map(k => {
+            const o = parseFloat(k[1]), h = parseFloat(k[2]), l = parseFloat(k[3]), c = parseFloat(k[4]);
+            const vol = parseFloat(k[5]), buyVol = parseFloat(k[9]);
+            const sellVol = Math.max(0, vol - buyVol);
+            return {
+              time: new Date(k[0]).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              open: o, high: h, low: l, close: c, vol,
+              askVol: buyVol, bidVol: sellVol, delta: buyVol - sellVol
+            };
+          });
+        }
+
+        const dUrl = `https://data-api.binance.vision/api/v3/depth?symbol=${inst.binanceSym}&limit=8`;
+        const depth = await trackedFetch('bin-depth', dUrl);
+        if (depth && depth.bids && depth.asks) {
+          renderL2Book(depth.bids.slice(0, 6), depth.asks.slice(0, 6), 'binance.vision LIVE');
+        }
+      }
+
+      if (bars.length === 0) {
+        const base = inst.price || 100;
+        let prev = base * 0.992;
+        for (let i = 27; i >= 0; i--) {
+          const t = new Date(Date.now() - i * 3600 * 1000);
+          const wave = Math.sin(i * 0.45) * 0.005 + Math.cos(i * 0.2) * 0.003;
+          const o = prev;
+          const c = Number((base * (1 + wave)).toFixed(inst.symbol === 'EURUSD' ? 4 : 2));
+          const h = Math.max(o, c) * (1 + 0.0022);
+          const l = Math.min(o, c) * (1 - 0.0022);
+          const vol = Math.round(120 + Math.abs(Math.sin(i)) * 280);
+          const askVol = c >= o ? vol * 0.62 : vol * 0.38;
+          const bidVol = vol - askVol;
+          bars.push({
+            time: t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            open: o, high: h, low: l, close: c, vol,
+            askVol, bidVol, delta: askVol - bidVol
+          });
+          prev = c;
+        }
+        const simBids = Array.from({ length: 6 }, (_, idx) => [
+          (base * (1 - (idx + 1) * 0.0004)).toFixed(inst.symbol === 'EURUSD' ? 4 : 2),
+          (Math.random() * 4 + 0.5).toFixed(3)
+        ]);
+        const simAsks = Array.from({ length: 6 }, (_, idx) => [
+          (base * (1 + (idx + 1) * 0.0004)).toFixed(inst.symbol === 'EURUSD' ? 4 : 2),
+          (Math.random() * 4 + 0.5).toFixed(3)
+        ]);
+        renderL2Book(simBids, simAsks, `${inst.source} DEPTH`);
+      }
+
+      state.ohlcv = bars;
+      renderChart(bars, inst);
+      if (state.chartMode === 'exo') drawExochart('inline-exo-canvas', null);
+      if (state.activeView === 'exochart') drawExochart('full-exo-canvas', 'exo-readout');
+    }
+
+    // =========================================================================
+    // 5. EXOCHART CANVAS RENDERER (FOOTPRINT + VPVR POC + CVD DELTA)
+    // =========================================================================
+    function drawExochart(canvasId, readoutId) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas || !state.ohlcv.length) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      const bars = state.ohlcv;
+      const inst = getInstrument(state.activeSymbol);
+
+      const padL = 8, padR = 92, padT = 16, padB = 58;
+      const chartW = W - padL - padR;
+      const priceH = H - padT - padB;
+      const deltaH = 38;
+      const deltaTop = H - deltaH - 14;
+
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, W, H);
+
+      let minP = Infinity, maxP = -Infinity, maxVol = 0, maxDelta = 1;
+      bars.forEach(b => {
+        if (b.low < minP) minP = b.low;
+        if (b.high > maxP) maxP = b.high;
+        if (b.vol > maxVol) maxVol = b.vol;
+        if (Math.abs(b.delta) > maxDelta) maxDelta = Math.abs(b.delta);
+      });
+      const pRange = (maxP - minP) || 1;
+      minP -= pRange * 0.06;
+      maxP += pRange * 0.06;
+      const yForPrice = p => padT + ((maxP - p) / (maxP - minP)) * priceH;
+
+      // Grid lines & right price axis
+      ctx.strokeStyle = '#181e29';
+      ctx.lineWidth = 1;
+      ctx.font = '10px "JetBrains Mono", monospace';
+      ctx.fillStyle = '#94a3b8';
+      for (let i = 0; i <= 4; i++) {
+        const p = minP + ((maxP - minP) * i) / 4;
+        const y = yForPrice(p);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(W - padR, y);
+        ctx.stroke();
+        ctx.fillText(fmtPrice(p, inst.symbol), W - padR + 6, y + 3);
+      }
+
+      // Compute VPVR (Volume Profile) across 16 price buckets
+      const showVpvr = document.getElementById('exo-toggle-vpvr')?.checked ?? true;
+      const showImb = document.getElementById('exo-toggle-imbalance')?.checked ?? true;
+      const buckets = new Array(16).fill(0);
+      bars.forEach(b => {
+        const mid = (b.high + b.low) / 2;
+        const idx = Math.min(15, Math.max(0, Math.floor(((mid - minP) / (maxP - minP)) * 16)));
+        buckets[idx] += b.vol;
+      });
+      const maxBucket = Math.max(...buckets, 1);
+      const pocIdx = buckets.indexOf(maxBucket);
+
+      if (showVpvr) {
+        const vpW = 60;
+        const bH = priceH / 16;
+        buckets.forEach((v, idx) => {
+          const y = padT + priceH - (idx + 1) * bH;
+          const w = (v / maxBucket) * vpW;
+          ctx.fillStyle = idx === pocIdx ? 'rgba(255, 153, 0, 0.55)' : 'rgba(56, 189, 248, 0.22)';
+          ctx.fillRect(W - padR - w, y + 1, w, Math.max(2, bH - 2));
+        });
+        // POC dashed amber line
+        const pocPrice = minP + ((pocIdx + 0.5) / 16) * (maxP - minP);
+        const pocY = yForPrice(pocPrice);
+        ctx.save();
+        ctx.setLineDash([4, 3]);
+        ctx.strokeStyle = '#ff9900';
+        ctx.beginPath();
+        ctx.moveTo(padL, pocY);
+        ctx.lineTo(W - padR, pocY);
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = '#ff9900';
+        ctx.fillText(`POC ${fmtPrice(pocPrice, inst.symbol)}`, padL + 4, pocY - 4);
+      }
+
+      // Draw Candles + Footprint Bid x Ask + Delta bars
+      const step = chartW / bars.length;
+      const candleW = Math.max(4, step * 0.56);
+      bars.forEach((b, i) => {
+        const xCenter = padL + i * step + step / 2;
+        const isUp = b.close >= b.open;
+        const color = isUp ? '#10b981' : '#f43f5e';
+
+        // Wick
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(xCenter, yForPrice(b.high));
+        ctx.lineTo(xCenter, yForPrice(b.low));
+        ctx.stroke();
+
+        // Body
+        const yO = yForPrice(b.open);
+        const yC = yForPrice(b.close);
+        const bodyY = Math.min(yO, yC);
+        const bodyH = Math.max(2, Math.abs(yC - yO));
+        ctx.fillStyle = isUp ? 'rgba(16,185,129,0.75)' : 'rgba(244,63,94,0.75)';
+        ctx.fillRect(xCenter - candleW / 2, bodyY, candleW, bodyH);
+
+        // Footprint Bid x Ask cluster label on wider bars
+        if (showImb && step >= 22) {
+          ctx.font = '9px "JetBrains Mono", monospace';
+          ctx.fillStyle = b.delta >= 0 ? '#6ee7b7' : '#fda4af';
+          const lbl = `${Math.round(b.bidVol)}×${Math.round(b.askVol)}`;
+          ctx.fillText(lbl, xCenter - candleW / 2, Math.max(padT + 10, bodyY - 3));
+        }
+
+        // Delta bar at bottom
+        const dH = (Math.abs(b.delta) / maxDelta) * (deltaH / 2);
+        const dMid = deltaTop + deltaH / 2;
+        ctx.fillStyle = b.delta >= 0 ? '#10b981' : '#f43f5e';
+        ctx.fillRect(xCenter - candleW / 2, b.delta >= 0 ? dMid - dH : dMid, candleW, Math.max(1.5, dH));
+      });
+
+      ctx.fillStyle = '#ff9900';
+      ctx.font = '9px "JetBrains Mono", monospace';
+      ctx.fillText('DELTA / CVD', padL + 4, deltaTop + 8);
+
+      if (readoutId) {
+        const last = bars[bars.length - 1];
+        const cumDelta = bars.reduce((acc, b) => acc + b.delta, 0);
+        const pocPrice = minP + ((pocIdx + 0.5) / 16) * (maxP - minP);
+        document.getElementById(readoutId).innerHTML = `
+          <span>SYM: <strong class="text-[#ff9900]">${inst.symbol}</strong></span>
+          <span>CLOSE: <strong class="text-white">${fmtPrice(last.close, inst.symbol)}</strong></span>
+          <span>POC: <strong class="text-[#ff9900]">${fmtPrice(pocPrice, inst.symbol)}</strong></span>
+          <span>LAST BAR BID×ASK: <strong class="text-sky-300">${Math.round(last.bidVol)}×${Math.round(last.askVol)}</strong></span>
+          <span>CVD: <strong class="${cumDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${cumDelta >= 0 ? '+' : ''}${Math.round(cumDelta)}</strong></span>
+        `;
+      }
+    }
+
+    // =========================================================================
+    // 6. HEATMAP & STANDARD PANEL RENDERING
+    // =========================================================================
+    function getHeatColor(chg) {
+      if (chg >= 2) return 'bg-emerald-700/80 border-emerald-400/60 text-white';
+      if (chg > 0) return 'bg-emerald-950/80 border-emerald-500/40 text-emerald-200';
+      if (chg <= -1.5) return 'bg-rose-800/80 border-rose-400/60 text-white';
+      if (chg < 0) return 'bg-rose-950/80 border-rose-500/40 text-rose-200';
+      return 'bg-slate-900 border-slate-700 text-slate-300';
+    }
+
+    function renderHeatmaps() {
+      // Mini heatmap on main terminal
+      const mini = document.getElementById('mini-heatmap-grid');
+      mini.innerHTML = INSTRUMENTS.slice(0, 6).map(inst => `
+        <button data-hm-sym="${inst.symbol}" class="hm-tile p-2 rounded-sm border text-left transition hover:brightness-125 cursor-pointer ${getHeatColor(inst.change)}">
+          <div class="text-[10px] mono font-bold truncate">${inst.symbol}</div>
+          <div class="text-[11px] mono font-semibold">${inst.change >= 0 ? '+' : ''}${inst.change.toFixed(2)}%</div>
+        </button>
+      `).join('');
+
+      // Full F2 Heatmap grouped by Asset Class
+      const groups = [
+        { title: 'CRYPTO & DEX', cats: ['CRYPTO', 'DEX'] },
+        { title: 'US & INDIA EQUITIES', cats: ['US', 'INDIA'] },
+        { title: 'FX & COMMODITIES', cats: ['FX', 'MACRO'] }
+      ];
+      const full = document.getElementById('full-heatmap-container');
+      full.innerHTML = groups.map(g => {
+        const items = INSTRUMENTS.filter(i => g.cats.includes(i.cat));
+        return `
+          <div class="bb-panel rounded-sm overflow-hidden">
+            <div class="bb-header-bar px-3 py-1.5 text-[11px] font-bold text-[#ff9900] mono">${g.title}</div>
+            <div class="p-3 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              ${items.map(inst => `
+                <button data-hm-sym="${inst.symbol}" class="hm-tile p-3.5 rounded-sm border text-left transition hover:scale-[1.01] cursor-pointer ${getHeatColor(inst.change)}">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold mono">${inst.symbol}</span>
+                    <span class="text-[10px] mono opacity-80">${inst.mcap}</span>
+                  </div>
+                  <div class="text-base font-bold mono mt-1">${fmtPrice(inst.price, inst.symbol)}</div>
+                  <div class="flex items-center justify-between mt-1 text-xs mono">
+                    <span>${inst.change >= 0 ? '+' : ''}${inst.change.toFixed(2)}%</span>
+                    <span class="text-[9px] opacity-75">${inst.source}</span>
+                  </div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.hm-tile').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectSymbol(btn.dataset.hmSym);
+          switchView('terminal');
+        });
+      });
+    }
+
+    function renderTickerStrip() {
+      const strip = document.getElementById('ticker-strip');
+      strip.innerHTML = INSTRUMENTS.map(inst => {
+        const active = inst.symbol === state.activeSymbol;
+        const pos = inst.change >= 0;
+        return `
+          <button data-sym="${inst.symbol}" class="ticker-chip shrink-0 px-2 py-0.5 rounded-sm border text-left transition cursor-pointer ${
+            active
+              ? 'bg-[#ff9900]/15 border-[#ff9900] text-[#ff9900]'
+              : 'bg-[#0a0c10] border-bb-border text-slate-300 hover:border-slate-500'
+          }">
+            <div class="flex items-center gap-1.5 text-[10px] mono">
+              <span class="font-bold">${inst.label}</span>
+              <span class="text-white">${fmtPrice(inst.price, inst.symbol)}</span>
+              <span class="${pos ? 'text-emerald-400' : 'text-rose-400'}">${pos ? '+' : ''}${inst.change.toFixed(2)}%</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      strip.querySelectorAll('.ticker-chip').forEach(btn => {
+        btn.addEventListener('click', () => selectSymbol(btn.dataset.sym));
+      });
+    }
+
+    function renderKPIs() {
+      const inst = getInstrument(state.activeSymbol);
+      document.getElementById('kpi-symbol').textContent = inst.symbol;
+      document.getElementById('kpi-source').textContent = inst.source;
+      document.getElementById('kpi-price').textContent = fmtPrice(inst.price, inst.symbol);
+      const pos = inst.change >= 0;
+      const chEl = document.getElementById('kpi-change');
+      chEl.textContent = `${pos ? '+' : ''}${inst.change.toFixed(2)}%`;
+      chEl.className = `text-xs font-semibold mono ${pos ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      document.getElementById('kpi-usdinr').textContent = state.crossVenue.usdInr ? `USD/INR ${state.crossVenue.usdInr.toFixed(2)}` : 'USD/INR 84.88';
+      document.getElementById('kpi-dex').textContent = state.crossVenue.dexPrice ? `DEX $${state.crossVenue.dexPrice.toFixed(2)}` : 'ETH Pool --';
+
+      let totalPnl = 0;
+      state.positions.forEach(p => {
+        const cur = getInstrument(p.symbol).price;
+        totalPnl += (p.side === 'LONG' ? (cur - p.entry) : (p.entry - cur)) * p.qty;
+      });
+      document.getElementById('kpi-equity').textContent = `$${(state.equity + totalPnl).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const pnlEl = document.getElementById('kpi-pnl');
+      pnlEl.textContent = `${totalPnl >= 0 ? '+' : ''}$${totalPnl.toFixed(2)}`;
+      pnlEl.className = `text-xs font-semibold mono ${totalPnl > 0 ? 'text-emerald-400' : totalPnl < 0 ? 'text-rose-400' : 'text-slate-400'}`;
+
+      const liveCount = Object.values(state.feedStatus).filter(s => s.ok).length;
+      document.getElementById('nav-feed-badge').textContent = `${liveCount}/25`;
+    }
+
+    function renderChart(bars, inst) {
+      document.getElementById('chart-title').textContent = `${inst.symbol} · GP <GO>`;
+      document.getElementById('chart-badge').textContent = `${state.timeframe.toUpperCase()} · ${inst.source}`;
+
+      const ctx = document.getElementById('price-chart').getContext('2d');
+      const labels = bars.map(b => b.time);
+      const closes = bars.map(b => b.close);
+      const isUp = closes[closes.length - 1] >= closes[0];
+      const stroke = isUp ? '#10b981' : '#f43f5e';
+      const fill = isUp ? 'rgba(16, 185, 129, 0.12)' : 'rgba(244, 63, 94, 0.12)';
+
+      if (state.chartInstance) state.chartInstance.destroy();
+      state.chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: inst.symbol, data: closes,
+            borderColor: stroke, backgroundColor: fill,
+            borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, fill: true, tension: 0.2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: { padding: { top: 10, right: 8, bottom: 0, left: 0 } },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: '#181e29' }, ticks: { color: '#64748b', maxTicksLimit: 6, font: { family: 'JetBrains Mono', size: 10 } } },
+            y: { position: 'right', grid: { color: '#181e29' }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 10 } } }
+          }
+        }
+      });
+    }
+
+    function renderL2Book(bids, asks, sourceLabel) {
+      document.getElementById('l2-source-badge').textContent = sourceLabel;
+      document.getElementById('l2-bids').innerHTML = bids.map(([p, q]) => `
+        <div class="flex justify-between text-emerald-400">
+          <span>${parseFloat(p).toLocaleString()}</span><span class="text-slate-300">${parseFloat(q).toFixed(3)}</span>
+        </div>`).join('');
+      document.getElementById('l2-asks').innerHTML = asks.map(([p, q]) => `
+        <div class="flex justify-between text-rose-400">
+          <span>${parseFloat(p).toLocaleString()}</span><span class="text-slate-300">${parseFloat(q).toFixed(3)}</span>
+        </div>`).join('');
+
+      const bestBid = parseFloat(bids[0]?.[0] || 0);
+      const bestAsk = parseFloat(asks[0]?.[0] || 0);
+      document.getElementById('l2-spread').textContent = Math.max(0, bestAsk - bestBid).toFixed(bestBid < 10 ? 4 : 2);
+      const bidVol = bids.reduce((a, b) => a + parseFloat(b[1]), 0);
+      const askVol = asks.reduce((a, b) => a + parseFloat(b[1]), 0);
+      const imb = bidVol + askVol > 0 ? ((bidVol - askVol) / (bidVol + askVol)) * 100 : 0;
+      document.getElementById('l2-imbalance').textContent = `${imb >= 0 ? '+' : ''}${imb.toFixed(1)}% ${imb >= 0 ? 'BID' : 'ASK'}`;
+    }
+
+    function renderCrossVenue() {
+      const cv = state.crossVenue;
+      const rows = [
+        { name: 'CoinGecko BTC (USD / INR)', val: cv.cgBtcUsd ? `$${cv.cgBtcUsd.toLocaleString()} / ₹${cv.cgBtcInr?.toLocaleString('en-IN')}` : 'Fetching...', badge: 'LIVE' },
+        { name: 'DexScreener ETH/USDC Pool', val: cv.dexPrice ? `$${cv.dexPrice.toFixed(2)} (Liq $${Math.round((cv.dexLiq || 0) / 1e6)}M)` : 'Fetching...', badge: 'LIVE' },
+        { name: 'GeckoTerminal 24h Pool Vol', val: cv.geckoVol24h ? `$${Math.round(cv.geckoVol24h / 1e6)}M` : 'Fetching...', badge: 'LIVE' },
+        { name: 'Frankfurter ECB (USD/INR · EUR)', val: cv.usdInr ? `₹${cv.usdInr.toFixed(2)} · €${cv.usdEur?.toFixed(4)}` : 'Fetching...', badge: 'LIVE' }
+      ];
+      document.getElementById('cross-venue-list').innerHTML = rows.map(r => `
+        <div class="flex items-center justify-between gap-2 bg-black border border-bb-border rounded-sm px-2.5 py-1.5">
+          <div class="min-w-0">
+            <div class="text-slate-300 font-medium truncate text-[11px]">${r.name}</div>
+            <div class="text-[11px] mono text-white">${r.val}</div>
+          </div>
+          <span class="text-[9px] mono px-1.5 py-0.5 bg-emerald-500/15 text-emerald-400 shrink-0">${r.badge}</span>
+        </div>
+      `).join('');
+    }
+
+    function generateAgentSignal(sym) {
+      const inst = getInstrument(sym);
+      const bullish = inst.change >= 0;
+      const side = bullish ? 'LONG' : 'SHORT';
+      const conf = Math.min(94, Math.max(64, Math.round(72 + Math.abs(inst.change) * 4)));
+      const target = inst.price * (bullish ? 1.028 : 0.972);
+      const stop = inst.price * (bullish ? 0.985 : 1.015);
+      state.signals.unshift({
+        id: Date.now() + Math.random(),
+        symbol: inst.symbol, side, conf, entry: inst.price, target, stop,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+        trace: [
+          `1. Feed: ${inst.source} (${fmtPrice(inst.price, inst.symbol)}) · 24h ${inst.change.toFixed(2)}%.`,
+          `2. Exochart Orderflow: ${bullish ? 'Positive CVD & bid absorption' : 'Ask imbalance & delta divergence'}.`,
+          `3. Risk Gate: SL ${fmtPrice(stop, inst.symbol)} / TP ${fmtPrice(target, inst.symbol)}.`
+        ]
+      });
+      if (state.signals.length > 6) state.signals.pop();
+      renderSignals();
+    }
+
+    function renderSignals() {
+      const container = document.getElementById('signals-container');
+      if (state.signals.length === 0) {
+        container.innerHTML = `<div class="text-xs text-slate-400 mono">Click "+ RUN SCAN" to generate an agentic signal.</div>`;
+        return;
+      }
+      container.innerHTML = state.signals.map(s => `
+        <div class="bg-black border border-bb-border rounded-sm p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-[#ff9900] mono">${s.symbol}</span>
+              <span class="text-[10px] mono font-bold px-1.5 py-0.5 ${s.side === 'LONG' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'}">${s.side}</span>
+            </div>
+            <span class="text-[10px] mono text-sky-400">${s.conf}% · ${s.time}</span>
+          </div>
+          <div class="grid grid-cols-3 gap-1 text-[10px] mono text-slate-300">
+            <div>ENT: <span class="text-white">${fmtPrice(s.entry, s.symbol)}</span></div>
+            <div>TP: <span class="text-emerald-400">${fmtPrice(s.target, s.symbol)}</span></div>
+            <div>SL: <span class="text-rose-400">${fmtPrice(s.stop, s.symbol)}</span></div>
+          </div>
+          <div class="text-[10px] text-slate-400 space-y-0.5 border-t border-bb-border pt-1">
+            ${s.trace.map(t => `<div>${t}</div>`).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderPositions() {
+      document.getElementById('positions-count').textContent = state.positions.length;
+      const list = document.getElementById('positions-list');
+      if (state.positions.length === 0) {
+        list.innerHTML = `<div class="text-slate-500 mono text-[11px]">No open positions yet.</div>`;
+      } else {
+        list.innerHTML = state.positions.map(p => {
+          const cur = getInstrument(p.symbol).price;
+          const pnl = (p.side === 'LONG' ? (cur - p.entry) : (p.entry - cur)) * p.qty;
+          return `
+            <div class="bg-black border border-bb-border rounded-sm p-2 flex items-center justify-between gap-2">
+              <div>
+                <div class="mono font-semibold text-white">${p.symbol} <span class="${p.side === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}">${p.side}</span> · ${p.qty}u</div>
+                <div class="text-[10px] mono text-slate-400">Entry ${fmtPrice(p.entry, p.symbol)} → Now ${fmtPrice(cur, p.symbol)}</div>
+              </div>
+              <div class="text-right">
+                <div class="mono font-semibold ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}</div>
+                <button data-close-id="${p.id}" class="close-pos-btn text-[10px] mono text-slate-400 hover:text-rose-400 cursor-pointer">CLOSE</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        list.querySelectorAll('.close-pos-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = Number(btn.dataset.closeId);
+            const idx = state.positions.findIndex(p => p.id === id);
+            if (idx !== -1) {
+              const p = state.positions[idx];
+              const cur = getInstrument(p.symbol).price;
+              const pnl = (p.side === 'LONG' ? (cur - p.entry) : (p.entry - cur)) * p.qty;
+              state.equity += pnl;
+              state.positions.splice(idx, 1);
+              renderPositions();
+              renderKPIs();
+              showToast(`Closed ${p.symbol} ${p.side} (${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)})`);
+            }
+          });
+        });
+      }
+      updateOrderPreview();
+    }
+
+    function updateOrderPreview() {
+      const sym = document.getElementById('order-symbol').value;
+      const qty = parseFloat(document.getElementById('order-qty').value) || 0;
+      const slPct = parseFloat(document.getElementById('order-sl').value) || 0;
+      const price = getInstrument(sym).price || 0;
+      const notional = qty * price;
+      const risk = notional * (slPct / 100);
+      document.getElementById('order-risk-preview').textContent = `Est. Notional: $${notional.toLocaleString('en-US', { maximumFractionDigits: 2 })} | Max Risk: $${risk.toFixed(2)}`;
+    }
+
+    function renderFeedsGrid() {
+      const cat = document.getElementById('feed-filter-cat').value;
+      const filtered = cat === 'ALL' ? FEED_REGISTRY : FEED_REGISTRY.filter(f => f.cat === cat);
+      document.getElementById('feeds-grid').innerHTML = filtered.map(f => {
+        const st = state.feedStatus[f.id];
+        let badgeCls = 'bg-slate-800 text-slate-300';
+        let badgeTxt = f.access.replace('_', ' ');
+        if (st && st.ok) {
+          badgeCls = 'bg-emerald-500/20 text-emerald-400';
+          badgeTxt = `LIVE · ${st.ms}ms`;
+        } else if (f.access === 'WS_BRIDGE') {
+          badgeCls = 'bg-sky-500/20 text-sky-400';
+          badgeTxt = 'WS → REST POLL';
+        } else if (f.access === 'PROXY_REQ' || f.access === 'AUTH_REQ') {
+          badgeCls = 'bg-amber-500/20 text-[#ff9900]';
+          badgeTxt = f.access === 'PROXY_REQ' ? 'PROXY REQ' : 'API KEY / DOCS';
+        }
+        return `
+          <div class="bb-panel rounded-sm p-3 flex flex-col justify-between gap-2">
+            <div class="space-y-1">
+              <div class="flex items-start justify-between gap-2">
+                <span class="text-xs font-bold text-white mono">${f.name}</span>
+                <span class="text-[10px] mono px-1.5 py-0.5 shrink-0 ${badgeCls}">${badgeTxt}</span>
+              </div>
+              <div class="text-[11px] text-slate-400">${f.note}</div>
+            </div>
+            <div class="pt-2 border-t border-bb-border flex items-center justify-between gap-2">
+              <span class="text-[10px] mono text-slate-500 truncate">${f.url}</span>
+              <span class="text-[10px] mono text-[#ff9900] shrink-0">${f.proto}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderSkillsGrid() {
+      const q = document.getElementById('skill-search').value.toLowerCase();
+      const cat = document.getElementById('skill-cat-filter').value;
+      const items = SKILLS_CATALOG.filter(s =>
+        (cat === 'ALL' || s.cat === cat) &&
+        (s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q))
+      );
+      document.getElementById('skills-grid').innerHTML = items.map(s => `
+        <div class="bb-panel rounded-sm p-3.5 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] mono px-1.5 py-0.5 bg-amber-500/15 text-[#ff9900]">${s.cat}</span>
+              <span class="text-[10px] mono text-slate-400">${s.latency}</span>
+            </div>
+            <h3 class="text-sm font-bold text-white mt-2">${s.name}</h3>
+            <p class="text-xs text-slate-400 mt-1">${s.desc}</p>
+          </div>
+          <button data-skill-id="${s.id}" class="run-skill-btn w-full py-1.5 rounded-sm bg-[#11151d] hover:bg-[#ff9900] text-slate-200 hover:text-black border border-bb-border text-xs font-bold mono transition cursor-pointer">
+            RUN ON ${state.activeSymbol} &lt;GO&gt;
+          </button>
+        </div>
+      `).join('');
+
+      document.querySelectorAll('.run-skill-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sk = SKILLS_CATALOG.find(x => x.id === btn.dataset.skillId);
+          generateAgentSignal(state.activeSymbol);
+          appendCliLine(`Executed [${sk.name}] on ${state.activeSymbol} → Signal logged.`, 'text-emerald-400');
+          showToast(`Skill "${sk.name}" completed for ${state.activeSymbol}`);
+        });
+      });
+    }
+
+    function appendCliLine(text, cls = 'text-slate-300') {
+      const out = document.getElementById('cli-output');
+      const div = document.createElement('div');
+      div.className = cls;
+      div.textContent = text;
+      out.appendChild(div);
+      out.scrollTop = out.scrollHeight;
+    }
+
+    function renderAll() {
+      renderTickerStrip();
+      renderKPIs();
+      renderCrossVenue();
+      renderHeatmaps();
+      renderSignals();
+      renderPositions();
+      renderFeedsGrid();
+      renderSkillsGrid();
+    }
+
+    // =========================================================================
+    // 7. EVENT LISTENERS & INIT
+    // =========================================================================
+    document.querySelectorAll('.nav-tab').forEach(tab => {
+      tab.addEventListener('click', () => switchView(tab.dataset.view));
+    });
+
+    document.getElementById('btn-expand-heatmap').addEventListener('click', () => switchView('heatmap'));
+
+    document.querySelectorAll('.dock-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        state.activeDock = tab.dataset.dock;
+        document.querySelectorAll('.dock-tab').forEach(t => t.classList.remove('tab-active'));
+        tab.classList.add('tab-active');
+        ['signals', 'chat', 'trade', 'cli'].forEach(d => {
+          document.getElementById(`dock-${d}`).classList.toggle('hidden', d !== state.activeDock);
+        });
+      });
+    });
+
+    document.querySelectorAll('.chartmode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.chartMode = btn.dataset.chartmode;
+        document.querySelectorAll('.chartmode-btn').forEach(b => b.classList.remove('tab-active'));
+        btn.classList.add('tab-active');
+        document.getElementById('line-chart-wrap').classList.toggle('hidden', state.chartMode !== 'line');
+        document.getElementById('inline-exo-wrap').classList.toggle('hidden', state.chartMode !== 'exo');
+        if (state.chartMode === 'exo') requestAnimationFrame(() => drawExochart('inline-exo-canvas', null));
+      });
+    });
+
+    document.querySelectorAll('.tf-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.timeframe = btn.dataset.tf;
+        document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('tab-active'));
+        btn.classList.add('tab-active');
+        fetchActiveSymbolChartAndDepth();
+      });
+    });
+
+    document.getElementById('bb-go-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = document.getElementById('bb-go-input').value.trim().toUpperCase();
+      if (!q) return;
+      if (q === 'HEATMAP' || q === 'HM' || q === 'F2') switchView('heatmap');
+      else if (q === 'EXO' || q === 'EXOCHART' || q === 'F3') switchView('exochart');
+      else if (q === 'FEEDS' || q === 'F4') switchView('feeds');
+      else if (q === 'AGENTS' || q === 'F5') switchView('agents');
+      else {
+        const match = INSTRUMENTS.find(i => i.symbol.toUpperCase().includes(q) || i.label.toUpperCase().includes(q));
+        if (match) {
+          selectSymbol(match.symbol);
+          switchView('terminal');
+        } else {
+          showToast(`No security/function matching "${q}"`);
+        }
+      }
+      document.getElementById('bb-go-input').value = '';
+    });
+
+    document.getElementById('exo-symbol-select').addEventListener('change', (e) => selectSymbol(e.target.value));
+    document.getElementById('exo-toggle-vpvr').addEventListener('change', () => drawExochart('full-exo-canvas', 'exo-readout'));
+    document.getElementById('exo-toggle-imbalance').addEventListener('change', () => drawExochart('full-exo-canvas', 'exo-readout'));
+    document.getElementById('btn-exo-refresh').addEventListener('click', () => fetchActiveSymbolChartAndDepth());
+
+    document.getElementById('btn-autoscan').addEventListener('click', (e) => {
+      state.autoScan = !state.autoScan;
+      e.target.textContent = `AUTO-SCAN: ${state.autoScan ? 'ON' : 'OFF'}`;
+      showToast(`Auto-scan ${state.autoScan ? 'enabled' : 'paused'}`);
+    });
+
+    document.getElementById('btn-exec-mode').addEventListener('click', (e) => {
+      if (state.execMode === 'PAPER') {
+        if (!document.getElementById('cfg-alpaca-key').value && !document.getElementById('cfg-india-key').value) {
+          showToast('Add a Broker API key in Settings before switching to LIVE mode.');
+          return;
+        }
+        state.execMode = 'LIVE';
+      } else {
+        state.execMode = 'PAPER';
+      }
+      e.target.textContent = `MODE: ${state.execMode}`;
+      document.getElementById('ticket-mode-badge').textContent = state.execMode === 'PAPER' ? 'PAPER SIM' : 'LIVE BROKER';
+    });
+
+    document.getElementById('btn-refresh-all').addEventListener('click', () => {
+      fetchAllLiveFeeds();
+      showToast('Syncing all live market feeds...');
+    });
+
+    document.getElementById('btn-test-all-feeds').addEventListener('click', () => {
+      fetchAllLiveFeeds();
+      showToast('Polling all 25 endpoints...');
+    });
+
+    document.getElementById('btn-generate-signal').addEventListener('click', () => generateAgentSignal(state.activeSymbol));
+    document.getElementById('btn-run-agent-chart').addEventListener('click', () => {
+      generateAgentSignal(state.activeSymbol);
+      showToast(`Agent analyzed ${state.activeSymbol}`);
+    });
+
+    function placeOrder(side) {
+      const sym = document.getElementById('order-symbol').value;
+      const qty = parseFloat(document.getElementById('order-qty').value);
+      if (!qty || qty <= 0) return showToast('Enter a valid quantity.');
+      const inst = getInstrument(sym);
+      state.positions.unshift({ id: Date.now(), symbol: sym, side, qty, entry: inst.price });
+      renderPositions();
+      renderKPIs();
+      showToast(`${state.execMode} ${side} ${qty} ${sym} @ ${fmtPrice(inst.price, sym)}`);
+    }
+
+    document.getElementById('btn-buy-long').addEventListener('click', () => placeOrder('LONG'));
+    document.getElementById('btn-sell-short').addEventListener('click', () => placeOrder('SHORT'));
+    document.getElementById('btn-close-all').addEventListener('click', () => {
+      state.positions = [];
+      renderPositions();
+      renderKPIs();
+      showToast('All paper positions closed.');
+    });
+
+    ['order-qty', 'order-sl'].forEach(id => document.getElementById(id).addEventListener('input', updateOrderPreview));
+    document.getElementById('feed-filter-cat').addEventListener('change', renderFeedsGrid);
+    document.getElementById('skill-search').addEventListener('input', renderSkillsGrid);
+    document.getElementById('skill-cat-filter').addEventListener('change', renderSkillsGrid);
+
+    document.getElementById('cli-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('cli-input');
+      const raw = input.value.trim();
+      if (!raw) return;
+      appendCliLine(`BB> ${raw}`, 'text-[#ff9900]');
+      const cmd = raw.toLowerCase();
+      if (cmd === 'help') appendCliLine('Commands: scan | analyze | heatmap | exo | feeds | risk | clear');
+      else if (cmd === 'scan' || cmd === 'analyze') {
+        generateAgentSignal(state.activeSymbol);
+        appendCliLine(`Completed multi-agent scan on ${state.activeSymbol}.`, 'text-emerald-400');
+      } else if (cmd === 'heatmap') switchView('heatmap');
+      else if (cmd === 'exo' || cmd === 'exochart') switchView('exochart');
+      else if (cmd === 'feeds') {
+        const live = Object.values(state.feedStatus).filter(x => x.ok).length;
+        appendCliLine(`Live browser feeds: ${live}/25 active. Proxy/Auth feeds: ${25 - live}.`);
+      } else if (cmd === 'risk') {
+        appendCliLine(`Equity: $${state.equity.toFixed(2)} | Open Positions: ${state.positions.length} | Mode: ${state.execMode}`);
+      } else if (cmd === 'clear') document.getElementById('cli-output').innerHTML = '';
+      else appendCliLine(`Unknown command "${raw}". Type "help".`, 'text-amber-300');
+      input.value = '';
+    });
+
+    document.getElementById('btn-cli-clear').addEventListener('click', () => {
+      document.getElementById('cli-output').innerHTML = '';
+    });
+
+    document.getElementById('btn-open-config').addEventListener('click', () => {
+      document.getElementById('cfg-proxy').value = state.proxyUrl;
+      document.getElementById('config-modal').classList.remove('hidden');
+    });
+    document.getElementById('btn-close-config').addEventListener('click', () => {
+      document.getElementById('config-modal').classList.add('hidden');
+    });
+    document.getElementById('btn-save-config').addEventListener('click', () => {
+      state.proxyUrl = document.getElementById('cfg-proxy').value.trim();
+      try { localStorage.setItem('mm_proxy_url', state.proxyUrl); } catch (_) {}
+      document.getElementById('config-modal').classList.add('hidden');
+      fetchAllLiveFeeds();
+      showToast('Configuration saved.');
+    });
+
+    window.addEventListener('resize', () => {
+      if (state.chartMode === 'exo') drawExochart('inline-exo-canvas', null);
+      if (state.activeView === 'exochart') drawExochart('full-exo-canvas', 'exo-readout');
+    });
+
+    // =========================================================================
+    // 8. EVERYDAY AI AGENT CHAT BOX
+    // =========================================================================
+    const chatHistory = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem('mm_chat_history') || '[]');
+      if (Array.isArray(saved) && saved.length) chatHistory.push(...saved.slice(-30));
+    } catch (_) {}
+
+    if (chatHistory.length === 0) {
+      chatHistory.push({
+        role: 'agent',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text: "Hey! I'm your Market Mind AI agent. Ask me about live prices, market mood, Exochart orderflow, portfolio risk, or just chat anytime."
+      });
+    }
+
+    function saveChatHistory() {
+      try { localStorage.setItem('mm_chat_history', JSON.stringify(chatHistory.slice(-30))); } catch (_) {}
+    }
+
+    function renderChatMessages() {
+      const box = document.getElementById('chat-messages');
+      if (!box) return;
+      box.innerHTML = chatHistory.map(m => {
+        const isUser = m.role === 'user';
+        return `
+          <div class="flex flex-col ${isUser ? 'items-end' : 'items-start'}">
+            <div class="max-w-[90%] rounded-sm px-2.5 py-2 border ${
+              isUser
+                ? 'bg-[#ff9900]/15 border-[#ff9900]/40 text-amber-100'
+                : 'bg-[#0c1018] border-bb-border text-slate-200'
+            }">
+              <div class="text-[9px] mono ${isUser ? 'text-[#ff9900]' : 'text-emerald-400'} mb-0.5">
+                ${isUser ? 'YOU' : 'MARKET MIND AI'} · ${m.time}
+              </div>
+              <div class="leading-relaxed whitespace-pre-line">${m.text.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function buildAgentReply(prompt) {
+      const q = prompt.toLowerCase().trim();
+      const inst = getInstrument(state.activeSymbol);
+      const gainers = [...INSTRUMENTS].sort((a, b) => b.change - a.change).slice(0, 2);
+      const losers = [...INSTRUMENTS].sort((a, b) => a.change - b.change).slice(0, 2);
+      const liveCount = Object.values(state.feedStatus).filter(x => x.ok).length;
+
+      if (/^(hi|hello|hey|yo|sup|good morning|good evening)/.test(q)) {
+        return `Hey! Markets are moving—${inst.symbol} is currently at ${fmtPrice(inst.price, inst.symbol)} (${inst.change >= 0 ? '+' : ''}${inst.change.toFixed(2)}%). What are you watching today?`;
+      }
+      if (q.includes('mood') || q.includes('summary') || q.includes('market') && !q.includes('active')) {
+        return `Global Pulse (${liveCount}/25 live feeds):\n• Top movers: ${gainers.map(g => `${g.symbol} (${g.change >= 0 ? '+' : ''}${g.change.toFixed(2)}%)`).join(', ')}\n• Lagging: ${losers.map(l => `${l.symbol} (${l.change.toFixed(2)}%)`).join(', ')}\n• USD/INR: ${state.crossVenue.usdInr ? state.crossVenue.usdInr.toFixed(2) : '84.88'} | Active chart: ${inst.symbol}.`;
+      }
+      if (q.includes('risk') || q.includes('portfolio') || q.includes('pnl') || q.includes('position')) {
+        let pnl = 0;
+        state.positions.forEach(p => {
+          const cur = getInstrument(p.symbol).price;
+          pnl += (p.side === 'LONG' ? (cur - p.entry) : (p.entry - cur)) * p.qty;
+        });
+        return `Portfolio Status (${state.execMode} mode):\n• Equity: $${(state.equity + pnl).toLocaleString('en-US', { maximumFractionDigits: 2 })}\n• Open Positions: ${state.positions.length}\n• Unrealized PnL: ${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}.\nTip: Keep single-trade stop-loss risk under 1.5% of equity.`;
+      }
+      if (q.includes('poc') || q.includes('delta') || q.includes('exo') || q.includes('footprint')) {
+        const last = state.ohlcv[state.ohlcv.length - 1];
+        const cvd = state.ohlcv.reduce((a, b) => a + b.delta, 0);
+        return `Exochart Readout for ${inst.symbol}:\n• POC marks the highest-volume price magnet on the right-hand VPVR histogram.\n• Current cumulative delta (CVD) across the window is ${cvd >= 0 ? '+' : ''}${Math.round(cvd)}${last ? `, with last bar Bid×Ask at ${Math.round(last.bidVol)}×${Math.round(last.askVol)}` : ''}.`;
+      }
+      if (q.includes('idea') || q.includes('trade') || q.includes('setup') || q.includes('buy') || q.includes('sell')) {
+        const side = inst.change >= 0 ? 'LONG' : 'SHORT';
+        const sl = inst.price * (side === 'LONG' ? 0.985 : 1.015);
+        const tp = inst.price * (side === 'LONG' ? 1.028 : 0.972);
+        return `Agentic Idea on ${inst.symbol} (${side} bias):\n• Entry Zone: ${fmtPrice(inst.price, inst.symbol)}\n• Target (TP): ${fmtPrice(tp, inst.symbol)} (+2.8%)\n• Invalidation (SL): ${fmtPrice(sl, inst.symbol)} (1.5% risk)\nYou can stage this directly in the TICKET tab.`;
+      }
+      if (q.includes('active') || q.includes('price') || q.includes(inst.symbol.toLowerCase()) || q.includes('btc') || q.includes('eth') || q.includes('aapl') || q.includes('nifty')) {
+        return `${inst.symbol} (${inst.source}) is trading at ${fmtPrice(inst.price, inst.symbol)} (${inst.change >= 0 ? '+' : ''}${inst.change.toFixed(2)}% 24h). Switch to EXOCHART in the chart header to inspect Bid×Ask footprints and POC levels.`;
+      }
+      return `Got it! Watching ${inst.symbol} at ${fmtPrice(inst.price, inst.symbol)} (${inst.change >= 0 ? '+' : ''}${inst.change.toFixed(2)}%). Ask me for a market mood summary, a trade setup, portfolio risk check, or Exochart breakdown anytime.`;
+    }
+
+    function sendChatMessage(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      chatHistory.push({ role: 'user', time: now, text: clean });
+      renderChatMessages();
+
+      setTimeout(() => {
+        const reply = buildAgentReply(clean);
+        chatHistory.push({
+          role: 'agent',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          text: reply
+        });
+        saveChatHistory();
+        renderChatMessages();
+      }, 220);
+    }
+
+    document.getElementById('chat-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('chat-input');
+      sendChatMessage(inp.value);
+      inp.value = '';
+    });
+
+    document.querySelectorAll('.chat-chip').forEach(chip => {
+      chip.addEventListener('click', () => sendChatMessage(chip.dataset.prompt));
+    });
+
+    document.getElementById('btn-chat-clear').addEventListener('click', () => {
+      chatHistory.length = 0;
+      chatHistory.push({
+        role: 'agent',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text: 'Chat cleared. What would you like to check next?'
+      });
+      saveChatHistory();
+      renderChatMessages();
+    });
+
+    document.getElementById('btn-floating-chat').addEventListener('click', () => {
+      switchView('terminal');
+      const chatTab = document.querySelector('.dock-tab[data-dock="chat"]');
+      if (chatTab) chatTab.click();
+      document.getElementById('chat-input').focus();
+    });
+
+    window.addEventListener('load', () => {
+      if (window.lucide) lucide.createIcons();
+      const exoSel = document.getElementById('exo-symbol-select');
+      exoSel.innerHTML = INSTRUMENTS.map(i => `<option value="${i.symbol}">${i.symbol} (${i.label})</option>`).join('');
+      renderChatMessages();
+      updateClock();
+      setInterval(updateClock, 1000);
+      generateAgentSignal('BTCUSDT');
+      fetchAllLiveFeeds();
+      setInterval(() => { if (state.autoScan) fetchAllLiveFeeds(); }, 15000);
+    });
+  </script>
+</body>
+</html>

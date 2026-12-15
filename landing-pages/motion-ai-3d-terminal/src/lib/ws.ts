@@ -26,12 +26,22 @@ export class ResearchSocket {
   private closed = false;
   private lastFrameAt: number | null = null;
 
+  private readonly url: string;
+  private readonly onFrame: (frame: WsFrame) => void;
+  private readonly onStatus: (status: FeedStatus) => void;
+  private readonly staleAfterMs: number;
+
   constructor(
-    private readonly url: string,
-    private readonly onFrame: (frame: WsFrame) => void,
-    private readonly onStatus: (status: FeedStatus) => void,
-    private readonly staleAfterMs = 15_000,
-  ) {}
+    url: string,
+    onFrame: (frame: WsFrame) => void,
+    onStatus: (status: FeedStatus) => void,
+    staleAfterMs = 15_000,
+  ) {
+    this.url = url;
+    this.onFrame = onFrame;
+    this.onStatus = onStatus;
+    this.staleAfterMs = staleAfterMs;
+  }
 
   start() {
     if (!this.url || this.closed) return;

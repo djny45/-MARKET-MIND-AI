@@ -382,6 +382,7 @@ jobs:
           npm audit --audit-level=high
 
       - name: Audit and validate active Next.js terminal dependencies
+        if: hashFiles('landing-pages/motion-ai-3d-terminal/package.json') != ''
         working-directory: landing-pages/motion-ai-3d-terminal
         run: |
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
@@ -434,6 +435,39 @@ jobs:
           trap - EXIT
           node scripts/verify-unreachable-db.mjs
 
+      - name: Validate static ZIP terminal
+        if: hashFiles('landing-pages/motion-ai-3d-terminal/index.html') != '' && hashFiles('landing-pages/motion-ai-3d-terminal/package.json') == ''
+        working-directory: landing-pages/motion-ai-3d-terminal
+        run: |
+          test -f index.html
+          test -f api/proxy.js
+          test -f vercel.json
+          grep -q 'F1 TERMINAL' index.html
+          grep -q 'F5 AGENTS' index.html
+          node --input-type=module --check < api/proxy.js
+          python3 -m http.server 3125 > /tmp/market-mind-static.log 2>&1 &
+          server_pid=$!
+          cleanup_static_server() {
+            kill "$server_pid" 2>/dev/null || true
+            wait "$server_pid" 2>/dev/null || true
+          }
+          trap cleanup_static_server EXIT
+          ready=0
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:3125/ > /tmp/market-mind-static-home.html; then
+              ready=1
+              break
+            fi
+            sleep 0.25
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat /tmp/market-mind-static.log
+            exit 1
+          fi
+          grep -q 'BLOOMBERG' /tmp/market-mind-static-home.html
+          cleanup_static_server
+          trap - EXIT
+
       - name: Validate Cloudflare history Worker contract
         working-directory: worker/research-history
         run: |
@@ -443,7 +477,7 @@ jobs:
           npm run typecheck
 
       - name: Upload converted Drizzle v1 migration history
-        if: always()
+        if: always() && hashFiles('landing-pages/motion-ai-3d-terminal/package.json') != ''
         uses: actions/upload-artifact@v4
         with:
           name: drizzle-v1-migration-history
@@ -455,7 +489,9 @@ jobs:
         run: |
           pip-audit -r backend/requirements.txt --progress-spinner off --format json > backend-pip-audit.json 2>&1 || true
           (cd frontend && npm audit --json > frontend-npm-audit.json 2>&1) || true
-          (cd landing-pages/motion-ai-3d-terminal && npm audit --json > ../active-next-npm-audit.json 2>&1) || true
+          if [ -f landing-pages/motion-ai-3d-terminal/package-lock.json ]; then
+            (cd landing-pages/motion-ai-3d-terminal && npm audit --json > ../active-next-npm-audit.json 2>&1) || true
+          fi
 
       - name: Upload dependency audit diagnostics
         if: failure()
@@ -469,7 +505,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload regenerated terminal lockfiles
-        if: always()
+        if: always() && hashFiles('landing-pages/motion-ai-3d-terminal/package.json') != ''
         uses: actions/upload-artifact@v4
         with:
           name: terminal-lockfiles
@@ -482,7 +518,7 @@ jobs:
       # once both land).
 
       - name: Fail if regenerated lockfiles or Drizzle history drift from committed files
-        if: success()
+        if: success() && hashFiles('landing-pages/motion-ai-3d-terminal/package.json') != ''
         run: |
           # Audit/validation steps above regenerate terminal lockfiles in the
           # workspace (and may convert Drizzle history). This job is

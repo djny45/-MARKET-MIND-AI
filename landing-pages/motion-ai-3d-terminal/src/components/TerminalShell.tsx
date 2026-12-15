@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LiveChartLite } from "@/components/panels/LiveChartLite";
 import { LiveDataStatus } from "@/components/panels/LiveDataStatus";
 import { LiveMicrostructure } from "@/components/panels/LiveMicrostructure";
+import { BloombergNav, BloombergViews, type BloombergView } from "@/components/BloombergViews";
 import { PrimeCliDock } from "@/components/PrimeCliDock";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { AgentDirectory } from "@/components/panels/AgentDirectory";
@@ -285,6 +286,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   })), [derivedSignals.data]);
 
   const [scenarios, setScenarios] = useState<ScenarioLog[]>([]);
+  const [view, setView] = useState<BloombergView>("terminal");
 
   const logScenario = useCallback((scenario: Omit<ScenarioLog, "id" | "at">) => {
     setScenarios((prev) => [
@@ -333,6 +335,8 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         </div>
       </header>
 
+      <BloombergNav view={view} onChange={setView} />
+
       {/* 2. MULTI-ASSET WATCHLIST RIBBON */}
       <div className="watchlist-bar">
         <div className="watchlist-scroll mono" role="list" aria-label="Instrument watchlist">
@@ -365,6 +369,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
       ) : null}
 
       {/* 3. MAIN WORKSPACE */}
+      {view === "terminal" ? (
       <div className="workstation-wrap">
         <div className="upper-cockpit-grid">
           <div className="rail-stack">
@@ -425,6 +430,11 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
           </span>
         </footer>
       </div>
+      ) : (
+        <div className="workstation-wrap">
+          <BloombergViews view={view} onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total || agentTemplateTotal || 0} />
+        </div>
+      )}
 
       <PrimeCliDock />
       <AgentDrawer agentId={drawerAgent} onClose={() => setDrawerAgent(null)} />
@@ -485,8 +495,8 @@ function ResearchDesk({
           </div>
         </div>
         <div className="sor-exec-row">
-          <button type="button" className={`btn-prime btn-buy mono${side === "long" ? " active" : ""}`} onClick={() => { setSide("long"); submit("long"); }}>LOG LONG SCENARIO</button>
-          <button type="button" className={`btn-prime btn-sell mono${side === "short" ? " active" : ""}`} onClick={() => { setSide("short"); submit("short"); }}>LOG SHORT SCENARIO</button>
+          <button type="button" className={`btn-prime mono${side === "long" ? " active" : ""}`} onClick={() => { setSide("long"); submit("long"); }}>LOG BULLISH CASE</button>
+          <button type="button" className={`btn-prime mono${side === "short" ? " active" : ""}`} onClick={() => { setSide("short"); submit("short"); }}>LOG BEARISH CASE</button>
           <div className="sor-route-banner mono"><span>ROUTE</span><span style={{ color: "#38bdf8" }}>LOCAL LOG ONLY</span></div>
         </div>
         <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">

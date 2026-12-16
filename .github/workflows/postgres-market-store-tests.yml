@@ -42,7 +42,7 @@ jobs:
       MARKET_MIND_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/market_mind_test
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

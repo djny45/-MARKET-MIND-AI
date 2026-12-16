@@ -2,16 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-type Skill = { id: string; name: string; description: string; category: string; status: "available" | "planned" };
+type Skill = { id: string; name: string; description: string; category: string; status: "registered" | "planned" };
 type RunResult = { ok: boolean; stdout?: string; stderr?: string; exitCode?: number | null; durationMs?: number; error?: string };
 
 const STARTER = `# MARKET-MIND-AI Python Workspace
-# Runs in an isolated server-side container.
+# Runs only after the operator enables the isolated runner.
 # Network access and package installation are disabled by default.
 
 from datetime import datetime, timezone
 
-print("Python runtime ready")
+print("Python runtime test")
 print("UTC:", datetime.now(timezone.utc).isoformat())
 
 prices = [101.2, 102.4, 101.8, 103.1]
@@ -64,10 +64,10 @@ export function PythonTerminal() {
       <div className="inst-head">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inst-title mono">PYTHON WORKSPACE</span>
-          <span className="asset-badge">ISOLATED RUNTIME</span>
+          <span className="asset-badge">RUNNER CONFIG REQUIRED</span>
           <span className="asset-badge">RESEARCH ONLY</span>
         </div>
-        <span className="mono text-[9px] text-muted">SERVER EXECUTION · NETWORK DISABLED</span>
+        <span className="mono text-[9px] text-muted">SERVER EXECUTION · OPERATOR GATED</span>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-2">
@@ -106,14 +106,14 @@ export function PythonTerminal() {
             <div className="border-b border-line bg-carbon px-3 py-2 font-mono text-[10px] text-ink">EXECUTION CONSOLE</div>
             <div className="flex-1 overflow-auto bg-[#05070a] p-3 font-mono text-[11px]">
               {!result && !running ? <p className="text-muted">Run a script to view its output. No simulated execution results are shown.</p> : null}
-              {running ? <p className="text-aqua">Starting isolated Python container…</p> : null}
+              {running ? <p className="text-aqua">Submitting to the isolated Python runner…</p> : null}
               {result?.stdout ? <pre className="whitespace-pre-wrap break-words text-emerald-300">{result.stdout}</pre> : null}
               {result?.stderr ? <pre className="mt-2 whitespace-pre-wrap break-words text-rose-300">{result.stderr}</pre> : null}
               {result?.error ? <p className="mt-2 whitespace-pre-wrap text-rose-300">{result.error}</p> : null}
               {result ? <p className="mt-3 border-t border-line pt-2 text-muted">EXIT: {result.exitCode ?? "—"} · {result.durationMs ?? "—"} ms · {result.ok ? "COMPLETED" : "FAILED"}</p> : null}
             </div>
             <div className="border-t border-line p-3">
-              <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Security: each run uses a disposable container with no network, read-only root filesystem, dropped Linux capabilities, memory/CPU/PID limits and a hard timeout. Third-party packages are not enabled in this initial runtime.</p>
+              <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Security: execution is disabled until an operator enables it behind authenticated private access. When enabled, each run uses a disposable container with no network, a read-only root filesystem, dropped Linux capabilities, resource limits and a hard timeout. Third-party packages are not enabled.</p>
             </div>
           </div>
         </div>
@@ -132,7 +132,7 @@ export function PythonTerminal() {
           ))}
           <div className="rounded border border-dashed border-line-bright p-3 md:col-span-2">
             <h3 className="m-0 font-mono text-xs font-bold text-ink">SKILL AUTHORING</h3>
-            <p className="mb-0 mt-2 text-xs leading-relaxed text-muted">SKILL.md import, validation, versioning, approval workflow and agent assignment are the next implementation layer. Registry entries above are capability definitions, not claims that executable skills have already been installed.</p>
+            <p className="mb-0 mt-2 text-xs leading-relaxed text-muted">SKILL.md import, validation, versioning, approval workflow and agent assignment remain in development. Registry entries are capability definitions, not claims that the skills are already executable.</p>
           </div>
         </div>
       )}

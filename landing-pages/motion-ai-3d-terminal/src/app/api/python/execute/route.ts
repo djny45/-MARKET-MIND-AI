@@ -39,7 +39,7 @@ async function readBoundedBody(request: Request): Promise<unknown> {
   }
 }
 
-export async function POST(request: NextRequest) {
+export async function POST(request: Request) {
   // Fail closed until an operator explicitly enables execution after putting
   // the terminal behind an authenticated private-access boundary (e.g. SSO).
   if (process.env.PYTHON_RUNNER_ENABLED !== "true") {

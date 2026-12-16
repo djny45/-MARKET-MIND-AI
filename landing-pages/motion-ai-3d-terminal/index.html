@@ -91,7 +91,6 @@
         <button data-view="feeds" class="nav-tab px-2.5 py-1 rounded-sm text-[11px] mono text-slate-300 hover:text-[#ff9900] border border-transparent transition cursor-pointer">
           F4 FEEDS <span id="nav-feed-badge" class="text-[10px] ml-0.5 px-1 bg-emerald-500/20 text-emerald-400">0/25</span>
         </button>
-        <button data-view="agents" class="nav-tab px-2.5 py-1 rounded-sm text-[11px] mono text-slate-300 hover:text-[#ff9900] border border-transparent transition cursor-pointer">F5 AGENTS</button>
       </nav>
 
       <!-- Global Controls -->
@@ -420,28 +419,6 @@
       <div id="feeds-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5"></div>
     </section>
 
-    <!-- VIEW 5: AGENTS & SKILLS -->
-    <section id="view-agents" class="hidden space-y-3">
-      <div class="bb-panel rounded-sm p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-sm font-bold text-[#ff9900] mono">F5 // AGENTIC SKILL LIBRARY</h2>
-          <p class="text-xs text-slate-400 mt-0.5">Execute any skill module against <span id="skills-active-sym" class="mono text-[#ff9900]">BTCUSDT</span>.</p>
-        </div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <input id="skill-search" type="text" placeholder="Search skills..." class="bg-black border border-bb-border rounded-sm px-2.5 py-1.5 text-xs mono text-white focus:outline-none focus:border-[#ff9900]" />
-          <select id="skill-cat-filter" class="bg-black border border-bb-border rounded-sm px-2.5 py-1.5 text-xs mono text-slate-200">
-            <option value="ALL">All Pillars</option>
-            <option value="MARKET-DATA">Market Data</option>
-            <option value="QUANT">Quant &amp; Technical</option>
-            <option value="DEFI">DeFi &amp; On-Chain</option>
-            <option value="RISK">Risk &amp; Breakers</option>
-            <option value="EXECUTION">Paper / Broker Routing</option>
-          </select>
-        </div>
-      </div>
-      <div id="skills-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5"></div>
-    </section>
-
   </main>
 
   <!-- Proxy & API Key Modal -->
@@ -530,16 +507,6 @@
       { symbol: 'WTI', label: 'WTI CRUDE', cat: 'MACRO', binanceSym: null, price: 70.42, change: -1.35, source: 'FRED WTI (SIM)', mcap: 'OIL' }
     ];
 
-    const SKILLS_CATALOG = [
-      { id: 'sk-l2-imbalance', name: 'L2 Order-Book Imbalance Detector', cat: 'MARKET-DATA', desc: 'Computes bid/ask depth skew across top 20 levels from Binance Vision.', latency: '12ms' },
-      { id: 'sk-exo-footprint', name: 'Exochart Footprint & POC Scanner', cat: 'QUANT', desc: 'Builds Bid×Ask cluster imbalances, Volume Profile POC, and CVD delta.', latency: '19ms' },
-      { id: 'sk-regime', name: 'Volatility & Regime Classifier', cat: 'QUANT', desc: 'Detects trending vs. mean-reverting regimes using ATR and EMA slope.', latency: '28ms' },
-      { id: 'sk-dex-arb', name: 'CEX vs. DEX Spread Scanner', cat: 'DEFI', desc: 'Compares Binance ETHUSDT against Uniswap v3 WETH/USDC via DexScreener.', latency: '45ms' },
-      { id: 'sk-kelly', name: 'Kelly & Drawdown Position Sizer', cat: 'RISK', desc: 'Calculates optimal unit size capped by account equity and stop-loss %.', latency: '8ms' },
-      { id: 'sk-fx-macro', name: 'USD/INR & Macro Carry Monitor', cat: 'MARKET-DATA', desc: 'Tracks ECB/Frankfurter FX shifts and WTI crude macro sensitivity.', latency: '34ms' },
-      { id: 'sk-router', name: 'Paper / Broker Execution Gate', cat: 'EXECUTION', desc: 'Validates risk limits before staging Paper or Broker API orders.', latency: '15ms' }
-    ];
-
     // =========================================================================
     // 2. APP STATE
     // =========================================================================
@@ -601,7 +568,7 @@
       document.querySelectorAll('.nav-tab').forEach(t => {
         t.classList.toggle('tab-active', t.dataset.view === viewName);
       });
-      ['terminal', 'heatmap', 'exochart', 'feeds', 'agents'].forEach(v => {
+      ['terminal', 'heatmap', 'exochart', 'feeds'].forEach(v => {
         document.getElementById(`view-${v}`).classList.toggle('hidden', v !== viewName);
       });
       if (viewName === 'exochart') {
@@ -1291,40 +1258,7 @@
       }).join('');
     }
 
-    function renderSkillsGrid() {
-      const q = document.getElementById('skill-search').value.toLowerCase();
-      const cat = document.getElementById('skill-cat-filter').value;
-      const items = SKILLS_CATALOG.filter(s =>
-        (cat === 'ALL' || s.cat === cat) &&
-        (s.name.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q))
-      );
-      document.getElementById('skills-grid').innerHTML = items.map(s => `
-        <div class="bb-panel rounded-sm p-3.5 flex flex-col justify-between gap-3">
-          <div>
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-[10px] mono px-1.5 py-0.5 bg-amber-500/15 text-[#ff9900]">${s.cat}</span>
-              <span class="text-[10px] mono text-slate-400">${s.latency}</span>
-            </div>
-            <h3 class="text-sm font-bold text-white mt-2">${s.name}</h3>
-            <p class="text-xs text-slate-400 mt-1">${s.desc}</p>
-          </div>
-          <button data-skill-id="${s.id}" class="run-skill-btn w-full py-1.5 rounded-sm bg-[#11151d] hover:bg-[#ff9900] text-slate-200 hover:text-black border border-bb-border text-xs font-bold mono transition cursor-pointer">
-            RUN ON ${state.activeSymbol} &lt;GO&gt;
-          </button>
-        </div>
-      `).join('');
-
-      document.querySelectorAll('.run-skill-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const sk = SKILLS_CATALOG.find(x => x.id === btn.dataset.skillId);
-          generateAgentSignal(state.activeSymbol);
-          appendCliLine(`Executed [${sk.name}] on ${state.activeSymbol} → Signal logged.`, 'text-emerald-400');
-          showToast(`Skill "${sk.name}" completed for ${state.activeSymbol}`);
-        });
-      });
-    }
-
-    function appendCliLine(text, cls = 'text-slate-300') {
+text, cls = 'text-slate-300') {
       const out = document.getElementById('cli-output');
       const div = document.createElement('div');
       div.className = cls;
@@ -1341,7 +1275,6 @@
       renderSignals();
       renderPositions();
       renderFeedsGrid();
-      renderSkillsGrid();
     }
 
     // =========================================================================
@@ -1391,7 +1324,6 @@
       if (q === 'HEATMAP' || q === 'HM' || q === 'F2') switchView('heatmap');
       else if (q === 'EXO' || q === 'EXOCHART' || q === 'F3') switchView('exochart');
       else if (q === 'FEEDS' || q === 'F4') switchView('feeds');
-      else if (q === 'AGENTS' || q === 'F5') switchView('agents');
       else {
         const match = INSTRUMENTS.find(i => i.symbol.toUpperCase().includes(q) || i.label.toUpperCase().includes(q));
         if (match) {
@@ -1467,8 +1399,6 @@
 
     ['order-qty', 'order-sl'].forEach(id => document.getElementById(id).addEventListener('input', updateOrderPreview));
     document.getElementById('feed-filter-cat').addEventListener('change', renderFeedsGrid);
-    document.getElementById('skill-search').addEventListener('input', renderSkillsGrid);
-    document.getElementById('skill-cat-filter').addEventListener('change', renderSkillsGrid);
 
     document.getElementById('cli-form').addEventListener('submit', (e) => {
       e.preventDefault();

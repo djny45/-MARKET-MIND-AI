@@ -78,7 +78,7 @@ def execute(payload: ExecuteRequest):
             # A timeout kills only this disposable container. Other Docker/API
             # failures are reported as service errors, not mislabeled timeouts.
             container.kill()
-            if error.__class__.__name__ not in {"ReadTimeout", "Timeout", "APIError"}:
+            if error.__class__.__name__ not in {"ReadTimeout", "Timeout"}:
                 raise
             return {
                 "ok": False,

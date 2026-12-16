@@ -5,18 +5,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 type Skill = { id: string; name: string; description: string; category: string; status: "registered" | "planned" };
 type RunResult = { ok: boolean; stdout?: string; stderr?: string; exitCode?: number | null; durationMs?: number; error?: string };
 
-const STARTER = `# MARKET-MIND-AI Python Workspace
-# Runs only after the operator enables the isolated runner.
-# Network access and package installation are disabled by default.
+const STARTER = `# Python Learning Workspace
+# Offline practice: no network access or third-party packages.
 
-from datetime import datetime, timezone
+def squares(limit):
+    return [number * number for number in range(limit)]
 
-print("Python runtime test")
-print("UTC:", datetime.now(timezone.utc).isoformat())
-
-prices = [101.2, 102.4, 101.8, 103.1]
-mean_price = sum(prices) / len(prices)
-print("Sample mean:", round(mean_price, 4))
+print("Hello from Python")
+print("Squares:", squares(8))
 `;
 
 export function PythonTerminal() {
@@ -63,17 +59,17 @@ export function PythonTerminal() {
     <section className="inst-panel min-h-[620px]" aria-label="Python IDE and skills workspace">
       <div className="inst-head">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inst-title mono">PYTHON WORKSPACE</span>
+          <span className="inst-title mono">PYTHON LEARNING WORKSPACE</span>
           <span className="asset-badge">RUNNER CONFIG REQUIRED</span>
-          <span className="asset-badge">RESEARCH ONLY</span>
+          <span className="asset-badge">OFFLINE PRACTICE</span>
         </div>
-        <span className="mono text-[9px] text-muted">SERVER EXECUTION · OPERATOR GATED</span>
+        <span className="mono text-[9px] text-muted">NETWORK DISABLED · OPERATOR GATED</span>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-2">
         <div className="flex gap-1">
           <button type="button" className={`btn-prime mono ${tab === "editor" ? "active" : ""}`} aria-pressed={tab === "editor"} onClick={() => setTab("editor")}>PYTHON EDITOR</button>
-          <button type="button" className={`btn-prime mono ${tab === "skills" ? "active" : ""}`} aria-pressed={tab === "skills"} onClick={() => setTab("skills")}>SKILLS REGISTRY ({skills.length})</button>
+          <button type="button" className={`btn-prime mono ${tab === "skills" ? "active" : ""}`} aria-pressed={tab === "skills"} onClick={() => setTab("skills")}>LEARNING SKILLS ({skills.length})</button>
         </div>
         {tab === "editor" ? (
           <div className="flex items-center gap-2">

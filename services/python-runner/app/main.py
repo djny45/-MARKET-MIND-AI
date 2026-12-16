@@ -1,4 +1,6 @@
 import os
+import secrets
+import threading
 import time
 from typing import Annotated
 
@@ -14,6 +16,8 @@ IMAGE = os.environ.get("PYTHON_RUNNER_IMAGE", "python:3.12-slim")
 MAX_SOURCE_BYTES = 20 * 1024
 MAX_RUNTIME_SECONDS = 5
 MAX_OUTPUT_BYTES = 16 * 1024
+MAX_CONCURRENT_RUNS = 2
+RUN_SLOTS = threading.BoundedSemaphore(MAX_CONCURRENT_RUNS)
 
 
 class ExecuteRequest(BaseModel):
@@ -21,13 +25,20 @@ class ExecuteRequest(BaseModel):
 
 
 def require_token(authorization: Annotated[str | None, Header()] = None):
-    if not RUNNER_TOKEN or authorization != f"Bearer {RUNNER_TOKEN}":
+    supplied = authorization or ""
+    expected = f"Bearer {RUNNER_TOKEN}" if RUNNER_TOKEN else ""
+    if not RUNNER_TOKEN or len(RUNNER_TOKEN) < 32 or not secrets.compare_digest(supplied, expected):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "runtime": "docker-isolated", "network": "disabled"}
+    return {
+        "status": "ok" if len(RUNNER_TOKEN) >= 32 else "misconfigured",
+        "runtime": "docker-isolated",
+        "network": "disabled",
+        "capacity": MAX_CONCURRENT_RUNS,
+    }
 
 
 @app.post("/v1/execute", dependencies=[Depends(require_token)])
@@ -35,6 +46,8 @@ def execute(payload: ExecuteRequest):
     source = payload.code
     if len(source.encode("utf-8")) > MAX_SOURCE_BYTES:
         raise HTTPException(status_code=413, detail="Source exceeds 20 KB.")
+    if not RUN_SLOTS.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Python runner is at capacity. Retry shortly.")
 
     started = time.monotonic()
     container = None
@@ -43,6 +56,8 @@ def execute(payload: ExecuteRequest):
             IMAGE,
             command=["python", "-I", "-c", source],
             detach=True,
+            init=True,
+            tty=True,
             network_disabled=True,
             read_only=True,
             user="65534:65534",
@@ -59,8 +74,12 @@ def execute(payload: ExecuteRequest):
         )
         try:
             wait_result = container.wait(timeout=MAX_RUNTIME_SECONDS)
-        except Exception:
+        except Exception as error:
+            # A timeout kills only this disposable container. Other Docker/API
+            # failures are reported as service errors, not mislabeled timeouts.
             container.kill()
+            if error.__class__.__name__ not in {"ReadTimeout", "Timeout", "APIError"}:
+                raise
             return {
                 "ok": False,
                 "error": "Execution exceeded the 5-second time limit.",
@@ -68,8 +87,23 @@ def execute(payload: ExecuteRequest):
                 "durationMs": round((time.monotonic() - started) * 1000),
             }
 
-        logs = container.logs(stdout=True, stderr=True)
-        output = logs[:MAX_OUTPUT_BYTES].decode("utf-8", errors="replace")
+        # Stream logs and stop retaining bytes after the fixed output cap. TTY
+        # mode intentionally merges stderr/stdout into a single bounded console.
+        chunks = []
+        output_size = 0
+        truncated = False
+        for chunk in container.logs(stdout=True, stderr=True, stream=True, follow=False):
+            remaining = MAX_OUTPUT_BYTES - output_size
+            if remaining <= 0:
+                truncated = True
+                break
+            part = chunk[:remaining]
+            chunks.append(part)
+            output_size += len(part)
+            if len(chunk) > remaining:
+                truncated = True
+                break
+        output = b"".join(chunks).decode("utf-8", errors="replace")
         exit_code = wait_result.get("StatusCode", 1)
         return {
             "ok": exit_code == 0,
@@ -77,7 +111,7 @@ def execute(payload: ExecuteRequest):
             "stderr": output if exit_code != 0 else "",
             "exitCode": exit_code,
             "durationMs": round((time.monotonic() - started) * 1000),
-            "truncated": len(logs) > MAX_OUTPUT_BYTES,
+            "truncated": truncated,
         }
     except ImageNotFound:
         raise HTTPException(status_code=503, detail="Python runtime image is not installed on the runner host.")
@@ -89,3 +123,4 @@ def execute(payload: ExecuteRequest):
                 container.remove(force=True)
             except DockerException:
                 pass
+        RUN_SLOTS.release()

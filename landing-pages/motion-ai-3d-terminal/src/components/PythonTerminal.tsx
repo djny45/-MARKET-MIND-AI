@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type Skill = { id: string; name: string; description: string; category: string; status: "registered" | "planned" };
-type RunResult = { ok: boolean; stdout?: string; stderr?: string; exitCode?: number | null; durationMs?: number; error?: string };
 
 const STARTER = `# Python Learning Workspace
 # Offline practice: no network access or third-party packages.
@@ -18,8 +17,6 @@ print("Squares:", squares(8))
 export function PythonTerminal() {
   const [tab, setTab] = useState<"editor" | "skills">("editor");
   const [code, setCode] = useState(STARTER);
-  const [result, setResult] = useState<RunResult | null>(null);
-  const [running, setRunning] = useState(false);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [skillError, setSkillError] = useState<string | null>(null);
 
@@ -34,24 +31,6 @@ export function PythonTerminal() {
       .catch((error: Error) => { if (error.name !== "AbortError") setSkillError(error.message); });
     return () => controller.abort();
   }, []);
-
-  const run = useCallback(async () => {
-    setRunning(true);
-    setResult(null);
-    try {
-      const response = await fetch("/api/python/execute", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ code }),
-      });
-      const payload = (await response.json()) as RunResult;
-      setResult(payload);
-    } catch {
-      setResult({ ok: false, error: "Python runner could not be reached. Check the isolated runner service configuration." });
-    } finally {
-      setRunning(false);
-    }
-  }, [code]);
 
   const lineCount = useMemo(() => code.split("\n").length, [code]);
 
@@ -75,7 +54,7 @@ export function PythonTerminal() {
           <div className="flex items-center gap-2">
             <span className="mono text-[9px] text-muted">{lineCount} LINES · PYTHON 3.12</span>
             <button type="button" className="btn-prime mono" onClick={() => setCode(STARTER)}>RESET</button>
-            <button type="button" className="btn-prime mono" disabled={running || !code.trim()} onClick={run}>{running ? "RUNNING…" : "▶ RUN SCRIPT"}</button>
+            <button type="button" className="btn-prime mono" disabled aria-disabled="true" title="Execution is disabled in this preview">EXECUTION DISABLED</button>
           </div>
         ) : null}
       </div>
@@ -101,15 +80,12 @@ export function PythonTerminal() {
           <div className="flex min-h-[420px] flex-col">
             <div className="border-b border-line bg-carbon px-3 py-2 font-mono text-[10px] text-ink">EXECUTION CONSOLE</div>
             <div className="flex-1 overflow-auto bg-[#05070a] p-3 font-mono text-[11px]">
-              {!result && !running ? <p className="text-muted">Run a script to view its output. No simulated execution results are shown.</p> : null}
-              {running ? <p className="text-aqua">Submitting to the isolated Python runner…</p> : null}
-              {result?.stdout ? <pre className="whitespace-pre-wrap break-words text-emerald-300">{result.stdout}</pre> : null}
-              {result?.stderr ? <pre className="mt-2 whitespace-pre-wrap break-words text-rose-300">{result.stderr}</pre> : null}
-              {result?.error ? <p className="mt-2 whitespace-pre-wrap text-rose-300">{result.error}</p> : null}
-              {result ? <p className="mt-3 border-t border-line pt-2 text-muted">EXIT: {result.exitCode ?? "—"} · {result.durationMs ?? "—"} ms · {result.ok ? "COMPLETED" : "FAILED"}</p> : null}
+              <p className="text-amber-300">Execution is disabled in this preview.</p>
+              <p className="mt-2 text-muted">Use this editor to read, write and practice Python code. Script execution is not available.</p>
+              <p className="mt-2 text-muted">No simulated output is displayed.</p>
             </div>
             <div className="border-t border-line p-3">
-              <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Security: execution is disabled until an operator enables it behind authenticated private access. When enabled, each run uses a disposable container with no network, a read-only root filesystem, dropped Linux capabilities, resource limits and a hard timeout. Third-party packages are not enabled.</p>
+              <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Security: script execution is disabled. This preview does not submit code to a runner. Any future activation requires authenticated private access, edge rate limiting and a separately hardened runner host.</p>
             </div>
           </div>
         </div>

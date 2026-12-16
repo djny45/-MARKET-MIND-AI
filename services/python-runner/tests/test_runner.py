@@ -44,6 +44,22 @@ class PythonRunnerTests(unittest.TestCase):
         self.assertTrue(kwargs["init"])
         fake_container.remove.assert_called_once_with(force=True)
 
+    def test_runtime_timeout_kills_and_removes_only_the_job_container(self):
+        from requests.exceptions import ReadTimeout
+
+        fake_container = Mock()
+        fake_container.wait.side_effect = ReadTimeout("runner timeout")
+        fake_client = Mock()
+        fake_client.containers.run.return_value = fake_container
+
+        with patch.object(main, "client", fake_client):
+            result = main.execute(main.ExecuteRequest(code="while True: pass"))
+
+        self.assertFalse(result["ok"])
+        self.assertIn("5-second time limit", result["error"])
+        fake_container.kill.assert_called_once()
+        fake_container.remove.assert_called_once_with(force=True)
+
     def test_concurrency_limit_rejects_extra_execution(self):
         main.RUN_SLOTS.acquire()
         main.RUN_SLOTS.acquire()

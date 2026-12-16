@@ -13,7 +13,6 @@ import { type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
-import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
 import { PythonTerminal } from "@/components/PythonTerminal";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 import { deriveConnection, normalizeFiveMarketPayload, quotesToInstruments, usableQuotes, type FiveMarketData } from "@/lib/quoteState";
@@ -421,7 +420,6 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
           <LiveDataStatus />
           <PrimeCoverage quotes={usableMarketQuotes.length} barsAvailable={researchBars?.available ?? null} sessionsOpen={activeSessions} />
           <PrimeCorrelationTape />
-          <ResearchSkillLibrary />
           <IntegrationVenues backend={backend} />
         </div>
 

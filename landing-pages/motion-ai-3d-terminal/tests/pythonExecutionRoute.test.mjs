@@ -1,12 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { NextRequest } from "next/server";
 
 process.env.PYTHON_RUNNER_ENABLED = "false";
 const route = await import("../src/app/api/python/execute/route.ts");
 
 function request(body, origin = "https://terminal.test") {
-  return new NextRequest("https://terminal.test/api/python/execute", {
+  return new Request("https://terminal.test/api/python/execute", {
     method: "POST",
     headers: { "content-type": "application/json", ...(origin ? { origin } : {}) },
     body,

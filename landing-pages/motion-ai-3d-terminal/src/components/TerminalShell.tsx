@@ -14,6 +14,7 @@ import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
 import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
+import { PythonTerminal } from "@/components/PythonTerminal";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 import { deriveConnection, normalizeFiveMarketPayload, quotesToInstruments, usableQuotes, type FiveMarketData } from "@/lib/quoteState";
 
@@ -54,6 +55,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   const [fiveMarketFailed, setFiveMarketFailed] = useState(false);
   const [agentTemplateTotal, setAgentTemplateTotal] = useState<number | null>(null);
   const [researchBars, setResearchBars] = useState<ResearchBarsResult | null>(null);
+  const [activeWorkspace, setActiveWorkspace] = useState<"terminal" | "python">("terminal");
   const scanningRef = useRef(false);
 
   const usableMarketQuotes = useMemo(() => usableQuotes(fiveMarket), [fiveMarket]);
@@ -358,6 +360,12 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         <span className="hidden font-mono text-[9px] tracking-[0.14em] text-muted uppercase md:inline">research only · no routing</span>
       </div>
 
+      <nav className="flex flex-wrap items-center gap-2 border-b border-line bg-carbon px-3 py-2" aria-label="Workspaces">
+        <button type="button" className={"btn-prime mono " + (activeWorkspace === "terminal" ? "active" : "")} aria-pressed={activeWorkspace === "terminal"} onClick={() => setActiveWorkspace("terminal")}>MARKET TERMINAL</button>
+        <button type="button" className={"btn-prime mono " + (activeWorkspace === "python" ? "active" : "")} aria-pressed={activeWorkspace === "python"} onClick={() => setActiveWorkspace("python")}>PYTHON IDE + SKILLS</button>
+        <span className="ml-auto font-mono text-[9px] uppercase tracking-wider text-muted">Research environment · no order routing</span>
+      </nav>
+
       {unavailableReason !== null && usableMarketQuotes.length === 0 ? (
         <div role="status" className="border-b border-amber-400/30 bg-amber-400/10 px-3 py-2 text-center font-mono text-[9px] uppercase tracking-[0.14em] text-amber-200">
           market data unavailable · {unavailableReason} · no values published
@@ -365,6 +373,9 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
       ) : null}
 
       {/* 3. MAIN WORKSPACE */}
+      {activeWorkspace === "python" ? (
+        <div className="workstation-wrap"><PythonTerminal /></div>
+      ) : (
       <div className="workstation-wrap">
         <div className="upper-cockpit-grid">
           <div className="rail-stack">
@@ -425,6 +436,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
           </span>
         </footer>
       </div>
+      )}
 
       <PrimeCliDock />
       <AgentDrawer agentId={drawerAgent} onClose={() => setDrawerAgent(null)} />

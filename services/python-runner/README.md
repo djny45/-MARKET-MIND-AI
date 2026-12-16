@@ -1,50 +1,33 @@
-# Isolated Python Runner
+# Isolated Python Runner — Disabled Preview Component
 
-This service is intentionally separate from the Next.js web process. It requires a Docker-capable, dedicated runner host and private network access from the web application.
+This service is a separately isolated component retained for architecture and test coverage. **It is not deployed or connected to the public learning preview. Python script execution is disabled.** The preview editor is for writing and reading Python examples; it does not submit source code to this service.
 
-## Environment
+## Current status
 
-- `PYTHON_RUNNER_TOKEN`: random secret of at least 32 characters, shared only with the Next.js server.
-- `PYTHON_RUNNER_IMAGE`: optional pre-pulled Python image (default `python:3.12-slim`).
+- Runner service: source code and unit tests only; not deployed.
+- Web execution route: fail-closed unless the server-side feature flag is explicitly enabled.
+- Preview UI: execution control disabled; no code-submission request is made.
+- Credentials: no runner token or runner URL is configured in the preview.
+- Network access from per-job containers: disabled.
+- No package installation, persistent workspace, file upload, notebook kernel, or host filesystem mount.
 
-## Run
+Do not enable this service or expose its API as part of the public preview. Any future decision to operate a code execution service requires a separate security review, authenticated access design, edge rate limiting, dedicated hardened host, and explicit approval. An Origin check is only a CSRF defence; it is not authentication. Docker socket access is effectively privileged on the host, so the service must never share a host with production secrets, databases, or unrelated workloads.
 
-Build and start the runner on a dedicated, hardened Docker host. The service container runs as a non-root user. It needs access to the Docker socket to create short-lived child containers, so this service is effectively privileged with respect to that host: do not colocate production secrets, databases or unrelated workloads on it.
+## Container design
 
-```bash
-docker pull python:3.12-slim
-docker build -t market-mind-python-runner:local .
-export PYTHON_RUNNER_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)"
-docker run -d --name market-mind-python-runner \
-  --restart unless-stopped \
-  --read-only \
-  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
-  --mount type=bind,src=/var/run/docker.sock,dst=/var/run/docker.sock \
-  --group-add "$DOCKER_GID" \
-  -p 127.0.0.1:8080:8080 \
-  -e PYTHON_RUNNER_TOKEN \
-  market-mind-python-runner:local
-```
+The runner image uses a multi-stage Alpine build. The final runtime image removes unused pip executables and package metadata; application dependencies are copied from the builder. The service process runs as a non-root user.
 
-Keep port 8080 private. For a remote Next.js deployment, place a private HTTPS gateway or service mesh between Vercel and the runner; do not expose the Docker runner directly to the internet. Configure these variables in the Next.js server environment:
+Each requested job, if the service is ever separately reviewed and operated, is designed around a disposable container with networking disabled, a read-only root filesystem, non-root UID, dropped Linux capabilities, no-new-privileges, bounded CPU/memory/PIDs, a small temporary filesystem, a hard runtime limit, bounded output, limited concurrency, and forced cleanup.
 
-- `PYTHON_RUNNER_ENABLED=true` — explicit operator opt-in, only after access control is active.
-- `PYTHON_RUNNER_URL` — private HTTPS runner URL (loopback is allowed only for local development).
-- `PYTHON_RUNNER_TOKEN` — same secret as the runner.
-- `PYTHON_RUNNER_ALLOWED_ORIGIN` — exact origin of the protected terminal, e.g. `https://terminal.example.com`.
-
-**Do not enable execution on an unauthenticated public terminal.** Put the terminal behind an authenticated private-access boundary (such as Vercel SSO or an equivalent identity-aware proxy) and configure edge rate limits before enabling the runner. The Origin check is a browser CSRF defence, not authentication; non-browser clients can forge Origin headers. The runner endpoint itself must remain private.
-
-## Isolation controls
-
-Each run uses a disposable container with networking disabled, read-only root filesystem, non-root UID, all Linux capabilities dropped, no-new-privileges, 128 MiB memory/swap ceiling, 0.5 CPU, 32 PID ceiling, 8 MiB temporary filesystem, 5-second runtime limit and 16 KiB output cap. At most two jobs run concurrently. The container is force-removed after execution.
-
-This first version deliberately has no pip/package installation, persistent workspace, file upload, notebook kernel, or host filesystem mount. Add those only through a separate allowlisted, audited design. Docker isolation is defense-in-depth, not a substitute for a hardened dedicated runner host, seccomp/AppArmor policy, egress controls and host patching. Do not run this service on a host with access to application secrets or production databases.
+These controls are defense-in-depth, not a guarantee of safety. Host hardening, patching, seccomp/AppArmor policy and strict isolation remain necessary.
 
 ## Tests
+
+Run unit tests in a development environment only:
 
 ```bash
 pip install -r requirements-dev.txt
 PYTHONPATH=. pytest -q
 ```
+
+These tests validate runner behavior; passing tests do not mean the service is deployed or enabled.

@@ -607,9 +607,34 @@ jobs:
           path: frontend/playwright-report
           if-no-files-found: warn
 
+  python-runner:
+    name: Isolated Python runner tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: services/python-runner
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: services/python-runner/requirements*.txt
+      - name: Install runner dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Run isolated execution tests
+        env:
+          PYTHONPATH: .
+        run: pytest -q
+
   zulip-notify:
     name: Optional Zulip CI notification
-    needs: [backend, frontend, container-smoke, dependency-audit, trivy-security, container-security, browser]
+    needs: [backend, frontend, container-smoke, dependency-audit, trivy-security, container-security, browser, python-runner]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

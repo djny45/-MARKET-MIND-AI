@@ -542,6 +542,8 @@ jobs:
         run: docker build -t market-mind-backend:ci ./backend
       - name: Build frontend image for scanning
         run: docker build -t market-mind-frontend:ci ./frontend
+      - name: Build isolated Python runner image for scanning
+        run: docker build -t market-mind-python-runner:ci ./services/python-runner
       - name: Scan backend image (MEDIUM+)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -560,6 +562,17 @@ jobs:
           image-ref: market-mind-frontend:ci
           format: sarif
           output: frontend-image.sarif
+          severity: MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '1'
+      - name: Scan isolated Python runner image (MEDIUM+)
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: market-mind-python-runner:ci
+          format: sarif
+          output: python-runner-image.sarif
           severity: MEDIUM,HIGH,CRITICAL
           ignore-unfixed: false
           exit-code: '1'

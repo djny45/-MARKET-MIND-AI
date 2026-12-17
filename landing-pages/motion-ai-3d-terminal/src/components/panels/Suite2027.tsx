@@ -55,6 +55,7 @@ import { fetchSkillsCatalog, methodsSummary, type SkillsCatalog } from "@/lib/sk
 import { boundAgentIds, resolveSkillBindings, summarizeBindings, type AgentSkillBinding } from "@/lib/skillsBinding";
 import { MiniPanels } from "@/components/panels/MiniPanels";
 import { DataSources } from "@/components/panels/DataSources";
+import { HistoricalEodPanel } from "@/components/panels/HistoricalEodPanel";
 import {
   AUTOPILOT_LEAGUE_CADENCE_MS,
   AUTOPILOT_QUOTE_CADENCE_MS,
@@ -74,7 +75,7 @@ import {
   scenarioLine,
 } from "@/lib/autopilot";
 
-type TabKey = "heatmap" | "footprint" | "backtest" | "league" | "chat" | "sandbox" | "autopilot" | "minis" | "sources";
+type TabKey = "heatmap" | "footprint" | "backtest" | "league" | "chat" | "sandbox" | "autopilot" | "minis" | "sources" | "hiseod";
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "heatmap", label: "HEATMAP" },
@@ -86,6 +87,7 @@ const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "autopilot", label: "AUTOPILOT" },
   { key: "minis", label: "MINI PANELS" },
   { key: "sources", label: "DATA SOURCES" },
+  { key: "hiseod", label: "HIST EOD" },
 ];
 
 const UP = "#089981";
@@ -1012,6 +1014,7 @@ export function Suite2027({
         {tab === "minis" ? (
           <MiniPanels quotes={quotes} symbol={selectedSymbol} book={book} league={league} bindings={bindings} />
         ) : null}
+        {tab === "hiseod" ? <HistoricalEodPanel /> : null}
         {tab === "sources" ? <DataSources /> : null}
       </div>
     </section>

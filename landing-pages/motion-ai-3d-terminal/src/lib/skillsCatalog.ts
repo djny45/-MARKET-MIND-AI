@@ -121,6 +121,7 @@ export const METHOD_BY_FAMILY: Record<StrategyFamily, string> = {
   mean_reversion_z: "qlib-research",
   breakout_nbar: "tredye-market-structure-research",
   volatility_atr: "autohedge-market-making-research",
+  chart_pattern: "tredye-market-structure-research",
 };
 
 export const FAMILY_METHOD_SKILLS = [

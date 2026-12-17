@@ -121,7 +121,17 @@ class MarketMindMCPTests(unittest.IsolatedAsyncioTestCase):
                 {"skill_id": "../../README.md"},
             )
         data = listed.structured_content
-        self.assertEqual(data["count"], 4)
+        expected_skill_ids = {
+            "rea-analysis-optimization",
+            "rea-ci-tests-audit",
+            "rea-tool-design",
+            "reverse-engineer-anything",
+            "stageshow",
+            "n8n-workflow-check",
+        }
+        self.assertEqual(data["count"], len(expected_skill_ids))
+        self.assertEqual({skill["id"] for skill in data["skills"]}, expected_skill_ids)
+        self.assertTrue(all(skill["available"] for skill in data["skills"]))
         self.assertFalse(data["trading_skill_content_exposed"])
 
         skill = read.structured_content

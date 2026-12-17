@@ -13,6 +13,7 @@ import type { NormalizedBar } from "@/lib/api/types";
 import { fetchSkillsCatalog, type SkillsCatalog } from "@/lib/skillsCatalog";
 import { backtestProvenance, type BacktestBar } from "@/lib/backtest";
 import type { LeagueRow } from "@/lib/supervisor";
+import { summarizeBindings, type AgentSkillBinding } from "@/lib/skillsBinding";
 
 const UP = "#089981";
 const DOWN = "#F23645";
@@ -224,16 +225,44 @@ function MethodsCard() {
   );
 }
 
-export function MiniPanels({
+/** Compulsory skill binding: every agent must be bound to a GitHub-backed skill. */
+function SkillBindingCard({ bindings }: { bindings: AgentSkillBinding[] }) {
+  const { total, bound, unbound } = summarizeBindings(bindings);
+  const examples = bindings.filter((binding) => binding.status !== "bound").slice(0, 5);
+  return (
+    <Card
+      title="Skill binding"
+      right={`${bound}/${total} bound`}
+      footer="compulsory policy · every agent must run with a GitHub-backed skill"
+    >
+      <div className="font-mono text-[9px] tabular-nums">
+        <div style={{ color: UP }}>bound {bound}</div>
+        <div style={{ color: unbound > 0 ? DOWN : "var(--muted)" }}>unbound {unbound}</div>
+        {examples.length > 0 ? (
+          <div className="mt-1 space-y-0.5 text-muted">
+            {examples.map((example) => (
+              <div key={example.agentId}>
+                {example.callsign} · {example.status === "catalog_unavailable" ? "catalog unavailable" : example.skillId ? `skill ${example.skillId} not GitHub-backed` : "no skill declared"}
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+  export function MiniPanels({
   quotes,
   symbol,
   book,
   league,
+  bindings,
 }: {
   quotes: FiveMarketQuote[];
   symbol: string;
   book: { spread: number | null; mid: number | null; bids: Array<{ price: number; quantity: number; total: number }>; asks: Array<{ price: number; quantity: number; total: number }> } | null;
   league: LeagueRow[] | null;
+  bindings: AgentSkillBinding[];
 }) {
   void book;
   return (
@@ -243,6 +272,7 @@ export function MiniPanels({
       <DeltaCard symbol={symbol} />
       <BreadthCard quotes={quotes} />
       <LeaderboardCard league={league} symbol={symbol} />
+      <SkillBindingCard bindings={bindings} />
       <MethodsCard />
     </div>
   );

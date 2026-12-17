@@ -8,6 +8,8 @@ from the module path.
 """
 from __future__ import annotations
 
+import os
+from datetime import date
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -48,3 +50,42 @@ def market_data_lineage(symbol: str, interval: str = "1h", limit: int = 5000):
     if limit < 1 or limit > 5000:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 5000")
     return market_store.get_data_lineage(symbol, interval, limit)
+
+
+@router.get("/api/market-data/history/tejhq")
+def market_history_tejhq(
+    symbols: str,
+    start: date,
+    end: date,
+    fallback: bool = True,
+):
+    """Historical NSE EOD OHLCV from TejHQ, validated, stored and optionally
+    re-served from NSE bhavcopy when TejHQ is unavailable.
+
+    HISTORICAL research data only. Never live quotes, never execution-grade.
+    """
+    from .tejhq_history import TejHQError, fetch_history
+
+    env = os.environ
+    symbol_list = [item.strip() for item in symbols.split(",") if item.strip()]
+    if not symbol_list:
+        raise HTTPException(status_code=400, detail="symbols must contain at least one ticker")
+    if len(symbol_list) > 25:
+        raise HTTPException(status_code=400, detail="at most 25 symbols per request")
+    if start > end:
+        raise HTTPException(status_code=400, detail="start must be before end")
+    if (end - start).days > 3650:
+        raise HTTPException(status_code=400, detail="range exceeds 10 years")
+
+    try:
+        result = fetch_history(
+            symbol_list,
+            start,
+            end,
+            api_key=env.get("TEJHQ_API_KEY") or None,
+            allow_bhavcopy_fallback=fallback,
+            include_bars=env.get("MARKET_HISTORY_INCLUDE_BARS", "1") == "1",
+        )
+    except TejHQError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    return result

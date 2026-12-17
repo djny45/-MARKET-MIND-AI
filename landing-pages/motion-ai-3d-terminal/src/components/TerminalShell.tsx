@@ -2,19 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LiveChartLite } from "@/components/panels/LiveChartLite";
-import { LiveDataStatus } from "@/components/panels/LiveDataStatus";
 import { LiveMicrostructure } from "@/components/panels/LiveMicrostructure";
 import { PrimeCliDock } from "@/components/PrimeCliDock";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { AgentDirectory } from "@/components/panels/AgentDirectory";
+import { AgentResults } from "@/components/panels/AgentResults";
 import { SignalFeed } from "@/components/panels/SignalFeed";
 import { Suite2027 } from "@/components/panels/Suite2027";
+import { TradeDesk } from "@/components/panels/TradeDesk";
 import { useDerivedSignals } from "@/lib/api/hooks";
 import { type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
-import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 import { deriveConnection, normalizeFiveMarketPayload, quotesToInstruments, usableQuotes, type FiveMarketData, type FiveMarketQuote } from "@/lib/quoteState";
 import { listTemplateWorkers, workerToAgentView } from "@/lib/agentRegistry";
@@ -418,21 +418,24 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         </div>
       ) : null}
 
-      {/* 3. MAIN WORKSPACE */}
-      <div className="workstation-wrap">
-        <div className="upper-cockpit-grid">
-          <div className="rail-stack">
-            <ResearchDesk instruments={displayInstruments} selectedSymbol={selectedInstrument?.symbol ?? ""} onLog={logScenario} />
-            <ScenarioList scenarios={scenarios} instruments={displayInstruments} />
-            <CircuitBreakers
-              backendStatus={backend?.status ?? null}
-              marketConnection={marketConnection}
-              agentTemplateTotal={agentTemplateTotal}
-              quotesUsable={usableMarketQuotes.length}
-              barsAvailable={researchBars?.available ?? null}
-            />
-          </div>
+      {/* 3. MAIN WORKSPACE — Bloomberg-style dense grid */}
+      <div className="bloom-workspace grid grid-cols-[minmax(260px,320px)_minmax(0,1fr)_minmax(260px,320px)] gap-2">
+        {/* Left rail: status, agent results, research desk */}
+        <div className="bloom-rail flex flex-col gap-2">
+          <CircuitBreakers
+            backendStatus={backend?.status ?? null}
+            marketConnection={marketConnection}
+            agentTemplateTotal={agentTemplateTotal}
+            quotesUsable={usableMarketQuotes.length}
+            barsAvailable={researchBars?.available ?? null}
+          />
+          <AgentResults agents={derivedAgents} onOpenAgent={setDrawerAgent} total={snapshot.agents.total} />
+          <ResearchDesk instruments={displayInstruments} selectedSymbol={selectedInstrument?.symbol ?? ""} onLog={logScenario} />
+          <ScenarioList scenarios={scenarios} instruments={displayInstruments} />
+        </div>
 
+        {/* Center: chart stage + L2 + trade desk */}
+        <div className="bloom-center flex flex-col gap-2">
           <section className="footprint-stage" aria-label="Price chart stage">
             <div className="stage-top-hud mono">
               <span className="font-bold tracking-[0.08em]">{selectedInstrument?.symbol ?? "—"} · PRICE CHART</span>
@@ -445,46 +448,40 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
               <span style={{ color: connectionColor }}>{marketConnection === "unavailable" || marketConnection === "offline" ? "FEED UNAVAILABLE" : marketConnection === "stale" ? "FEED STALE" : "FEED AVAILABLE"}</span>
             </div>
           </section>
-
-          <div className="rail-stack">
-            <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} agents={derivedAgents ?? undefined} />
-            <SignalFeed
-              signals={liveSignals}
-              onOpenAgent={setDrawerAgent}
-              onScan={() => { void derivedSignals.refetch(); }}
-              scanning={derivedSignals.isFetching}
-              autoScan={autoScan}
-              onToggleAutoScan={() => setAutoScan((value) => !value)}
-              unavailable={false}
-            />
-          </div>
+          <TradeDesk quotes={allMarketQuotes} selectedSymbol={selectedInstrument?.symbol ?? "BTCUSD"} agents={derivedAgents} />
         </div>
 
-        <Suite2027
-          quotes={allMarketQuotes}
-          selectedSymbol={selectedInstrument?.symbol ?? ""}
-          onSelectSymbol={setSelectedSymbol}
-        />
-
-        <div className="lower-prime-grid">
-          <LiveDataStatus />
-          <PrimeCoverage quotes={usableMarketQuotes.length} barsAvailable={researchBars?.available ?? null} sessionsOpen={activeSessions} />
-          <PrimeCorrelationTape />
-          <ResearchSkillLibrary />
-          <IntegrationVenues backend={backend} />
+        {/* Right rail: agent directory + signal feed */}
+        <div className="bloom-rail flex flex-col gap-2">
+          <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} agents={derivedAgents ?? undefined} />
+          <SignalFeed
+            signals={liveSignals}
+            onOpenAgent={setDrawerAgent}
+            onScan={() => { void derivedSignals.refetch(); }}
+            scanning={derivedSignals.isFetching}
+            autoScan={autoScan}
+            onToggleAutoScan={() => setAutoScan((value) => !value)}
+            unavailable={false}
+          />
         </div>
-
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 py-3 font-mono text-[8.5px] tracking-[0.12em] text-muted/70 uppercase">
-          <span>
-            AETHER // Sovereign Prime · MARKET-MIND-AI · {usableMarketQuotes.length > 0 || unavailableReason === null ? "provider observations" : "market data unavailable"} · research only — no order execution, no broker routing
-          </span>
-          <span className="flex items-center gap-2">
-            <span className="text-mint/80">{usableMarketQuotes.length > 0 ? `${usableMarketQuotes.length} verified provider quotes` : "provider connection unavailable"}</span>
-            <span className="text-line-bright">/</span>
-            <span className="text-aqua/80">{snapshot.agents.totalSignals > 0 ? `${snapshot.agents.totalSignals.toLocaleString()} signals logged` : "no verified signal records"}</span>
-          </span>
-        </footer>
       </div>
+
+      <Suite2027
+        quotes={allMarketQuotes}
+        selectedSymbol={selectedInstrument?.symbol ?? ""}
+        onSelectSymbol={setSelectedSymbol}
+      />
+
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 py-3 font-mono text-[8.5px] tracking-[0.12em] text-muted/70 uppercase">
+        <span>
+          AETHER // Sovereign Prime · MARKET-MIND-AI · {usableMarketQuotes.length > 0 || unavailableReason === null ? "provider observations" : "market data unavailable"} · research only — no order execution, no broker routing
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="text-mint/80">{usableMarketQuotes.length > 0 ? `${usableMarketQuotes.length} verified provider quotes` : "provider connection unavailable"}</span>
+          <span className="text-line-bright">/</span>
+          <span className="text-aqua/80">{snapshot.agents.totalSignals > 0 ? `${snapshot.agents.totalSignals.toLocaleString()} signals logged` : "no verified signal records"}</span>
+        </span>
+      </footer>
 
       <PrimeCliDock />
       <AgentDrawer agentId={drawerAgent} onClose={() => setDrawerAgent(null)} />
@@ -642,180 +639,6 @@ function CircuitBreakers({
           </div>
         ))}
         <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Breakers are status indicators only. No automatic trading halt is needed because no execution path exists.</p>
-      </div>
-    </section>
-  );
-}
-
-function PrimeCoverage({ quotes, barsAvailable, sessionsOpen }: { quotes: number; barsAvailable: boolean | null; sessionsOpen: number }) {
-  const [skillsCount, setSkillsCount] = useState<number | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/skills", { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => {
-        const payload = await response.json().catch(() => null);
-        if (typeof payload?.count === "number") setSkillsCount(payload.count);
-      })
-      .catch(() => undefined);
-    return () => { controller.abort(); };
-  }, []);
-  const stats: Array<[string, string]> = [
-    ["VERIFIED QUOTES", quotes > 0 ? String(quotes) : "—"],
-    ["D1 HISTORY", barsAvailable === null ? "UNKNOWN" : barsAvailable ? "AVAILABLE" : "UNAVAILABLE"],
-    ["SKILL CATALOG", skillsCount === null ? "…" : `${skillsCount}`],
-    ["SESSIONS OPEN", `${sessionsOpen}/4`],
-  ];
-  return (
-    <section className="inst-panel" aria-label="Research coverage">
-      <div className="inst-head"><span className="inst-title mono">Research Coverage</span></div>
-      <div className="inst-body">
-        <div className="margin-var-grid mono">
-          {stats.map(([label, value]) => (
-            <div key={label} className="mini-stat">
-              <div className="mini-stat-lbl">{label}</div>
-              <div className="mini-stat-val">{value}</div>
-            </div>
-          ))}
-        </div>
-        <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Coverage counts verified provider observations only. Empty means unavailable — never estimated.</p>
-      </div>
-    </section>
-  );
-}
-
-function pearson(xs: number[], ys: number[]): number | null {
-  const n = xs.length;
-  if (n < 3) return null;
-  const mx = xs.reduce((a, b) => a + b, 0) / n;
-  const my = ys.reduce((a, b) => a + b, 0) / n;
-  let num = 0; let dx = 0; let dy = 0;
-  for (let i = 0; i < n; i += 1) {
-    num += (xs[i] - mx) * (ys[i] - my);
-    dx += (xs[i] - mx) ** 2;
-    dy += (ys[i] - my) ** 2;
-  }
-  if (dx === 0 || dy === 0) return null;
-  return num / Math.sqrt(dx * dy);
-}
-
-type DirectBarLike = { timestamp: string; close: number };
-
-const CORR_SYMBOLS = ["BTCUSD", "ETHUSD", "SOLUSD", "BNBUSD"] as const;
-
-function PrimeCorrelationTape() {
-  const [series, setSeries] = useState<Record<string, DirectBarLike[]> | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    Promise.all(CORR_SYMBOLS.map(async (symbol) => {
-      const response = await fetch(`/api/direct-bars?symbols=${symbol}&interval=1d`, { signal: controller.signal, cache: "no-store" });
-      const payload = await response.json().catch(() => null);
-      return [symbol, payload?.available && Array.isArray(payload.bars) ? payload.bars : []] as const;
-    }))
-      .then((entries) => { if (!controller.signal.aborted) setSeries(Object.fromEntries(entries)); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => { controller.abort(); };
-  }, []);
-
-  const matrix = useMemo(() => {
-    if (!series) return null;
-    const byTime = CORR_SYMBOLS.map((symbol) => new Map((series[symbol] ?? []).map((bar) => [bar.timestamp, bar.close])));
-    return CORR_SYMBOLS.map((a, i) => CORR_SYMBOLS.map((b, j) => {
-      if (i === j) return 1;
-      const xs: number[] = []; const ys: number[] = [];
-      for (const [time, close] of byTime[i]) {
-        const other = byTime[j].get(time);
-        if (other !== undefined) { xs.push(close); ys.push(other); }
-      }
-      return pearson(xs, ys);
-    }));
-  }, [series]);
-
-  const tape = useMemo(() => {
-    if (!series) return [];
-    const rows: Array<{ symbol: string; timestamp: string; close: number; changePct: number | null }> = [];
-    for (const symbol of CORR_SYMBOLS) {
-      const bars = series[symbol] ?? [];
-      bars.forEach((bar, index) => {
-        const prev = bars[index - 1];
-        rows.push({
-          symbol,
-          timestamp: bar.timestamp,
-          close: bar.close,
-          changePct: prev && prev.close > 0 ? ((bar.close - prev.close) / prev.close) * 100 : null,
-        });
-      });
-    }
-    return rows.sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 14);
-  }, [series]);
-
-  return (
-    <section className="inst-panel" aria-label="Correlation and recent bars">
-      <div className="inst-head"><span className="inst-title mono">Correlation · Tape</span><span className="mono text-[8.5px] text-muted uppercase">direct bars 1d</span></div>
-      <div className="inst-body">
-        {failed || (series && Object.values(series).every((bars) => bars.length === 0)) ? (
-          <p className="m-0 font-mono text-[10px] text-muted">Direct-bar correlation unavailable from provider.</p>
-        ) : !matrix ? (
-          <p className="m-0 font-mono text-[10px] text-muted">Loading direct bars…</p>
-        ) : (
-          <>
-            <div className="corr-matrix mono" aria-label="Symbol correlation matrix">
-              <span />
-              {CORR_SYMBOLS.map((s) => <span key={s} className="font-bold text-muted">{s.replace("USD", "")}</span>)}
-              {matrix.map((row, i) => (
-                <>
-                  <span key={`h-${CORR_SYMBOLS[i]}`} className="font-bold text-muted">{CORR_SYMBOLS[i].replace("USD", "")}</span>
-                  {row.map((value, j) => (
-                    <span
-                      key={`${CORR_SYMBOLS[i]}-${CORR_SYMBOLS[j]}`}
-                      className="corr-cell tabular-nums"
-                      style={{
-                        background: value === null ? "rgba(23,29,40,.6)" : value >= 0 ? `rgba(8,153,129,${Math.abs(value) * 0.35})` : `rgba(242,54,69,${Math.abs(value) * 0.35})`,
-                        color: value === null ? "#5a677d" : "#f1f5f9",
-                      }}
-                    >
-                      {value === null ? "—" : value.toFixed(2)}
-                    </span>
-                  ))}
-                </>
-              ))}
-            </div>
-            <div className="tape-list mono" aria-label="Latest bars tape">
-              {tape.map((row, index) => (
-                <div key={`${row.symbol}-${row.timestamp}-${index}`} className="tape-row">
-                  <span className="text-muted">{row.timestamp.slice(5, 16).replace("T", " ")}</span>
-                  <span className="font-bold">{row.symbol}</span>
-                  <span className="tabular-nums text-right">{row.close.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
-                  <span className="tabular-nums text-right" style={{ color: (row.changePct ?? 0) >= 0 ? "#089981" : "#F23645" }}>
-                    {row.changePct === null ? "—" : `${row.changePct >= 0 ? "+" : ""}${row.changePct.toFixed(2)}%`}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Pearson on aligned daily closes from keyless public bars. Descriptive only — not a trading signal.</p>
-          </>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function IntegrationVenues({ backend }: { backend: BackendSnapshot | null }) {
-  const integrations = backend?.integrations ?? [];
-  return (
-    <section className="inst-panel" aria-label="Integration status">
-      <div className="inst-head"><span className="inst-title mono">Integration Venues</span><span className="mono text-[8.5px] text-muted uppercase">status only · no credentials here</span></div>
-      <div className="inst-body">
-        {integrations.length === 0 ? (
-          <p className="m-0 font-mono text-[10px] text-muted">Backend integration status unavailable{backend?.detail ? ` — ${backend.detail}` : ""}.</p>
-        ) : integrations.map((item) => (
-          <div key={item.name} className="fix-venue-row mono">
-            <span className="font-bold">{item.label ?? item.name}</span>
-            <span className="text-muted">{item.credential_configured ? "credential configured" : "not configured"}</span>
-            <span style={{ color: item.credential_configured ? "#089981" : "#5a677d" }}>{item.credential_configured ? "READY" : "OFF"}</span>
-          </div>
-        ))}
-        <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Credentials live only in the backend environment. This terminal never receives or stores them.</p>
       </div>
     </section>
   );

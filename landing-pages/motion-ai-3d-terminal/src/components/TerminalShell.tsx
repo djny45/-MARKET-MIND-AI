@@ -109,7 +109,13 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
     snapshotUnavailable: unavailableReason !== null,
   });
   const selectedInstrument = useMemo(
-    () => displayInstruments.find((item) => item.symbol === selectedSymbol) ?? displayInstruments[0],
+    // Default the center stage to a symbol the live chart/L2 providers
+    // actually support (Binance public crypto feeds); otherwise the landing
+    // view opens on an unsupported instrument and renders error panels.
+    () =>
+      displayInstruments.find((item) => item.symbol === selectedSymbol) ??
+      displayInstruments.find((item) => item.market === "crypto") ??
+      displayInstruments[0],
     [selectedSymbol, displayInstruments],
   );
 

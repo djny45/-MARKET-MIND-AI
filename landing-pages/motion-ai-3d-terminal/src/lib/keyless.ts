@@ -14,6 +14,13 @@ export type KeylessReadings = {
   btcInr: number | null;
   ethInr: number | null;
   btc1m: { open: number; high: number; low: number; close: number; time: string } | null;
+  /** Extra keyless feeds aggregated for coverage; each may be null with an error string. */
+  extras: Array<{
+    id: string;
+    label: string;
+    value: string | null;
+    detail: string | null;
+  }>;
   errors: string[];
 };
 
@@ -68,6 +75,55 @@ export async function fetchKeylessReads(signal?: AbortSignal): Promise<KeylessRe
       }
     : null;
 
+  const dex = await read("dexscreener", (sig) =>
+    getJson("https://api.dexscreener.com/latest/dex/pairs/ethereum/0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640", sig).then(
+      (payload) => payload as { pairs?: Array<{ priceUsd?: string; liquidity?: { usd?: number } }> } | null,
+    ),
+  );
+  const dexPair = dex?.pairs?.[0] ?? null;
+  const gecko = await read("geckoterminal", (sig) =>
+    getJson("https://api.geckoterminal.com/api/v2/networks/eth/pools/0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640", sig).then(
+      (payload) => payload as { data?: { attributes?: { base_token_price?: string } } } | null,
+    ),
+  );
+  const erApi = await read("er-api", (sig) =>
+    getJson("https://open.er-api.com/v6/latest/USD", sig).then(
+      (payload) => payload as { rates?: Record<string, number> } | null,
+    ),
+  );
+  const binanceTicker = await read("binance-ticker", (sig) =>
+    getJson("https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT", sig).then(
+      (payload) => payload as { lastPrice?: string; priceChangePercent?: string } | null,
+    ),
+  );
+
+  const extras: KeylessReadings["extras"] = [
+    {
+      id: "dexscreener",
+      label: "DEX pair (WETH/USDC uni) price",
+      value: dexPair?.priceUsd ?? null,
+      detail: dexPair?.liquidity?.usd !== undefined ? `liquidity $${Math.round(dexPair.liquidity.usd).toLocaleString()}` : null,
+    },
+    {
+      id: "geckoterminal",
+      label: "GeckoTerminal pool price",
+      value: gecko?.data?.attributes?.base_token_price ?? null,
+      detail: null,
+    },
+    {
+      id: "er-api",
+      label: "USD→INR (open.er-api)",
+      value: erApi?.rates?.INR !== undefined ? erApi.rates.INR.toFixed(4) : null,
+      detail: null,
+    },
+    {
+      id: "binance-ticker",
+      label: "BTCUSDT 24h",
+      value: binanceTicker?.lastPrice ?? null,
+      detail: binanceTicker?.priceChangePercent !== undefined ? `${binanceTicker.priceChangePercent}% 24h` : null,
+    },
+  ];
+
   clearTimeout(timer);
   external?.removeEventListener("abort", onExternalAbort);
   return {
@@ -76,6 +132,7 @@ export async function fetchKeylessReads(signal?: AbortSignal): Promise<KeylessRe
     btcInr: crypto?.bitcoin?.inr ?? null,
     ethInr: crypto?.ethereum?.inr ?? null,
     btc1m: candle,
+    extras,
     errors,
   };
 }

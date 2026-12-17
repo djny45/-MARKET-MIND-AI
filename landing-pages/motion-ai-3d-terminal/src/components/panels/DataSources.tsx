@@ -97,6 +97,12 @@ export function DataSources() {
             <div>
               BTC 1m {readings.btc1m ? `close ${readings.btc1m.close.toFixed(2)} @ ${readings.btc1m.time.slice(11, 19)}Z` : "—"}
             </div>
+            {readings.extras.map((extra) => (
+              <div key={extra.id}>
+                {extra.label} {extra.value === null ? "—" : extra.value}
+                {extra.detail ? <span className="text-muted"> · {extra.detail}</span> : null}
+              </div>
+            ))}
             {readings.errors.length > 0 ? (
               <div className="mt-1 text-[8px] text-muted/80">{readings.errors.join(" · ")}</div>
             ) : null}

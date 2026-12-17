@@ -52,6 +52,7 @@ import {
 } from "@/lib/council";
 import { listTemplateWorkers } from "@/lib/agentRegistry";
 import { fetchSkillsCatalog, methodsSummary, type SkillsCatalog } from "@/lib/skillsCatalog";
+import { MiniPanels } from "@/components/panels/MiniPanels";
 import {
   AUTOPILOT_LEAGUE_CADENCE_MS,
   AUTOPILOT_QUOTE_CADENCE_MS,
@@ -71,7 +72,7 @@ import {
   scenarioLine,
 } from "@/lib/autopilot";
 
-type TabKey = "heatmap" | "footprint" | "backtest" | "league" | "chat" | "sandbox" | "autopilot";
+type TabKey = "heatmap" | "footprint" | "backtest" | "league" | "chat" | "sandbox" | "autopilot" | "minis";
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "heatmap", label: "HEATMAP" },
@@ -81,6 +82,7 @@ const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "league", label: "SUPERVISOR" },
   { key: "chat", label: "COUNCIL CHAT" },
   { key: "autopilot", label: "AUTOPILOT" },
+  { key: "minis", label: "MINI PANELS" },
 ];
 
 const UP = "#089981";
@@ -979,6 +981,9 @@ export function Suite2027({
             countdown={countdown}
             lastLeague={lastLeagueNote}
           />
+        ) : null}
+        {tab === "minis" ? (
+          <MiniPanels quotes={quotes} symbol={selectedSymbol} book={book} league={league} />
         ) : null}
       </div>
     </section>

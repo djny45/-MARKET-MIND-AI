@@ -8,6 +8,7 @@ import { PrimeCliDock } from "@/components/PrimeCliDock";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { AgentDirectory } from "@/components/panels/AgentDirectory";
 import { SignalFeed } from "@/components/panels/SignalFeed";
+import { Suite2027 } from "@/components/panels/Suite2027";
 import { useDerivedSignals } from "@/lib/api/hooks";
 import { type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
@@ -458,6 +459,12 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
             />
           </div>
         </div>
+
+        <Suite2027
+          quotes={allMarketQuotes}
+          selectedSymbol={selectedInstrument?.symbol ?? ""}
+          onSelectSymbol={setSelectedSymbol}
+        />
 
         <div className="lower-prime-grid">
           <LiveDataStatus />

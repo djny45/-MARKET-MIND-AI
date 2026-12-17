@@ -62,41 +62,31 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   // ——— Derived live agent runtime (client-side, honest provenance) ———
   // The 550 template profiles are deterministic; their *live* status is a
   // pure transform of the verified five-market quotes actually received.
+  // Session state (previous quotes + observed threshold-cross counts) lives
+  // in one useState and is updated only inside the poll/decay callbacks —
+  // never synchronously inside an effect body, and never via refs during
+  // render (react-hooks/set-state-in-effect, react-hooks/refs).
   const templateAgents = useMemo<AgentView[]>(() => listTemplateWorkers().map(workerToAgentView), []);
-  const sessionSignalsRef = useRef<Map<number, number>>(new Map());
-  const prevQuotesRef = useRef<FiveMarketQuote[]>([]);
-  const [derivedTick, setDerivedTick] = useState<number | null>(null);
-
   const allMarketQuotes = useMemo<FiveMarketQuote[]>(
     () => fiveMarket?.markets.flatMap((m) => m.quotes) ?? [],
     [fiveMarket],
   );
+  type AgentSession = { prevQuotes: FiveMarketQuote[]; signals: Map<number, number>; tick: number };
+  const [agentSession, setAgentSession] = useState<AgentSession | null>(null);
 
+  // Statuses decay with quote age (active -> scanning), so re-tick on a timer.
   useEffect(() => {
     if (!fiveMarket) return;
-    // Real threshold-cross events observed between consecutive verified updates.
-    const crossed = deriveThresholdCrosses(prevQuotesRef.current, allMarketQuotes);
-    if (crossed.size > 0) {
-      const increments = sessionSignalIncrements(templateAgents, crossed);
-      for (const [id, inc] of increments) {
-        sessionSignalsRef.current.set(id, (sessionSignalsRef.current.get(id) ?? 0) + inc);
-      }
-    }
-    prevQuotesRef.current = allMarketQuotes;
-    setDerivedTick(Date.now());
-  }, [allMarketQuotes, fiveMarket, templateAgents]);
-
-  // Statuses decay with quote age (active -> scanning), so rederive on a timer.
-  useEffect(() => {
-    if (!fiveMarket) return;
-    const timer = setInterval(() => setDerivedTick(Date.now()), 15_000);
+    const timer = setInterval(() => {
+      setAgentSession((session) => (session ? { ...session, tick: Date.now() } : session));
+    }, 15_000);
     return () => clearInterval(timer);
   }, [fiveMarket]);
 
   const derivedAgents = useMemo<AgentView[] | null>(() => {
-    if (!fiveMarket || derivedTick === null) return null;
-    return deriveAgentViews(templateAgents, allMarketQuotes, derivedTick, sessionSignalsRef.current);
-  }, [templateAgents, allMarketQuotes, derivedTick, fiveMarket]);
+    if (!fiveMarket || !agentSession) return null;
+    return deriveAgentViews(templateAgents, allMarketQuotes, agentSession.tick, agentSession.signals);
+  }, [templateAgents, allMarketQuotes, agentSession, fiveMarket]);
 
   const usableMarketQuotes = useMemo(() => usableQuotes(fiveMarket), [fiveMarket]);
   const displayInstruments = useMemo(
@@ -214,8 +204,23 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
         if (!response.ok) throw new Error(`five-market HTTP ${response.status}`);
         const payload = await response.json();
         if (!cancelled) {
-          setFiveMarket(normalizeFiveMarketPayload(payload));
+          const normalized = normalizeFiveMarketPayload(payload);
+          const quotes = normalized.markets.flatMap((m) => m.quotes);
+          setFiveMarket(normalized);
           setFiveMarketFailed(false);
+          // Real threshold-cross events observed between consecutive verified
+          // updates: accumulate per-agent signal counts inside the poll
+          // callback (event-handler context), never inside an effect body.
+          setAgentSession((session) => {
+            const signals = session ? new Map(session.signals) : new Map<number, number>();
+            const crossed = deriveThresholdCrosses(session?.prevQuotes ?? [], quotes);
+            if (crossed.size > 0) {
+              for (const [id, inc] of sessionSignalIncrements(templateAgents, crossed)) {
+                signals.set(id, (signals.get(id) ?? 0) + inc);
+              }
+            }
+            return { prevQuotes: quotes, signals, tick: Date.now() };
+          });
         }
       } catch (error) {
         if ((error as Error).name === "AbortError" || cancelled) return;
@@ -229,7 +234,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
       controller.abort();
       clearInterval(timer);
     };
-  }, []);
+  }, [templateAgents]);
 
   useEffect(() => {
     let cancelled = false;

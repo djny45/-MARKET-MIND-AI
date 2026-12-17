@@ -13,6 +13,7 @@ export async function GET(request: Request) {
       btcInr: null,
       ethInr: null,
       btc1m: null,
+      extras: [],
       errors: ["keyless reads failed"],
     };
     return Response.json(fallback, { status: 502, headers: { "Cache-Control": "no-store" } });

@@ -29,7 +29,8 @@ export function isDatabaseConfigured(): boolean {
  * Hard cap for any single database initialization attempt. Without this, an
  * unreachable DATABASE_URL makes pg retry indefinitely and the browser sits
  * on "awaiting database handshake" forever. The cap is a ceiling, not a
- * promise of success: callers fall back to labelled demo mode when it trips.
+ * promise of success: callers surface an explicit provider-unavailable state
+ * when it trips. No demo or synthetic data is substituted.
  */
 export const DATABASE_TIMEOUT_MS = Number(process.env.DATABASE_TIMEOUT_MS ?? 4000);
 

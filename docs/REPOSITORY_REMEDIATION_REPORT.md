@@ -775,3 +775,18 @@ cannot be verified from here. The deployed legacy Worker
   exchange relay and backup probe never contact the redirect target, and a
   source-level assertion prevents a fixed-host adapter from reverting to
   `urllib.request.urlopen`. Local: 4/4 tests OK; CI pending.
+
+### Agent configuration API (PR #208, 2026-12-12)
+- Mounted the existing append-only `agent_config` store under
+  `/api/workers/{worker_id}/config-versions` (list, current, exact version,
+  append). Reads and writes require the `operator` role when user auth is
+  enabled; local development remains open like the rest of the API.
+- The actor recorded on each version comes from the authenticated principal
+  (`local-operator` only when auth is disabled), never from a request-body
+  field. A `SENSITIVE_ROUTE_POLICY` entry keeps authorization reporting in
+  sync with the route dependency.
+- Local tests: 4 API tests + route-role coverage OK; full backend suite
+  **1815 run, OK (1 skipped)**; PR CI **SUCCESS** (run `48976848515`,
+  Backend "Ran 1876 tests" on the merge ref; all other jobs green). This is
+  record-keeping only: it does not apply configuration to runtime workers,
+  train models, or start agent execution.

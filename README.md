@@ -417,6 +417,10 @@ For manual setup, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | GET | `/api/intelligence-core` | Shared-core provider configuration status; no model is loaded or contacted |
 | POST | `/api/workers/{worker_id}/memory` | Append a bounded, provenance-labelled research note to a registered worker |
 | GET | `/api/workers/{worker_id}/memory` | Read worker-scoped notes with optional type and limit filters |
+| GET | `/api/workers/{worker_id}/config-versions` | List append-only configuration versions for one worker (operator role when user auth is enabled) |
+| POST | `/api/workers/{worker_id}/config-versions` | Append an immutable configuration version; actor is taken from the authenticated principal |
+| GET | `/api/workers/{worker_id}/config-versions/current` | Read the latest configuration version, or `current: null` |
+| GET | `/api/workers/{worker_id}/config-versions/{version}` | Read one exact immutable configuration version |
 | GET | `/api/ready` | SQLite dependency readiness and database-volume headroom; reports the measured filesystem and both thresholds; HTTP 503 when unavailable, storage-critical or the probe cannot be verified |
 | GET | `/api/providers/status` | Implemented adapter availability; distinguishes synthetic fixture from live providers |
 | GET | `/api/integrations/status` | Masked boolean presence of optional backend-only Exocharts/Market Lab credentials; never returns secret values and never claims a verified connection |

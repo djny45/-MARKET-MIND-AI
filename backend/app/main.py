@@ -179,6 +179,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(agent_council_router)
+from .agent_config_routes import router as agent_config_router
+
+app.include_router(agent_config_router)
 
 
 def recover_stale_tasks_on_startup():

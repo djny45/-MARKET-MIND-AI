@@ -15,7 +15,10 @@ import type { BackendSnapshot } from "@/lib/marketMindAdapter";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
 import { ResearchSkillLibrary } from "@/components/panels/ResearchSkillLibrary";
 import type { ResearchBarsResult } from "@/lib/researchBars";
-import { deriveConnection, normalizeFiveMarketPayload, quotesToInstruments, usableQuotes, type FiveMarketData } from "@/lib/quoteState";
+import { deriveConnection, normalizeFiveMarketPayload, quotesToInstruments, usableQuotes, type FiveMarketData, type FiveMarketQuote } from "@/lib/quoteState";
+import { listTemplateWorkers, workerToAgentView } from "@/lib/agentRegistry";
+import { deriveAgentViews, deriveThresholdCrosses, sessionSignalIncrements } from "@/lib/agentRuntime";
+import type { AgentView } from "@/lib/types";
 
 const CLOCKS = [
   { label: "NEW YORK", zone: "America/New_York" },
@@ -55,6 +58,45 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   const [agentTemplateTotal, setAgentTemplateTotal] = useState<number | null>(null);
   const [researchBars, setResearchBars] = useState<ResearchBarsResult | null>(null);
   const scanningRef = useRef(false);
+
+  // ——— Derived live agent runtime (client-side, honest provenance) ———
+  // The 550 template profiles are deterministic; their *live* status is a
+  // pure transform of the verified five-market quotes actually received.
+  const templateAgents = useMemo<AgentView[]>(() => listTemplateWorkers().map(workerToAgentView), []);
+  const sessionSignalsRef = useRef<Map<number, number>>(new Map());
+  const prevQuotesRef = useRef<FiveMarketQuote[]>([]);
+  const [derivedTick, setDerivedTick] = useState<number | null>(null);
+
+  const allMarketQuotes = useMemo<FiveMarketQuote[]>(
+    () => fiveMarket?.markets.flatMap((m) => m.quotes) ?? [],
+    [fiveMarket],
+  );
+
+  useEffect(() => {
+    if (!fiveMarket) return;
+    // Real threshold-cross events observed between consecutive verified updates.
+    const crossed = deriveThresholdCrosses(prevQuotesRef.current, allMarketQuotes);
+    if (crossed.size > 0) {
+      const increments = sessionSignalIncrements(templateAgents, crossed);
+      for (const [id, inc] of increments) {
+        sessionSignalsRef.current.set(id, (sessionSignalsRef.current.get(id) ?? 0) + inc);
+      }
+    }
+    prevQuotesRef.current = allMarketQuotes;
+    setDerivedTick(Date.now());
+  }, [allMarketQuotes, fiveMarket, templateAgents]);
+
+  // Statuses decay with quote age (active -> scanning), so rederive on a timer.
+  useEffect(() => {
+    if (!fiveMarket) return;
+    const timer = setInterval(() => setDerivedTick(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [fiveMarket]);
+
+  const derivedAgents = useMemo<AgentView[] | null>(() => {
+    if (!fiveMarket || derivedTick === null) return null;
+    return deriveAgentViews(templateAgents, allMarketQuotes, derivedTick, sessionSignalsRef.current);
+  }, [templateAgents, allMarketQuotes, derivedTick, fiveMarket]);
 
   const usableMarketQuotes = useMemo(() => usableQuotes(fiveMarket), [fiveMarket]);
   const displayInstruments = useMemo(
@@ -294,8 +336,8 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   }, []);
 
   const connectionColor =
-    marketConnection === "offline" || marketConnection === "unavailable" ? "#ef4444"
-    : marketConnection === "stale" ? "#f59e0b" : "#10b981";
+    marketConnection === "offline" || marketConnection === "unavailable" ? "#F23645"
+    : marketConnection === "stale" ? "#f59e0b" : "#089981";
 
   return (
     <div className="relative min-h-screen pb-16">
@@ -316,11 +358,11 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
             <span>RESEARCH ENGINE: {autoScan ? "AUTO-SCAN ON" : "MANUAL"}</span>
           </button>
           <div className="colocation-strip mono">
-            <span style={{ color: "#38bdf8" }}>
+            <span className="text-ink">
               UTC {now ? formatZone(now, "UTC") : "--:--:--"} | IST {now ? formatZone(now, "Asia/Kolkata") : "--:--:--"}
             </span>
             <span className="text-muted">|</span>
-            <span>BACKEND: <strong style={{ color: backend?.status === "connected" || backend?.status === "direct" ? "#10b981" : "#f59e0b" }}>{(backend?.status ?? "checking").toUpperCase()}</strong></span>
+            <span>BACKEND: <strong style={{ color: backend?.status === "connected" || backend?.status === "direct" ? "#089981" : "#f59e0b" }}>{(backend?.status ?? "checking").toUpperCase()}</strong></span>
           </div>
         </div>
         <div className="prime-kpis mono">
@@ -348,7 +390,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
               <span className="asset-badge">{item.market.toUpperCase()}</span>
               <span className="font-bold">{item.symbol}</span>
               <span className="tabular-nums">{item.price ? item.price.toLocaleString(undefined, { maximumFractionDigits: item.decimals }) : "—"}</span>
-              <span className="tabular-nums" style={{ color: item.changePct >= 0 ? "#10b981" : "#ef4444" }}>
+              <span className="tabular-nums" style={{ color: item.changePct >= 0 ? "#089981" : "#F23645" }}>
                 {item.price ? `${item.changePct >= 0 ? "+" : ""}${item.changePct.toFixed(2)}%` : ""}
               </span>
             </button>
@@ -384,8 +426,8 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
               <span className="font-bold tracking-[0.08em]">{selectedInstrument?.symbol ?? "—"} · PRICE CHART</span>
               <span className="text-muted">SOURCE: {researchBars?.available ? "D1 HISTORY" : "DIRECT/BACKEND"} · {now ? `${formatZone(now, "UTC")} UTC` : ""}</span>
             </div>
-            <LiveChartLite symbol="BTCUSD" interval="4h" />
-            <LiveMicrostructure symbol="BTCUSD" />
+            <LiveChartLite symbol={selectedInstrument?.symbol ?? "BTCUSD"} interval="4h" />
+            <LiveMicrostructure symbol={selectedInstrument?.symbol ?? "BTCUSD"} />
             <div className="stage-bottom-hud mono">
               <span className="text-muted">HISTORICAL BARS · NOT LIVE EXECUTION FEED</span>
               <span style={{ color: connectionColor }}>{marketConnection === "unavailable" || marketConnection === "offline" ? "FEED UNAVAILABLE" : marketConnection === "stale" ? "FEED STALE" : "FEED AVAILABLE"}</span>
@@ -393,7 +435,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
           </section>
 
           <div className="rail-stack">
-            <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} />
+            <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} agents={derivedAgents ?? undefined} />
             <SignalFeed
               signals={liveSignals}
               onOpenAgent={setDrawerAgent}
@@ -451,7 +493,6 @@ function ResearchDesk({
   onLog: (scenario: Omit<ScenarioLog, "id" | "at">) => void;
 }) {
   const [symbol, setSymbol] = useState(selectedSymbol || instruments[0]?.symbol || "BTCUSD");
-  const [side, setSide] = useState<"long" | "short">("long");
   const [units, setUnits] = useState("1");
   const instrument = instruments.find((item) => item.symbol === symbol);
   const parsedUnits = Number(units);
@@ -485,9 +526,9 @@ function ResearchDesk({
           </div>
         </div>
         <div className="sor-exec-row">
-          <button type="button" className={`btn-prime btn-buy mono${side === "long" ? " active" : ""}`} onClick={() => { setSide("long"); submit("long"); }}>LOG LONG SCENARIO</button>
-          <button type="button" className={`btn-prime btn-sell mono${side === "short" ? " active" : ""}`} onClick={() => { setSide("short"); submit("short"); }}>LOG SHORT SCENARIO</button>
-          <div className="sor-route-banner mono"><span>ROUTE</span><span style={{ color: "#38bdf8" }}>LOCAL LOG ONLY</span></div>
+          <button type="button" className="btn-prime btn-buy mono" onClick={() => submit("long")}>LOG LONG SCENARIO</button>
+          <button type="button" className="btn-prime btn-sell mono" onClick={() => submit("short")}>LOG SHORT SCENARIO</button>
+          <div className="sor-route-banner mono"><span>ROUTE</span><span style={{ color: "#fbbf24" }}>LOCAL LOG ONLY</span></div>
         </div>
         <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">
           Scenarios are recorded in this browser session for research review. Nothing is sent to a broker; no orders exist.
@@ -506,7 +547,7 @@ function ScenarioList({ scenarios, instruments }: { scenarios: ScenarioLog[]; in
       </div>
       <div className="inst-body">
         {scenarios.length === 0 ? (
-          <p className="m-0 font-mono text-[10px] text-muted">No scenarios logged yet. Log one from the research desk.</p>
+          <p className="m-0 text-[10.5px] text-muted">No scenarios logged yet — log one from the research desk above.</p>
         ) : (
           <div className="positions-scroll mono">
             {scenarios.map((scenario) => {
@@ -529,14 +570,14 @@ function ScenarioList({ scenarios, instruments }: { scenarios: ScenarioLog[]; in
                         style={{
                           left: deltaPct >= 0 ? "34%" : `${34 - fillPct}%`,
                           width: `${fillPct}%`,
-                          background: deltaPct >= 0 ? "#10b981" : "#ef4444",
+                          background: deltaPct >= 0 ? "#089981" : "#F23645",
                         }}
                       />
                     ) : null}
                   </div>
                   <div className="flex items-center justify-between text-muted">
                     <span>now {current ?? "—"}</span>
-                    <span style={{ color: deltaPct === null ? undefined : deltaPct >= 0 ? "#10b981" : "#ef4444" }}>
+                    <span style={{ color: deltaPct === null ? undefined : deltaPct >= 0 ? "#089981" : "#F23645" }}>
                       {deltaPct === null ? "no live mark" : `${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(2)}% hypothetical`}
                     </span>
                   </div>
@@ -578,7 +619,7 @@ function CircuitBreakers({
           <div key={row.label} className="cb-card mono">
             <div className="flex items-center justify-between">
               <span className="text-muted">{row.label}</span>
-              <span style={{ color: row.ok ? "#10b981" : row.ok === false ? "#ef4444" : "#f59e0b" }}>{row.state}</span>
+              <span style={{ color: row.ok ? "#089981" : row.ok === false ? "#F23645" : "#f59e0b" }}>{row.state}</span>
             </div>
           </div>
         ))}
@@ -711,7 +752,7 @@ function PrimeCorrelationTape() {
                       key={`${CORR_SYMBOLS[i]}-${CORR_SYMBOLS[j]}`}
                       className="corr-cell tabular-nums"
                       style={{
-                        background: value === null ? "rgba(23,29,40,.6)" : value >= 0 ? `rgba(16,185,129,${Math.abs(value) * 0.35})` : `rgba(239,68,68,${Math.abs(value) * 0.35})`,
+                        background: value === null ? "rgba(23,29,40,.6)" : value >= 0 ? `rgba(8,153,129,${Math.abs(value) * 0.35})` : `rgba(242,54,69,${Math.abs(value) * 0.35})`,
                         color: value === null ? "#5a677d" : "#f1f5f9",
                       }}
                     >
@@ -727,7 +768,7 @@ function PrimeCorrelationTape() {
                   <span className="text-muted">{row.timestamp.slice(5, 16).replace("T", " ")}</span>
                   <span className="font-bold">{row.symbol}</span>
                   <span className="tabular-nums text-right">{row.close.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
-                  <span className="tabular-nums text-right" style={{ color: (row.changePct ?? 0) >= 0 ? "#10b981" : "#ef4444" }}>
+                  <span className="tabular-nums text-right" style={{ color: (row.changePct ?? 0) >= 0 ? "#089981" : "#F23645" }}>
                     {row.changePct === null ? "—" : `${row.changePct >= 0 ? "+" : ""}${row.changePct.toFixed(2)}%`}
                   </span>
                 </div>
@@ -753,7 +794,7 @@ function IntegrationVenues({ backend }: { backend: BackendSnapshot | null }) {
           <div key={item.name} className="fix-venue-row mono">
             <span className="font-bold">{item.label ?? item.name}</span>
             <span className="text-muted">{item.credential_configured ? "credential configured" : "not configured"}</span>
-            <span style={{ color: item.credential_configured ? "#10b981" : "#5a677d" }}>{item.credential_configured ? "READY" : "OFF"}</span>
+            <span style={{ color: item.credential_configured ? "#089981" : "#5a677d" }}>{item.credential_configured ? "READY" : "OFF"}</span>
           </div>
         ))}
         <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">Credentials live only in the backend environment. This terminal never receives or stores them.</p>

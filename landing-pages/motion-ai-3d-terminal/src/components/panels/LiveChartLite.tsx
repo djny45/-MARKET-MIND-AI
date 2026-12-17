@@ -29,9 +29,9 @@ export function LiveChartLite({ symbol = "BTCUSD", interval = "4h" }: { symbol?:
         height: 320,
       });
       const series = chart.addSeries(CandlestickSeries, {
-        upColor: "#10b981", downColor: "#ef4444",
-        borderUpColor: "#10b981", borderDownColor: "#ef4444",
-        wickUpColor: "#10b981", wickDownColor: "#ef4444",
+        upColor: "#089981", downColor: "#F23645",
+        borderUpColor: "#089981", borderDownColor: "#F23645",
+        wickUpColor: "#089981", wickDownColor: "#F23645",
       });
       chartRef.current = chart;
       seriesRef.current = series;

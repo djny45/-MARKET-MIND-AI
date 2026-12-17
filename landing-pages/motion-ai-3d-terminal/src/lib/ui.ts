@@ -24,11 +24,11 @@ export const FOCUS_COLOR: Record<string, string> = {
 };
 
 export const STATUS_COLOR: Record<string, string> = {
-  active: MINT,
-  scanning: AQUA,
-  debating: "#d4d4d4",
-  idle: "#a3a3a3",
-  "risk-hold": ROSE,
+  active: "#089981",
+  scanning: "#94a3b8",
+  debating: "#94a3b8",
+  idle: "#94a3b8",
+  "risk-hold": "#F23645",
 };
 
 export function focusLabel(focus: MarketKey | "macro"): string {

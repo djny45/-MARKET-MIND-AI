@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { FOCUS_COLOR, STATUS_COLOR, focusLabel } from "@/lib/ui";
+import { FOCUS_COLOR, focusLabel } from "@/lib/ui";
 import type { AgentStatus } from "@/lib/types";
 import type { MarketKey } from "@/lib/market";
 
@@ -20,22 +20,31 @@ export function FocusBadge({ focus, compact = false }: { focus: MarketKey | "mac
   const color = FOCUS_COLOR[focus] ?? "#7c879e";
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-sm border px-1.5 py-[2px] font-mono text-[9px] tracking-[0.14em]"
-      style={{ borderColor: `${color}44`, color, background: `${color}0f` }}
+      className="inline-flex items-center gap-1.5 rounded-sm border border-line/80 bg-white/[0.02] px-1.5 py-[2px] text-[10px] tracking-[0.06em] text-muted"
     >
-      <span className="h-1 w-1 rounded-full" style={{ background: color, boxShadow: `0 0 6px ${color}` }} />
+      <span className="h-1 w-1 rounded-full" style={{ background: color }} />
       {compact ? focusLabel(focus) : focusLabel(focus)}
     </span>
   );
 }
 
+/** Single muted status-pill style: small dot + label, one shape/padding for
+ *  every status. Only semantic up/down colors appear — no accent mixing. */
+const STATUS_DOT: Record<AgentStatus, string> = {
+  active: "#089981",
+  debating: "#94a3b8",
+  scanning: "#94a3b8",
+  idle: "#94a3b8",
+  "risk-hold": "#F23645",
+  template: "#94a3b8",
+};
+
 export function StatusPill({ status }: { status: AgentStatus }) {
-  const color = STATUS_COLOR[status] ?? "#7c879e";
   return (
-    <span className="inline-flex items-center gap-1.5 font-mono text-[9.5px] tracking-[0.14em] uppercase" style={{ color }}>
+    <span className="inline-flex items-center gap-1.5 rounded-sm border border-line/70 bg-white/[0.02] px-1.5 py-[2px] text-[10.5px] tracking-[0.04em] text-muted">
       <span
-        className={`h-1.5 w-1.5 rounded-full ${status === "active" || status === "scanning" ? "animate-pulse-soft" : ""}`}
-        style={{ background: color, boxShadow: `0 0 7px ${color}` }}
+        className={`h-1.5 w-1.5 rounded-full ${status === "active" ? "animate-pulse-soft" : ""}`}
+        style={{ background: STATUS_DOT[status] ?? "#94a3b8" }}
       />
       {status}
     </span>
@@ -44,9 +53,9 @@ export function StatusPill({ status }: { status: AgentStatus }) {
 
 export function DirectionPill({ direction }: { direction: "bullish" | "bearish" | "neutral" }) {
   const map = {
-    bullish: { color: "#4ade80", label: "LONG" },
-    bearish: { color: "#f87171", label: "SHORT" },
-    neutral: { color: "#f5a400", label: "FLAT" },
+    bullish: { color: "#089981", label: "LONG" },
+    bearish: { color: "#F23645", label: "SHORT" },
+    neutral: { color: "#94a3b8", label: "FLAT" },
   } as const;
   const style = map[direction];
   return (
@@ -86,11 +95,11 @@ export function PanelHeader({
   accent?: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-line/70 px-3.5 py-2.5">
+    <div className="flex items-center justify-between gap-3 border-b border-line/70 px-4 py-2.5">
       <div className="flex min-w-0 items-center gap-2">
-        <span className="h-3 w-[2px] rounded-full" style={{ background: accent, boxShadow: `0 0 8px ${accent}` }} />
-        <h2 className="truncate font-mono text-[10.5px] font-semibold tracking-[0.18em] text-ink/90 uppercase">{title}</h2>
-        {subtitle ? <span className="truncate font-mono text-[9px] tracking-[0.12em] text-muted uppercase">{subtitle}</span> : null}
+        <span className="h-3 w-[2px] rounded-full" style={{ background: accent }} />
+        <h2 className="truncate text-[12px] font-semibold text-ink/90">{title}</h2>
+        {subtitle ? <span className="truncate text-[10.5px] text-muted">{subtitle}</span> : null}
       </div>
       {right}
     </div>

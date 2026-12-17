@@ -11,7 +11,8 @@ const MODULES = [
 
 function StatusPill({ children }: { children: React.ReactNode }) {
   return (
-    <span className="inline-flex items-center rounded-sm border border-amber-300/25 bg-amber-300/[0.07] px-2 py-1 font-mono text-[8px] tracking-[0.14em] text-amber-100/90 uppercase">
+    <span className="inline-flex items-center gap-1.5 rounded-sm border border-line/70 bg-white/[0.02] px-2 py-1 text-[10px] tracking-[0.04em] text-muted">
+      <span className="h-1.5 w-1.5 rounded-full bg-muted/80" />
       {children}
     </span>
   );
@@ -27,17 +28,17 @@ export function OrderFlowLab() {
       <div className="pointer-events-none absolute inset-0 opacity-30">
         <div className="grid-backdrop absolute inset-0" />
         <div className="absolute -right-16 -top-24 h-64 w-64 rounded-full bg-iris/10 blur-3xl" />
-        <div className="absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-aqua/10 blur-3xl" />
+        <div className="absolute -bottom-24 left-1/3 h-48 w-48 rounded-full bg-white/[0.03] blur-3xl" />
       </div>
 
       <div className="relative border-b border-line/70 px-3 py-3 sm:px-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="h-3 w-[2px] rounded-full bg-aqua shadow-[0_0_10px_rgba(255,178,36,0.8)]" />
-              <p className="font-mono text-[9px] tracking-[0.2em] text-aqua/90 uppercase">Market Mind · Research Module</p>
+              <span className="h-3 w-[2px] rounded-full bg-iris" />
+              <p className="text-[10.5px] tracking-[0.06em] text-muted uppercase">Market Mind · Research Module</p>
             </div>
-            <h2 id="order-flow-heading" className="mt-1 font-mono text-base font-semibold tracking-[0.12em] text-ink uppercase sm:text-lg">
+            <h2 id="order-flow-heading" className="mt-1 text-base font-semibold text-ink sm:text-lg">
               Order Flow Lab
             </h2>
             <p className="mt-1 max-w-2xl text-[11px] leading-relaxed text-muted">
@@ -46,7 +47,8 @@ export function OrderFlowLab() {
           </div>
           <div className="flex flex-wrap gap-1.5">
             <StatusPill>Feed not connected</StatusPill>
-            <span className="inline-flex items-center rounded-sm border border-aqua/25 bg-aqua/[0.06] px-2 py-1 font-mono text-[8px] tracking-[0.14em] text-aqua/90 uppercase">
+            <span className="inline-flex items-center gap-1.5 rounded-sm border border-line/70 bg-white/[0.02] px-2 py-1 text-[10px] tracking-[0.04em] text-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-iris/80" />
               Read-only
             </span>
           </div>
@@ -101,7 +103,7 @@ export function OrderFlowLab() {
           {MODULES.map((module) => (
             <article key={module.code} className="group rounded-lg border border-line/70 bg-void/55 p-3 transition-colors hover:border-iris/35">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[8px] tracking-[0.16em] text-aqua/75">{module.code} / ANALYTICS</span>
+                <span className="text-[8px] tracking-[0.16em] text-muted uppercase">{module.code} / ANALYTICS</span>
                 <span className="rounded-sm border border-line px-1.5 py-0.5 font-mono text-[7px] tracking-[0.12em] text-muted uppercase">Planned</span>
               </div>
               <h3 className="mt-2 font-mono text-[11px] font-semibold tracking-[0.08em] text-ink">{module.name}</h3>
@@ -118,7 +120,7 @@ export function OrderFlowLab() {
         <p className="font-mono text-[8px] tracking-[0.08em] text-muted/80">
           STATUS: DESIGN COMMITTED · ENGINE NOT IMPLEMENTED · NO LIVE ORDER-FLOW CLAIM
         </p>
-        <p className="font-mono text-[8px] tracking-[0.12em] text-aqua/80 uppercase">Research only · No order execution</p>
+        <p className="text-[8.5px] tracking-[0.12em] text-muted uppercase">Research only · No order execution</p>
       </div>
     </section>
   );

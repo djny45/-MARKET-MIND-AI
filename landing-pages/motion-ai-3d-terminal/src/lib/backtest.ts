@@ -26,6 +26,9 @@
  * each agent template's specialty. They are hypothetical, never live.
  */
 
+import { detectChartPatterns, type PatternKind } from "./patterns";
+import type { LiquidityFeatures } from "./liquidity";
+
 export type BacktestBar = {
   timestamp: string;
   open: number;
@@ -40,7 +43,8 @@ export type StrategyFamily =
   | "momentum_roc"
   | "mean_reversion_z"
   | "breakout_nbar"
-  | "volatility_atr";
+  | "volatility_atr"
+  | "chart_pattern";
 
 export const STRATEGY_FAMILIES: StrategyFamily[] = [
   "trend_sma",
@@ -48,6 +52,7 @@ export const STRATEGY_FAMILIES: StrategyFamily[] = [
   "mean_reversion_z",
   "breakout_nbar",
   "volatility_atr",
+  "chart_pattern",
 ];
 
 export type Bias = "both" | "long-only" | "short-only";
@@ -59,8 +64,10 @@ export type BacktestParams = {
   slow?: number;
   /** momentum_roc period; mean_reversion_z window; breakout_nbar lookback; volatility_atr window. */
   window?: number;
-  /** mean_reversion_z z threshold; volatility_atr ATR multiple. */
+  /** mean_reversion_z z threshold; volatility_atr ATR multiple; chart_pattern pattern kind + window. */
   threshold?: number;
+  /** chart_pattern: which pattern to trade the breakout of. */
+  pattern?: PatternKind;
 };
 
 export type CostModel = { feeBps: number; slippageBps: number };
@@ -135,7 +142,11 @@ function atr(bars: BacktestBar[], index: number, period: number): number | null 
  *   volatility_atr   : trend sign (close vs SMA) but only while current ATR is
  *                      >= threshold x the running mean ATR observed so far
  */
-export function computeSignals(bars: BacktestBar[], params: BacktestParams): number[] {
+export function computeSignals(
+  bars: BacktestBar[],
+  params: BacktestParams,
+  liquidity?: { features: LiquidityFeatures; blocked: boolean },
+): number[] {
   const n = bars.length;
   const closes = bars.map((bar) => bar.close);
   const signals = new Array<number>(n).fill(0);
@@ -186,8 +197,7 @@ export function computeSignals(bars: BacktestBar[], params: BacktestParams): num
       }
       signals[i] = held;
     }
-  } else {
-    // volatility_atr
+  } else if (params.family === "volatility_atr") {
     const window = Math.max(2, params.window ?? 14);
     const mult = Math.max(0.1, params.threshold ?? 1);
     let atrSum = 0;
@@ -204,6 +214,19 @@ export function computeSignals(bars: BacktestBar[], params: BacktestParams): num
         }
       }
     }
+  } else if (params.family === "chart_pattern") {
+    const patterns = detectChartPatterns(bars, params.window ?? 120, 8);
+    const pattern = patterns[0];
+    if (pattern) {
+      const upper = pattern.upper ?? pattern.anchor;
+      const lower = pattern.lower ?? pattern.anchor;
+      for (let i = 0; i < n; i += 1) {
+        signals[i] = closes[i]! > upper ? 1 : closes[i]! < lower ? -1 : 0;
+      }
+    }
+  }
+  if (liquidity?.blocked) {
+    for (let i = 0; i < n; i += 1) signals[i] = 0;
   }
   return signals;
 }
@@ -368,7 +391,7 @@ const DEPARTMENT_FAMILY: Record<string, StrategyFamily> = {
   portfolio_analytics: "mean_reversion_z",
   data_quality: "volatility_atr",
   risk_analytics: "volatility_atr",
-  pattern_recognition: "breakout_nbar",
+  pattern_recognition: "chart_pattern",
   research_validation: "mean_reversion_z",
   market_regimes: "volatility_atr",
 };
@@ -405,6 +428,18 @@ export function strategyForAgent(worker: StrategySource, numericId: number): Bac
       const threshold = 0.8 + (seed % 5) * 0.1; // 0.8..1.2
       return { family, window, threshold };
     }
+    case "chart_pattern": {
+      const kinds: PatternKind[] = [
+        "double_top",
+        "double_bottom",
+        "ascending_triangle",
+        "descending_triangle",
+        "symmetrical_triangle",
+        "flag",
+        "head_and_shoulders",
+      ];
+      return { family, pattern: kinds[seed % kinds.length], window: 60 + (seed % 60) };
+    }
   }
 }
 
@@ -418,7 +453,9 @@ export function strategyLabel(params: BacktestParams): string {
     case "mean_reversion_z":
       return `zscore${params.window ?? 20}_${params.threshold ?? 2}`;
     case "breakout_nbar":
-      return `breakout${params.window ?? 20}bar`;
+          return `breakout_nbar${params.window ?? 20}`;
+        case "chart_pattern":
+          return `pattern_${params.pattern ?? "any"}`;
     case "volatility_atr":
       return `atr${params.window ?? 14}_x${params.threshold ?? 1}`;
   }

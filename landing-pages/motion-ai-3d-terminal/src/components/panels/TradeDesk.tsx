@@ -11,7 +11,8 @@
  * execution path, and nothing here places, routes or executes anything.
  */
 import { useMemo } from "react";
-import { useBars } from "@/lib/api/hooks";
+import { useBars, useMicrostructure } from "@/lib/api/hooks";
+import { computeLiquidityFromBook } from "@/lib/liquidity";
 import type { FiveMarketQuote } from "@/lib/quoteState";
 import {
   computeSignals,
@@ -76,6 +77,8 @@ export function TradeDesk({
   const symbol = selectedSymbol || "BTCUSD";
   const quote = quotes.find((item) => item.symbol === symbol) ?? null;
   const query = useBars(symbol, "4h");
+  const bookFeed = useMicrostructure(symbol);
+  const liquidity = useMemo(() => computeLiquidityFromBook(bookFeed.data?.data), [bookFeed.data]);
   const bars = useMemo(() => toBacktestBars(query.data?.data), [query.data]);
 
   const reads = useMemo<AgentRead[] | null>(() => {
@@ -84,7 +87,7 @@ export function TradeDesk({
     for (const agent of agents ?? []) {
       const numericId = agent.id;
       const params = strategyForAgent(agent, numericId);
-      const signals = computeSignals(bars, params);
+      const signals = computeSignals(bars, params, liquidity);
       const stanceSignal = signals[signals.length - 1] ?? 0;
       const stance = stanceSignal > 0 ? "bullish" : stanceSignal < 0 ? "bearish" : "flat";
       const close = bars[bars.length - 1]!.close;
@@ -100,7 +103,7 @@ export function TradeDesk({
       });
     }
     return rows.sort((a, b) => (b.agent.signalsCount ?? 0) - (a.agent.signalsCount ?? 0));
-  }, [agents, bars]);
+  }, [agents, bars, liquidity]);
 
   const refresh = query.data?.updatedAt ?? null;
 
@@ -138,7 +141,10 @@ export function TradeDesk({
                       <span style={{ color: DOWN }}>stop {read.stop.toFixed(2)}</span>
                     </div>
                     <div className="mt-0.5 font-mono text-[8.5px] text-muted/80">
-                      ATR(14) {read.atr.toFixed(2)} · levels ±1.5/±3 × ATR · window {bars.length} bars · refreshed {refresh ?? "—"}
+                      ATR(14) {read.atr.toFixed(2)} · levels ±1.5/±3 × ATR · window {bars.length} bars ·{" "}
+                      {liquidity.blocked
+                        ? `LIQUIDITY BLOCKED (${liquidity.reason})`
+                        : `spread ${liquidity.features.spread?.toFixed(5) ?? "—"} · imbalance ${liquidity.features.imbalance?.toFixed(3) ?? "—"}`}
                     </div>
                   </div>
                 );

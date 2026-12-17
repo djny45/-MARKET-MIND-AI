@@ -12,6 +12,7 @@ import type { FiveMarketQuote } from "@/lib/quoteState";
 import type { NormalizedBar } from "@/lib/api/types";
 import { fetchSkillsCatalog, type SkillsCatalog } from "@/lib/skillsCatalog";
 import { backtestProvenance, type BacktestBar } from "@/lib/backtest";
+import { detectChartPatterns } from "@/lib/patterns";
 import type { LeagueRow } from "@/lib/supervisor";
 import { summarizeBindings, type AgentSkillBinding } from "@/lib/skillsBinding";
 
@@ -204,23 +205,33 @@ function LeaderboardCard({ league, symbol }: { league: LeagueRow[] | null; symbo
   );
 }
 
-/** Methods catalog: the methodology playbooks the desk is derived from. */
-function MethodsCard() {
-  const [catalog, setCatalog] = useState<SkillsCatalog | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    fetchSkillsCatalog().then((result) => { if (!cancelled) setCatalog(result); }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, []);
-  const ids = useMemo(() => {
-    if (!catalog) return null;
-    return catalog.skills.filter((skill) => skill.available).map((skill) => skill.id);
-  }, [catalog]);
+/** Chart-pattern scan over verified 1h bars: all detected patterns. */
+function PatternScanCard({ symbol }: { symbol: string }) {
+  const query = useBars(symbol, "1h");
+  const bars = useMemo(() => toBacktestBars(query.data?.data), [query.data]);
+  const patterns = useMemo(() => detectChartPatterns(bars, 120, 8), [bars]);
+  if (bars.length < 40) {
+    return (
+      <Card title="Pattern scan" right={`${symbol} 1h`} footer="verified 1h bars · heuristic patterns · descriptive">
+        <p className="m-0 font-mono text-[9px] text-muted">No verified 1h bars for this symbol.</p>
+      </Card>
+    );
+  }
   return (
-    <Card title="Methods catalog" right={catalog ? `${catalog.count} skills` : "…"} footer="derived methodology · research-only · upstream not run here">
-      <div className="space-y-0.5 font-mono text-[8.5px] text-muted">
-        {ids ? ids.slice(0, 10).map((id) => <div key={id}>{id}</div>) : <div>catalog unavailable</div>}
-      </div>
+    <Card title="Pattern scan" right={`${symbol} 1h`} footer="heuristic geometry · not a probability · not an order">
+      {patterns.length === 0 ? (
+        <p className="m-0 font-mono text-[9px] text-muted">No classic pattern detected in the verified window.</p>
+      ) : (
+        <div className="space-y-0.5 font-mono text-[8.5px] tabular-nums">
+          {patterns.map((pattern) => (
+            <div key={`${pattern.kind}-${pattern.anchor}`} className="flex items-center justify-between gap-1">
+              <span className="text-muted">{pattern.kind}</span>
+              <span>conf {pattern.confidence.toFixed(2)}</span>
+              <span className="text-muted">anchor {pattern.anchor.toFixed(0)}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }
@@ -273,7 +284,7 @@ function SkillBindingCard({ bindings }: { bindings: AgentSkillBinding[] }) {
       <BreadthCard quotes={quotes} />
       <LeaderboardCard league={league} symbol={symbol} />
       <SkillBindingCard bindings={bindings} />
-      <MethodsCard />
+      <PatternScanCard symbol={symbol} />
     </div>
   );
 }

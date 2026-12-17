@@ -89,3 +89,73 @@ def market_history_tejhq(
     except TejHQError as error:
         raise HTTPException(status_code=502, detail=str(error)) from error
     return result
+
+
+@router.get("/api/quant/delta-hedging")
+def delta_hedging_research(
+    concept: str = "gamma_theta",
+    spot: float = 100.0,
+    strike: float = 100.0,
+    years: float = 0.25,
+    rate: float = 0.05,
+    implied_vol: float = 0.25,
+    realised_vol: float | None = None,
+    position: int = 1,
+    is_call: bool = True,
+    fee_bps: float = 2.0,
+    slippage_bps: float = 1.0,
+    paths: int = 200,
+    seed: int = 7,
+    frequency: str = "daily",
+):
+    """Research-only delta-hedging calculations (never orders or execution)."""
+    from . import delta_hedging as dh
+
+    if realised_vol is None:
+        realised_vol = implied_vol
+    if position not in (-1, 1):
+        raise HTTPException(status_code=400, detail="position must be +1 (long) or -1 (short)")
+    if spot <= 0 or strike <= 0 or years <= 0 or implied_vol <= 0 or realised_vol <= 0:
+        raise HTTPException(status_code=400, detail="spot, strike, years and volatilities must be positive")
+    core = dict(
+        spot=spot,
+        strike=strike,
+        years=years,
+        rate=rate,
+        implied_vol=implied_vol,
+        realised_vol=realised_vol,
+        position=position,
+    )
+    costs = dict(fee_bps=fee_bps, slippage_bps=slippage_bps)
+    try:
+        if concept == "gamma_theta":
+            return dh.gamma_theta_pnl(**core)
+        if concept == "breakeven":
+            return dh.breakeven_volatility(**core, **costs)
+        if concept == "discrete_hedging":
+            return dh.discrete_hedging_simulation(
+                **core,
+                is_call=is_call,
+                **costs,
+                paths=paths,
+                seed=seed,
+                frequencies=("daily", "hourly", "30min", "15min", "event_driven"),
+            )
+        if concept == "pnl_distribution":
+            return dh.hedged_pnl_distribution(
+                **core, is_call=is_call, **costs, paths=paths, seed=seed, frequency=frequency
+            )
+        if concept == "verification":
+            return dh.verify_simulation_identity(
+                **core, is_call=is_call, **costs, paths=paths, seed=seed, frequency=frequency
+            )
+        if concept == "dollar_gamma":
+            chain = [
+                {"strike": strike * 0.9, "years_to_expiry": years, "is_call": True, "implied_vol": implied_vol},
+                {"strike": strike, "years_to_expiry": years, "is_call": True, "implied_vol": implied_vol},
+                {"strike": strike * 1.1, "years_to_expiry": years, "is_call": False, "implied_vol": implied_vol},
+            ]
+            return dh.dollar_gamma(spot=spot, rate=rate, chain=chain)
+        raise HTTPException(status_code=400, detail=f"unknown concept: {concept}")
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error

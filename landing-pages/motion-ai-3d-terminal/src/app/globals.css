@@ -13,14 +13,27 @@
   --color-iris-bright: #fbbf24;
   --color-iris-dim: #8a6408;
   --color-aqua: #38bdf8;
-  --color-mint: #10b981;
-  --color-rose: #ef4444;
+  --color-mint: #089981;   /* semantic UP / verified-ok */
+  --color-up: #089981;
+  --color-down: #F23645;
+  --color-rose: #F23645;   /* semantic DOWN / error */
   --color-amber: #f59e0b;
   --color-ink: #f1f5f9;
   --color-muted: #94a3b8; /* AA contrast on obsidian at /70+ opacities */
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
+  /* Dual-font system: professional sans for all UI text, monospace ONLY for
+     numeric/tabular values, timestamps, ticker, order book and the CLI.
+     No new npm deps — pure CSS stacks. */
+  --font-sans: ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root {
+  --font-ui: ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* One normalized interior padding + gap for every panel. */
+  --panel-pad: 16px;
+  --panel-gap: 8px;
 }
 
 html {
@@ -31,13 +44,13 @@ body {
   background-color: #040507;
   background-image: linear-gradient(180deg, #0a0d12 0%, #040507 100%);
   color: var(--color-ink);
-  font-family: var(--font-sans);
+  font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
 }
 
 /* Keyboard focus is always visible (impeccable craft-floor: browser surfaces). */
 :focus-visible {
-  outline: 2px solid var(--color-aqua);
+  outline: 2px solid var(--color-iris);
   outline-offset: 2px;
 }
 
@@ -142,11 +155,17 @@ body {
     color: var(--color-aqua);
   }
 
-  .label {
+  /* Monospace surface marker: numerals, tabular values, timestamps, ticker,
+     order book and the CLI. Everything else stays in the UI sans stack. */
+  .mono {
     font-family: var(--font-mono);
-    font-size: 9.5px;
-    line-height: 1.2;
-    letter-spacing: 0.16em;
+  }
+
+  .label {
+    font-family: var(--font-ui);
+    font-size: 11px;
+    line-height: 1.25;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--color-muted);
   }
@@ -272,8 +291,8 @@ body {
 .topbar-left{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .prime-crest{display:flex;align-items:center;gap:7px;font-weight:700;font-size:12.5px;letter-spacing:.08em;color:var(--color-ink)}
 .pulse-dot{width:7px;height:7px;border-radius:50%;animation:dotPulse 1.7s infinite ease-in-out}
-.engine-toggle{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:2px;font-size:10px;font-weight:700;letter-spacing:.05em;cursor:pointer;border:1px solid rgba(16,185,129,.42);background:rgba(16,185,129,.13);color:var(--color-mint);transition:all .14s ease}
-.engine-toggle.standby{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.14);color:var(--color-amber)}
+.engine-toggle{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:2px;font-size:10px;font-weight:700;letter-spacing:.05em;cursor:pointer;border:1px solid rgba(148,163,184,.35);background:rgba(148,163,184,.08);color:var(--color-muted);transition:all .14s ease}
+.engine-toggle.standby{border-color:rgba(148,163,184,.35);background:rgba(148,163,184,.08);color:var(--color-muted)}
 .colocation-strip{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:9.8px;color:#94a3b8;background:var(--color-carbon);border:1px solid var(--color-line);padding:3px 8px;border-radius:2px}
 .prime-kpis{display:flex;flex-wrap:wrap;align-items:center;gap:11px}
 .kpi-box{display:flex;flex-direction:column;align-items:flex-end;border-left:1px solid var(--color-line);padding-left:9px}
@@ -284,7 +303,7 @@ body {
 .watchlist-scroll{display:flex;align-items:center;gap:4px;overflow-x:auto;white-space:nowrap;flex:1;padding-bottom:1px}
 .tick-chip{display:inline-flex;align-items:center;gap:5px;padding:2.5px 7px;border-radius:2px;background:var(--color-panel);border:1px solid var(--color-line);font-size:10px;cursor:pointer;transition:background-color .16s ease,border-color .16s ease}
 .tick-chip:hover{border-color:var(--color-line-bright);background:var(--color-panel-2)}
-.tick-chip.active{border-color:var(--color-aqua);background:rgba(56,189,248,.1)}
+.tick-chip.active{border-color:var(--color-iris);background:rgba(245,158,11,.1)}
 .asset-badge{font-size:8px;color:var(--color-muted);padding:0 3px;border:1px solid var(--color-line);border-radius:2px}
 .workstation-wrap{max-width:2040px;margin:0 auto;padding:8px 12px 8px;display:flex;flex-direction:column;gap:8px}
 .upper-cockpit-grid{display:grid;grid-template-columns:1fr;gap:8px}
@@ -294,21 +313,21 @@ body {
 .rail-stack{display:flex;flex-direction:column;gap:8px;min-width:0}
 .inst-panel{background:var(--color-carbon);border:1px solid var(--color-line);border-radius:2px;display:flex;flex-direction:column;overflow:hidden}
 .inst-head{background:var(--color-panel);border-bottom:1px solid var(--color-line);padding:5px 9px;display:flex;align-items:center;justify-content:space-between;gap:6px}
-.inst-title{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--color-ink);display:flex;align-items:center;gap:6px}
-.inst-body{padding:8px 9px;display:flex;flex-direction:column;gap:7px}
-.btn-prime{border-radius:2px;padding:4.5px 7px;font-size:10px;font-weight:700;letter-spacing:.04em;border:1px solid var(--color-line-bright);background:var(--color-panel-2);color:#94a3b8;transition:all .12s ease;cursor:pointer}
-.btn-prime:hover{color:var(--color-ink);border-color:var(--color-aqua)}
-.btn-buy{background:rgba(16,185,129,.13);border-color:rgba(16,185,129,.45);color:var(--color-mint)}
-.btn-buy:hover{background:rgba(16,185,129,.24)}
-.btn-sell{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.45);color:var(--color-rose)}
-.btn-sell:hover{background:rgba(239,68,68,.24)}
+.inst-title{font-family:var(--font-ui);font-size:11.5px;font-weight:600;letter-spacing:.01em;color:var(--color-ink);display:flex;align-items:center;gap:6px}
+.inst-body{padding:var(--panel-pad);display:flex;flex-direction:column;gap:var(--panel-gap)}
+.btn-prime{font-family:var(--font-ui);border-radius:2px;padding:6px 10px;font-size:10.5px;font-weight:600;letter-spacing:.04em;border:1px solid var(--color-line-bright);background:var(--color-panel-2);color:#94a3b8;transition:all .12s ease;cursor:pointer}
+.btn-prime:hover{color:var(--color-ink);border-color:var(--color-iris)}
+.btn-buy{background:rgba(8,153,129,.12);border-color:rgba(8,153,129,.45);color:var(--color-mint)}
+.btn-buy:hover{background:rgba(8,153,129,.22)}
+.btn-sell{background:rgba(242,54,69,.12);border-color:rgba(242,54,69,.45);color:var(--color-rose)}
+.btn-sell:hover{background:rgba(242,54,69,.22)}
 .sor-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .field-group{display:flex;flex-direction:column;gap:2.5px}
-.field-lbl{font-size:8.8px;color:var(--color-muted);letter-spacing:.05em;text-transform:uppercase}
+.field-lbl{font-family:var(--font-ui);font-size:11px;color:var(--color-muted);letter-spacing:.05em;text-transform:uppercase}
 .prime-select,.prime-input{background:var(--color-void);border:1px solid var(--color-line);color:var(--color-ink);border-radius:2px;padding:4px 6px;font-size:10.2px;outline:none;width:100%}
-.prime-select:focus,.prime-input:focus{border-color:var(--color-aqua)}
-.sor-exec-row{display:grid;grid-template-columns:1fr 1fr .85fr;gap:5px}
-.sor-route-banner{background:var(--color-panel);border:1px solid var(--color-line);padding:4px 7px;border-radius:2px;font-size:9.5px;color:#94a3b8;display:flex;justify-content:space-between}
+.prime-select:focus,.prime-input:focus{border-color:var(--color-iris)}
+.sor-exec-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sor-route-banner{grid-column:1 / -1;background:var(--color-panel);border:1px solid var(--color-line);padding:4px 7px;border-radius:2px;font-size:9.5px;color:#94a3b8;display:flex;justify-content:space-between}
 .positions-scroll{display:flex;flex-direction:column;gap:5px;max-height:235px;overflow-y:auto}
 .pos-item{background:var(--color-panel);border:1px solid var(--color-line);border-left:2.5px solid var(--color-mint);border-radius:2px;padding:6px 7px;display:flex;flex-direction:column;gap:3.5px;font-size:10px}
 .pos-item.short{border-left-color:var(--color-rose)}

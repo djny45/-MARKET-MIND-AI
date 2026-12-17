@@ -107,7 +107,7 @@ export function PrimeCliDock() {
           void run(value);
         }}
       >
-        <span className="font-mono text-[10px] font-bold tracking-widest text-aqua" aria-hidden="true">AETHER&gt;</span>
+        <span className="font-mono text-[10px] font-bold tracking-widest text-iris" aria-hidden="true">AETHER&gt;</span>
         <input
           value={value}
           onChange={(event) => setValue(event.target.value)}

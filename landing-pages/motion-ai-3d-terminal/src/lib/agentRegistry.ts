@@ -95,6 +95,8 @@ export function listTemplateWorkers(): TemplateWorker[] {
 const DEPARTMENT_FOCUS: Record<string, MarketKey | "macro"> = {
   crypto_markets: "crypto",
   foreign_exchange: "forex",
+  commodities: "gold",
+  equities_fundamentals: "us",
 };
 
 export function workerToAgentView(worker: {
@@ -139,7 +141,7 @@ export type AgentListResult = {
   page: number;
   perPage: number;
   totalPages: number;
-  dataOrigin: "backend-template-registry" | "template-registry";
+  dataOrigin: "backend-template-registry" | "template-registry" | "derived-verified-quotes";
 };
 
 export function queryAgents(

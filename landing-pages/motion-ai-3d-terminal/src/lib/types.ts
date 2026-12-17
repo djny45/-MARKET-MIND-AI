@@ -33,6 +33,8 @@ export type AgentView = {
   pnl: number | null;
   signalsCount: number;
   latencyMs: number | null;
+  /** Honest provenance for live-derived agent state; templates leave it unset. */
+  provenance?: "derived: verified quotes";
   hue: number;
   specialty: string;
   generation: number;

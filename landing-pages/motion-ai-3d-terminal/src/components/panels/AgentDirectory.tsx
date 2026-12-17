@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FocusBadge, PanelHeader, StatusPill } from "@/components/ui";
-import { FOCUS_COLOR } from "@/lib/ui";
+import { queryAgents } from "@/lib/agentRegistry";
 import type { AgentView } from "@/lib/types";
 
 type AgentListResponse = {
@@ -20,15 +20,19 @@ const FOCUS_FILTERS = [
   { key: "forex", label: "fx" },
   { key: "us", label: "usa" },
   { key: "india", label: "india" },
+  { key: "crypto", label: "crypto" },
   { key: "macro", label: "macro" },
 ];
 
 export function AgentDirectory({
   onOpenAgent,
   agentTotal,
+  agents,
 }: {
   onOpenAgent: (id: number) => void;
   agentTotal: number;
+  /** Live views derived client-side from verified quotes (agentRuntime.ts). */
+  agents?: AgentView[];
 }) {
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState("all");
@@ -40,13 +44,28 @@ export function AgentDirectory({
   const [unavailable, setUnavailable] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
+  const params = useMemo(() => ({
+    q: query,
+    focus,
+    status,
+    sort,
+    page,
+    perPage: 12,
+  }), [query, focus, status, sort, page]);
+
+  /** Live mode: derive the page client-side from the runtime views. */
+  const derived = useMemo(() => (
+    agents ? queryAgents(agents, params, "derived-verified-quotes") : null
+  ), [agents, params]);
+
   const load = useCallback(async () => {
+    if (agents) { setLoading(false); return; }
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setLoading(true);
     try {
-      const params = new URLSearchParams({
+      const search = new URLSearchParams({
         q: query,
         focus,
         status,
@@ -54,7 +73,7 @@ export function AgentDirectory({
         page: String(page),
         perPage: "12",
       });
-      const response = await fetch(`/api/agents?${params.toString()}`, { signal: controller.signal });
+      const response = await fetch(`/api/agents?${search.toString()}`, { signal: controller.signal });
       if (!response.ok) { setUnavailable(true); setData({items:[],total:0,page:1,perPage:12,totalPages:0}); return; }
       setUnavailable(false);
       const payload = (await response.json()) as AgentListResponse;
@@ -64,31 +83,35 @@ export function AgentDirectory({
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [focus, page, query, sort, status]);
+  }, [agents, focus, page, query, sort, status]);
 
   useEffect(() => {
+    if (agents) return;
     const timer = setTimeout(load, query ? 260 : 0);
     return () => clearTimeout(timer);
-  }, [load, query]);
+  }, [load, agents, query]);
 
   useEffect(() => {
     return () => abortRef.current?.abort();
   }, []);
 
-  const items = data?.items ?? [];
-  const totalPages = data?.totalPages ?? 1;
-  const total = unavailable ? 0 : data?.total ?? agentTotal;
+  const items = derived?.items ?? data?.items ?? [];
+  const totalPages = derived?.totalPages ?? data?.totalPages ?? 1;
+  const total = unavailable ? 0 : derived?.total ?? data?.total ?? agentTotal;
+  const liveDerived = derived !== null && !unavailable;
 
   return (
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
       <PanelHeader
         title="Agent Grid"
-        subtitle={unavailable ? "Agent records unavailable" : data?.dataOrigin ? `${total.toLocaleString()} template profiles · shared core · no execution records` : `${total.toLocaleString()} verified agent records`}
-        accent="#4ade80"
+        subtitle={liveDerived
+        ? `${total.toLocaleString()} AGENTS · SHARED CORE · STATUS DERIVED FROM VERIFIED QUOTES`
+        : unavailable ? "Agent records unavailable" : data?.dataOrigin ? `${total.toLocaleString()} template profiles · shared core · no execution records` : `${total.toLocaleString()} verified agent records`}
+        accent="#f5a400"
         right={
-          <span className="flex items-center gap-1.5 font-mono text-[8.5px] tracking-[0.12em] uppercase">
-            <span className={`h-1.5 w-1.5 rounded-full ${loading ? "bg-iris" : "bg-mint"} ${loading ? "animate-pulse" : ""}`} />
-            <span className={loading ? "text-iris" : unavailable ? "text-rose" : "text-mint"}>{loading ? "checking" : unavailable ? "unavailable" : "connected"}</span>
+          <span className="flex items-center gap-1.5 text-[10px] tracking-[0.08em] uppercase">
+            <span className={`h-1.5 w-1.5 rounded-full ${loading ? "animate-pulse-soft" : ""}`} style={{ background: loading ? "#f5a400" : liveDerived || !unavailable ? "#089981" : "#F23645" }} />
+            <span className="text-muted">{loading ? "checking" : unavailable ? "unavailable" : liveDerived ? "derived live" : "connected"}</span>
           </span>
         }
       />
@@ -137,7 +160,6 @@ export function AgentDirectory({
       <div className="flex flex-wrap gap-1 border-b border-line/60 px-3 py-1.5">
         {FOCUS_FILTERS.map((filter) => {
           const active = focus === filter.key;
-          const color = filter.key === "all" ? "#f5a400" : FOCUS_COLOR[filter.key] ?? "#7c879e";
           return (
             <button
               key={filter.key}
@@ -146,11 +168,11 @@ export function AgentDirectory({
                 setFocus(filter.key);
                 setPage(1);
               }}
-              className="rounded-sm border px-1.5 py-[2px] font-mono text-[8.5px] tracking-[0.12em] uppercase transition-colors"
+              className="rounded-sm border px-1.5 py-[2px] text-[10px] tracking-[0.08em] uppercase transition-colors"
               style={{
-                color: active ? color : "#7c879e",
-                borderColor: active ? `${color}88` : "rgba(43,52,70,0.7)",
-                background: active ? `${color}12` : "transparent",
+                color: active ? "#fbbf24" : "#94a3b8",
+                borderColor: active ? "rgba(245,158,11,.55)" : "rgba(43,52,70,0.7)",
+                background: active ? "rgba(245,158,11,.12)" : "transparent",
               }}
             >
               {filter.label}
@@ -173,7 +195,6 @@ export function AgentDirectory({
           </thead>
           <tbody>
             {items.map((agent) => {
-              const accent = FOCUS_COLOR[agent.focus] ?? "#7c879e";
               return (
                 <tr
                   key={agent.id}
@@ -186,33 +207,32 @@ export function AgentDirectory({
                 >
                   <td className="px-3 py-1.5">
                     <div className="flex items-center gap-1.5">
-                      <span
-                        className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[3px] border font-mono text-[7.5px]"
-                        style={{ borderColor: `${accent}55`, color: accent, background: `${accent}12` }}
-                      >
+                      <span className="grid h-4 w-4 shrink-0 place-items-center rounded-[3px] border border-line text-[7.5px] text-muted">
                         {agent.codename.slice(0, 2)}
                       </span>
                       <div className="min-w-0">
-                        <div className="truncate font-mono text-[10px] text-ink/90 group-hover:text-iris">{agent.codename}</div>
-                        <div className="truncate font-mono text-[8px] text-muted/70">{agent.callsign}</div>
+                        <div className="truncate text-[11px] text-ink/90 group-hover:text-iris">{agent.codename}</div>
+                        <div className="truncate text-[9px] text-muted/70">{agent.callsign}</div>
                       </div>
                     </div>
                   </td>
                   <td className="hidden max-w-[170px] px-2 py-1.5 md:table-cell">
-                    <div className="truncate font-mono text-[9px] text-ink/70">{agent.role}</div>
-                    <div className="truncate font-mono text-[8px] text-muted/70">{agent.specialty}</div>
+                    <div className="truncate text-[10px] text-ink/70">{agent.role}</div>
+                    <div className="truncate text-[9px] text-muted/70">{agent.specialty}</div>
                   </td>
                   <td className="px-2 py-1.5">
                     <FocusBadge focus={agent.focus} />
                   </td>
                   <td className="hidden px-2 py-1.5 lg:table-cell">
-                    <span className="font-mono text-[8.5px] text-muted">{agent.model}</span>
-                    <div className="font-mono text-[7.5px] text-muted/80">gen-{agent.generation}</div>
+                    <span className="text-[10px] text-muted">{agent.model}</span>
+                    <div className="text-[9px] text-muted/80">gen-{agent.generation}</div>
                   </td>
                   <td className="px-2 py-1.5">
                     <StatusPill status={agent.status} />
                   </td>
-                  <td className="px-2 py-1.5 font-mono text-[9px] text-muted">{agent.status === "template" ? "template registry" : "source verification pending"}</td>
+                  <td className="px-2 py-1.5 text-[10px] text-muted" title={agent.provenance ?? undefined}>
+                    {agent.provenance ?? "template registry"}
+                  </td>
                 </tr>
               );
             })}

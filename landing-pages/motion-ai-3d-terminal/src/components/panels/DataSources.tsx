@@ -8,9 +8,80 @@
  * are listed, not probed. This panel reports reachability only — it never
  * places orders or executes anything.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SourceStatus } from "@/lib/dataSources";
 import type { KeylessReadings } from "@/lib/keyless";
+import type { BhavcopyBar } from "@/lib/nseBhavcopy";
+
+function BhavcopyBox() {
+  const [symbol, setSymbol] = useState("RELIANCE");
+  const [date, setDate] = useState("20261216");
+  const [bars, setBars] = useState<BhavcopyBar[] | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const mounted = useRef(false);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    fetch(`/api/nse/bhavcopy?symbol=${encodeURIComponent(symbol)}&date=${encodeURIComponent(date)}`, { cache: "no-store" })
+      .then((response) => response.json().catch(() => null))
+      .then((payload) => {
+        setBars(payload?.bars ?? null);
+        setDetail(payload?.detail ?? null);
+      })
+      .catch(() => {
+        setBars(null);
+        setDetail("fetch failed");
+      })
+      .finally(() => setLoading(false));
+  }, [symbol, date]);
+
+  useEffect(() => {
+    if (mounted.current) return;
+    mounted.current = true;
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one initial load, LOAD button for retries
+  }, []);
+
+  return (
+    <div className="mt-2 border-t border-line/50 pt-2">
+      <div className="flex flex-wrap items-center gap-1 font-mono text-[9px]">
+        <input
+          value={symbol}
+          onChange={(event) => setSymbol(event.target.value.toUpperCase())}
+          placeholder="SYMBOL"
+          className="w-24 rounded-sm border border-line/60 bg-transparent px-1 py-0.5 text-foreground"
+          aria-label="NSE symbol"
+        />
+        <input
+          value={date}
+          onChange={(event) => setDate(event.target.value.replace(/\D/g, "").slice(0, 8))}
+          placeholder="YYYYMMDD"
+          className="w-24 rounded-sm border border-line/60 bg-transparent px-1 py-0.5 text-foreground"
+          aria-label="Bhavcopy date YYYYMMDD"
+        />
+        <button type="button" className="text-aqua hover:underline" onClick={load} disabled={loading}>
+          {loading ? "LOADING…" : "LOAD"}
+        </button>
+      </div>
+      <div className="mt-1 font-mono text-[9px] tabular-nums">
+        {bars === null ? (
+          <span className="text-muted">{detail ?? "Loading bhavcopy…"}</span>
+        ) : bars.length === 0 ? (
+          <span className="text-muted">No rows — {detail ?? "symbol not found"}</span>
+        ) : (
+          bars.slice(0, 5).map((bar) => (
+            <div key={`${bar.symbol}-${bar.series}-${bar.date}`}>
+              {bar.symbol} {bar.series} {bar.date} · O {bar.open} H {bar.high} L {bar.low} C {bar.close} · qty{" "}
+              {bar.quantity.toLocaleString()} · turnover ₹{Math.round(bar.turnover / 1e7).toLocaleString()}cr
+            </div>
+          ))
+        )}
+      </div>
+      <div className="mt-1 text-[8px] text-muted/80">NSE bhavcopy · EOD only · keyless · not a live quote</div>
+    </div>
+  );
+}
 
 function stateStyle(state: SourceStatus["state"], ok?: boolean): string {
   if (state === "key_required") return "#f5a400";
@@ -110,6 +181,8 @@ export function DataSources() {
         ) : (
           <p className="m-0 font-mono text-[9px] text-muted">Loading keyless readings…</p>
         )}
+        <p className="mt-2 mb-1 font-mono text-[8.5px] uppercase tracking-[0.1em] text-muted">NSE bhavcopy (EOD, keyless)</p>
+        <BhavcopyBox />
         <p className="mt-2 mb-0 font-mono text-[8.5px] uppercase tracking-[0.1em] text-muted">
           reachability only · no keys stored · no execution endpoint
         </p>

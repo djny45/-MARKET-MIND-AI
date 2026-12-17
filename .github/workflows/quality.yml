@@ -542,6 +542,8 @@ jobs:
         run: docker build -t market-mind-backend:ci ./backend
       - name: Build frontend image for scanning
         run: docker build -t market-mind-frontend:ci ./frontend
+      - name: Build isolated Python runner image for scanning
+        run: docker build -t market-mind-python-runner:ci ./services/python-runner
       - name: Scan backend image (MEDIUM+)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -560,6 +562,17 @@ jobs:
           image-ref: market-mind-frontend:ci
           format: sarif
           output: frontend-image.sarif
+          severity: MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '1'
+      - name: Scan isolated Python runner image (MEDIUM+)
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: market-mind-python-runner:ci
+          format: sarif
+          output: python-runner-image.sarif
           severity: MEDIUM,HIGH,CRITICAL
           ignore-unfixed: false
           exit-code: '1'
@@ -607,9 +620,34 @@ jobs:
           path: frontend/playwright-report
           if-no-files-found: warn
 
+  python-runner:
+    name: Isolated Python runner tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: services/python-runner
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: services/python-runner/requirements*.txt
+      - name: Install runner dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      - name: Run isolated execution tests
+        env:
+          PYTHONPATH: .
+        run: pytest -q
+
   zulip-notify:
     name: Optional Zulip CI notification
-    needs: [backend, frontend, container-smoke, dependency-audit, trivy-security, container-security, browser]
+    needs: [backend, frontend, container-smoke, dependency-audit, trivy-security, container-security, browser, python-runner]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

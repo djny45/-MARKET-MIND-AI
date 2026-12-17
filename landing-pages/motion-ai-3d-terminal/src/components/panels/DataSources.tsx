@@ -8,8 +8,9 @@
  * are listed, not probed. This panel reports reachability only — it never
  * places orders or executes anything.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { SourceStatus } from "@/lib/dataSources";
+import type { KeylessReadings } from "@/lib/keyless";
 
 function stateStyle(state: SourceStatus["state"], ok?: boolean): string {
   if (state === "key_required") return "#f5a400";
@@ -20,6 +21,22 @@ function stateStyle(state: SourceStatus["state"], ok?: boolean): string {
 export function DataSources() {
   const [statuses, setStatuses] = useState<SourceStatus[] | null>(null);
   const [loading, setLoading] = useState(false);
+  const [readings, setReadings] = useState<KeylessReadings | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/keyless", { cache: "no-store" })
+      .then((response) => response.json().catch(() => null))
+      .then((payload) => {
+        if (!cancelled && payload && payload.generatedAt) {
+          setReadings(payload as KeylessReadings);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const probe = useCallback(() => {
     setLoading(true);
@@ -70,6 +87,22 @@ export function DataSources() {
               ))}
             </tbody>
           </table>
+        )}
+        <p className="mt-2 mb-1 font-mono text-[8.5px] uppercase tracking-[0.1em] text-muted">Keyless readings (server-side)</p>
+        {readings ? (
+          <div className="font-mono text-[9px] tabular-nums">
+            <div>USDINR {readings.usdinr === null ? "—" : readings.usdinr.toFixed(2)}</div>
+            <div>BTC INR {readings.btcInr === null ? "—" : `₹${readings.btcInr.toLocaleString()}`}</div>
+            <div>ETH INR {readings.ethInr === null ? "—" : `₹${readings.ethInr.toLocaleString()}`}</div>
+            <div>
+              BTC 1m {readings.btc1m ? `close ${readings.btc1m.close.toFixed(2)} @ ${readings.btc1m.time.slice(11, 19)}Z` : "—"}
+            </div>
+            {readings.errors.length > 0 ? (
+              <div className="mt-1 text-[8px] text-muted/80">{readings.errors.join(" · ")}</div>
+            ) : null}
+          </div>
+        ) : (
+          <p className="m-0 font-mono text-[9px] text-muted">Loading keyless readings…</p>
         )}
         <p className="mt-2 mb-0 font-mono text-[8.5px] uppercase tracking-[0.1em] text-muted">
           reachability only · no keys stored · no execution endpoint

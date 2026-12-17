@@ -52,6 +52,7 @@ import {
 } from "@/lib/council";
 import { listTemplateWorkers } from "@/lib/agentRegistry";
 import { fetchSkillsCatalog, methodsSummary, type SkillsCatalog } from "@/lib/skillsCatalog";
+import { boundAgentIds, resolveSkillBindings, summarizeBindings, type AgentSkillBinding } from "@/lib/skillsBinding";
 import { MiniPanels } from "@/components/panels/MiniPanels";
 import {
   AUTOPILOT_LEAGUE_CADENCE_MS,
@@ -762,6 +763,21 @@ export function Suite2027({
   const barsDetail = barsQuery.data?.detail ?? barsQuery.data?.state ?? "";
 
   const [league, setLeague] = useState<LeagueRow[] | null>(null);
+  const [catalog, setCatalog] = useState<SkillsCatalog | null>(null);
+  const bindings: AgentSkillBinding[] = useMemo(
+    () => resolveSkillBindings(listTemplateWorkers(), catalog),
+    [catalog],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchSkillsCatalog().then((result) => {
+      if (!cancelled) setCatalog(result);
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [leagueProgress, setLeagueProgress] = useState<LeagueProgress>(null);
   const [leagueRunning, setLeagueRunning] = useState(false);
   const [overrides, setOverrides] = useState<Record<number, RosterStatus>>({});
@@ -781,30 +797,39 @@ export function Suite2027({
   const runLeague = useCallback(() => {
     if (bars.length <= 30) return;
     if (leagueRunRef.current !== null) window.cancelAnimationFrame(leagueRunRef.current);
-    const workers = listTemplateWorkers().map((w) => ({ id: w.id, name: w.name, department: w.department, specialty: w.specialty }));
+    const allWorkers = listTemplateWorkers();
+    const bindingsForRun = resolveSkillBindings(allWorkers, catalog);
+    const runnableIds = boundAgentIds(bindingsForRun);
+    const { total, bound } = summarizeBindings(bindingsForRun);
+    if (bound === 0) {
+      setAudit((prev) => [...prev, `audit: league run blocked · 0 of ${total} agents bound to a GitHub-backed skill · compulsory skill policy`]);
+      setLeagueRunning(false);
+      return;
+    }
+    const workers = allWorkers.filter((w) => runnableIds.has(w.id)).map((w) => ({ id: w.id, name: w.name, department: w.department, specialty: w.specialty }));
     const rows: LeagueRow[] = [];
     let index = 0;
-    const total = workers.length;
+    const runTotal = workers.length;
     setLeagueRunning(true);
-    setLeagueProgress({ done: 0, total });
+    setLeagueProgress({ done: 0, total: runTotal });
     const step = () => {
-      const end = Math.min(total, index + 40);
+      const end = Math.min(runTotal, index + 40);
       const slice = workers.slice(index, end);
       rows.push(...buildLeague(slice, bars, "4h", "BTCUSD", DEFAULT_COSTS));
       index = end;
-      setLeagueProgress({ done: index, total });
-      if (index < total) {
+      setLeagueProgress({ done: index, total: runTotal });
+      if (index < runTotal) {
         leagueRunRef.current = window.requestAnimationFrame(step);
       } else {
         setLeague(rows);
         setLeagueRunning(false);
         setLeagueProgress(null);
         leagueRunRef.current = null;
-        setAudit((prev) => [...prev, `audit: league run completed · ${total} agents replayed · window 500×4h · operator manual · ${new Date().toISOString().slice(11, 19)} UTC`]);
+        setAudit((prev) => [...prev, `audit: league run completed · ${bound} of ${total} GitHub-bound agents replayed · window 500×4h · operator manual · ${new Date().toISOString().slice(11, 19)} UTC`]);
       }
     };
     leagueRunRef.current = window.requestAnimationFrame(step);
-  }, [bars]);
+  }, [bars, catalog]);
 
   const cancelLeague = useCallback(() => {
     if (leagueRunRef.current !== null) {
@@ -983,7 +1008,7 @@ export function Suite2027({
           />
         ) : null}
         {tab === "minis" ? (
-          <MiniPanels quotes={quotes} symbol={selectedSymbol} book={book} league={league} />
+          <MiniPanels quotes={quotes} symbol={selectedSymbol} book={book} league={league} bindings={bindings} />
         ) : null}
       </div>
     </section>

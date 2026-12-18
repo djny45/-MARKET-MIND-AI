@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .workers import list_workers
+
 _REGISTRY_PATH = Path(__file__).resolve().parents[2] / "config" / "research_sources" / "quant_sources.json"
 _ALLOWED_IDS = {
     "quantfinance_training",
@@ -160,4 +162,101 @@ def validate_research_artifact(artifact: dict[str, Any], source_ids: list[str]) 
         "source_ids": sorted({item["source_id"] for item in citations}),
         "human_review_required": True,
         "verified_truth": False,
+    }
+
+
+def enqueue_quant_research_plan(
+    brief: str,
+    source_ids: list[str] | None = None,
+    *,
+    max_specialists: int = 3,
+    path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Create auditable queued specialist tasks using the existing SQLite task queue.
+
+    Tasks receive registered source metadata only. They do not fetch repository
+    contents; the supervisor executes them through the existing shared core.
+    """
+    from .analytical_agent_tasks import enqueue_research_task
+
+    plan = build_quant_research_plan(
+        brief, source_ids, max_specialists=max_specialists, path=path
+    )
+    department_by_source = {
+        "quantfinance_training": "quantitative_research",
+        "orderbook_reference": "volume_liquidity",
+        "quant_developer_resources": "quantitative_research",
+    }
+    workers = list_workers()
+    used_worker_ids: set[str] = set()
+    queued = []
+    for source in plan["sources"]:
+        department = department_by_source[source["source_id"]]
+        candidate = next(
+            (
+                worker for worker in workers
+                if worker["department"] == department
+                and worker["id"] not in used_worker_ids
+            ),
+            None,
+        )
+        if candidate is None:
+            raise ResearchSourceError(
+                f"No unused registered specialist is available for {source['source_id']}."
+            )
+        used_worker_ids.add(candidate["id"])
+        task_brief = (
+            f"{brief.strip()}\n\n"
+            f"Research assignment: {source['role']}. "
+            "Use only the source metadata supplied below. Do not claim to have "
+            "read repository files, fetched live information, or verified the license. "
+            "Return a research outline, known limitations, and questions requiring "
+            "a later source-content review. Do not execute code or recommend trades."
+        )
+        task_data = {
+            "research_workflow_id": plan["workflow_id"],
+            "research_source": source,
+            "research_policy": {
+                "mode": "reference_metadata_only",
+                "external_fetch_performed": False,
+                "external_code_execution": False,
+                "license_review_status": source["license_review_status"],
+                "human_review_required": True,
+                "broker_execution": False,
+            },
+        }
+        try:
+            task = enqueue_research_task(candidate["id"], task_brief, task_data)
+        except Exception as exc:
+            # Preserve already queued task IDs for safe reconciliation; never
+            # pretend the batch was atomic across independent SQLite inserts.
+            return {
+                "workflow_id": plan["workflow_id"],
+                "status": "partially_queued" if queued else "queue_failed",
+                "queued_count": len(queued),
+                "queued_tasks": queued,
+                "failed_source_id": source["source_id"],
+                "error_type": type(exc).__name__,
+                "research_only": True,
+                "broker_execution": False,
+            }
+        queued.append({
+            "source_id": source["source_id"],
+            "worker_id": candidate["id"],
+            "department": candidate["department"],
+            "task_id": task["task_id"],
+            "status": task["status"],
+            "execution_mode": task["execution_mode"],
+        })
+    return {
+        "workflow_id": plan["workflow_id"],
+        "status": "queued",
+        "queued_count": len(queued),
+        "queued_tasks": queued,
+        "execution_mode": "existing_sqlite_supervisor_queue",
+        "source_content_fetched": False,
+        "research_only": True,
+        "broker_execution": False,
+        "human_review_required": True,
+        "note": "Tasks are queued, not yet executed. They contain source metadata only; repository content retrieval and license verification remain separate gated work.",
     }

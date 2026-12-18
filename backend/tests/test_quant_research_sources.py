@@ -161,3 +161,11 @@ def test_dispatch_respects_specialist_cap(monkeypatch):
     assert result["requested_source_count"] == 1
     assert len(result["omitted_source_ids"]) == 2
     assert len(calls) == 1
+
+
+
+def test_dispatch_rejects_brief_that_would_overflow_existing_task_contract():
+    from app.quant_research_sources import ResearchSourceError, enqueue_quant_research_plan
+
+    with pytest.raises(ResearchSourceError, match="3400"):
+        enqueue_quant_research_plan("x" * 3401)

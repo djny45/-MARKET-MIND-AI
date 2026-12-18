@@ -169,3 +169,93 @@ def test_dispatch_rejects_brief_that_would_overflow_existing_task_contract():
 
     with pytest.raises(ResearchSourceError, match="3400"):
         enqueue_quant_research_plan("x" * 3401)
+
+
+def test_result_without_source_text_is_blocked_and_not_persisted(monkeypatch):
+    from app.quant_research_sources import validate_and_record_quant_research_result
+
+    def must_not_store(*args, **kwargs):
+        raise AssertionError("unverified result must not enter worker memory")
+
+    monkeypatch.setattr("app.worker_memory.append_memory", must_not_store)
+    result = validate_and_record_quant_research_result(
+        workflow_id="quant-research:abc123",
+        worker_id="worker_001",
+        artifact={
+            "draft": "A research finding.",
+            "claims": [{
+                "text": "A research finding",
+                "citations": [{"source_id": "orderbook_reference", "excerpt": "some quote"}],
+            }],
+        },
+        source_registry=[{"source_id": "orderbook_reference", "title": "Orderbook reference"}],
+    )
+    assert result["status"] == "blocked_needs_evidence_review"
+    assert result["persisted"] is False
+    assert result["citation_audit"]["claims"][0]["citations"][0]["status"] == "source_text_unavailable"
+
+
+def test_exact_source_excerpt_creates_candidate_pending_human_review(monkeypatch):
+    from app.quant_research_sources import validate_and_record_quant_research_result
+
+    stored = {}
+
+    def fake_append(worker_id, memory_type, content, source_refs, quality_status):
+        stored.update({
+            "worker_id": worker_id, "memory_type": memory_type, "content": content,
+            "source_refs": source_refs, "quality_status": quality_status,
+        })
+        return {"memory_id": "candidate-123", "source_refs": source_refs}
+
+    monkeypatch.setattr("app.worker_memory.append_memory", fake_append)
+    source_text = "Order book depth can affect displayed liquidity."
+    result = validate_and_record_quant_research_result(
+        workflow_id="quant-research:abc123",
+        worker_id="worker_001",
+        artifact={
+            "draft": "Order book depth can affect displayed liquidity.",
+            "claims": [{
+                "text": "Order book depth can affect displayed liquidity.",
+                "citations": [{
+                    "source_id": "orderbook_reference",
+                    "excerpt": "Order book depth can affect displayed liquidity.",
+                }],
+            }],
+        },
+        source_registry=[{
+            "source_id": "orderbook_reference",
+            "title": "Orderbook reference",
+            "text": source_text,
+            "url": "https://example.invalid/orderbook",
+        }],
+    )
+    assert result["status"] == "candidate_pending_human_review"
+    assert result["persisted"] is True
+    assert result["candidate_memory_id"] == "candidate-123"
+    assert stored["worker_id"] == "worker_001"
+    assert stored["memory_type"] == "validation_result"
+    assert stored["content"]["review_required"] is True
+    assert stored["quality_status"] == "partial"
+    assert result["model_training_or_strategy_activation"] is False
+
+
+def test_result_rejects_unregistered_citation_before_memory_write(monkeypatch):
+    from app.quant_research_sources import ResearchSourceError, validate_and_record_quant_research_result
+
+    def must_not_store(*args, **kwargs):
+        raise AssertionError("unregistered result must not enter worker memory")
+
+    monkeypatch.setattr("app.worker_memory.append_memory", must_not_store)
+    with pytest.raises(ResearchSourceError, match="outside"):
+        validate_and_record_quant_research_result(
+            workflow_id="quant-research:abc123",
+            worker_id="worker_001",
+            artifact={
+                "draft": "Claim.",
+                "claims": [{
+                    "text": "Claim",
+                    "citations": [{"source_id": "unregistered", "excerpt": "Claim"}],
+                }],
+            },
+            source_registry=[{"source_id": "orderbook_reference", "text": "Claim"}],
+        )

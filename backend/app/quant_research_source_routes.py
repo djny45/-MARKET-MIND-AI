@@ -6,6 +6,7 @@ from .quant_research_sources import (
     ResearchSourceError,
     build_quant_research_plan,
     list_research_sources,
+    enqueue_quant_research_plan,
 )
 
 router = APIRouter(prefix="/api/research/quant-sources", tags=["quant-research-sources"])
@@ -41,4 +42,20 @@ def create_quant_research_plan(request: QuantResearchPlanRequest):
             max_specialists=request.max_specialists,
         )
     except ResearchSourceError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+
+@router.post("/dispatch")
+def dispatch_quant_research_plan(request: QuantResearchPlanRequest):
+    """Queue one source-scoped task per selected source through the existing supervisor queue."""
+    try:
+        return enqueue_quant_research_plan(
+            request.brief,
+            request.source_ids,
+            max_specialists=request.max_specialists,
+        )
+    except ResearchSourceError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

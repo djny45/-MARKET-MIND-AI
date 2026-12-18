@@ -74,3 +74,65 @@ def test_artifact_citations_must_be_registered():
     assert valid["verified_truth"] is False
     with pytest.raises(ResearchSourceError):
         validate_research_artifact({"citations": [{"source_id": "unknown"}]}, ["orderbook_reference"])
+
+
+
+def test_dispatch_queues_one_existing_task_per_selected_source(monkeypatch):
+    from app.analytical_agent_tasks import enqueue_research_task
+    from app.quant_research_sources import enqueue_quant_research_plan
+
+    calls = []
+
+    def fake_enqueue(agent_id, brief, data):
+        calls.append((agent_id, brief, data))
+        return {
+            "task_id": f"task-{len(calls)}",
+            "status": "queued",
+            "execution_mode": "persistent_sqlite_supervisor_queue",
+        }
+
+    monkeypatch.setattr("app.analytical_agent_tasks.enqueue_research_task", fake_enqueue)
+    result = enqueue_quant_research_plan("Compare quant research foundations.")
+    assert result["status"] == "queued"
+    assert result["queued_count"] == 3
+    assert result["source_content_fetched"] is False
+    assert result["broker_execution"] is False
+    assert len({item["worker_id"] for item in result["queued_tasks"]}) == 3
+    assert {call[2]["research_source"]["id"] for call in calls} == {
+        "quantfinance_training", "orderbook_reference", "quant_developer_resources"
+    }
+    assert all(call[2]["research_policy"]["external_code_execution"] is False for call in calls)
+
+
+def test_dispatch_reports_partial_queue_failure_without_claiming_atomicity(monkeypatch):
+    from app.quant_research_sources import enqueue_quant_research_plan
+
+    calls = []
+
+    def fake_enqueue(agent_id, brief, data):
+        calls.append(agent_id)
+        if len(calls) == 2:
+            raise RuntimeError("temporary queue failure")
+        return {
+            "task_id": "task-1",
+            "status": "queued",
+            "execution_mode": "persistent_sqlite_supervisor_queue",
+        }
+
+    monkeypatch.setattr("app.analytical_agent_tasks.enqueue_research_task", fake_enqueue)
+    result = enqueue_quant_research_plan("Compare quant research foundations.")
+    assert result["status"] == "partially_queued"
+    assert result["queued_count"] == 1
+    assert result["failed_source_id"] == "orderbook_reference"
+    assert result["broker_execution"] is False
+
+
+def test_dispatch_rejects_unknown_sources_before_queueing(monkeypatch):
+    from app.quant_research_sources import ResearchSourceError, enqueue_quant_research_plan
+
+    def should_not_enqueue(*args, **kwargs):
+        raise AssertionError("queue must not be called for invalid source IDs")
+
+    monkeypatch.setattr("app.analytical_agent_tasks.enqueue_research_task", should_not_enqueue)
+    with pytest.raises(ResearchSourceError):
+        enqueue_quant_research_plan("Brief", ["unregistered_source"])

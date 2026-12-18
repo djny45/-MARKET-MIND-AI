@@ -1,0 +1,163 @@
+"""Governed adapters for external quantitative-research references.
+
+This module intentionally resolves source metadata only. It never downloads,
+imports, executes, or redistributes upstream code or notebooks.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+_REGISTRY_PATH = Path(__file__).resolve().parents[2] / "config" / "research_sources" / "quant_sources.json"
+_ALLOWED_IDS = {
+    "quantfinance_training",
+    "orderbook_reference",
+    "quant_developer_resources",
+}
+
+
+class ResearchSourceError(ValueError):
+    """Raised when a research source request violates registry policy."""
+
+
+def load_source_registry(path: str | Path | None = None) -> dict[str, Any]:
+    registry_path = Path(path) if path else _REGISTRY_PATH
+    try:
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ResearchSourceError("Research source registry is unavailable or invalid.") from exc
+    if registry.get("schema_version") != 1 or not isinstance(registry.get("sources"), list):
+        raise ResearchSourceError("Unsupported research source registry schema.")
+    ids = [item.get("id") for item in registry["sources"] if isinstance(item, dict)]
+    if len(ids) != len(registry["sources"]) or len(ids) != len(set(ids)):
+        raise ResearchSourceError("Research source IDs must be unique objects.")
+    if set(ids) != _ALLOWED_IDS:
+        raise ResearchSourceError("Registry must contain exactly the approved source IDs.")
+    return registry
+
+
+def list_research_sources(path: str | Path | None = None) -> list[dict[str, Any]]:
+    registry = load_source_registry(path)
+    return [
+        {
+            "id": source["id"],
+            "name": source["name"],
+            "repository": source["repository"],
+            "role": source["role"],
+            "topics": list(source.get("topics", [])),
+            "license_review_status": source.get("license_review_status", "unverified"),
+            "enabled": bool(source.get("enabled", False)),
+            "content_policy": source.get("content_policy", "link_only"),
+        }
+        for source in registry["sources"]
+    ]
+
+
+def resolve_research_sources(source_ids: list[str] | None = None, path: str | Path | None = None) -> list[dict[str, Any]]:
+    """Resolve allowlisted sources to reference-only adapter envelopes."""
+    registry = load_source_registry(path)
+    requested = source_ids if source_ids is not None else sorted(_ALLOWED_IDS)
+    if not isinstance(requested, list) or not requested:
+        raise ResearchSourceError("At least one source ID is required.")
+    if len(requested) != len(set(requested)):
+        raise ResearchSourceError("Duplicate source IDs are not allowed.")
+    unknown = set(requested) - _ALLOWED_IDS
+    if unknown:
+        raise ResearchSourceError(f"Unapproved source IDs: {', '.join(sorted(unknown))}")
+    by_id = {item["id"]: item for item in registry["sources"]}
+    resolved = []
+    for source_id in requested:
+        source = by_id[source_id]
+        if not source.get("enabled", False):
+            raise ResearchSourceError(f"Research source is disabled: {source_id}")
+        resolved.append({
+            "source_id": source_id,
+            "source_name": source["name"],
+            "source_url": source["repository"],
+            "upstream_ref": source.get("default_branch"),
+            "content_kind": "repository_reference",
+            "license_review_status": source.get("license_review_status", "unverified"),
+            "attribution": source["repository"],
+            "content_digest": None,
+            "retrieved_at": None,
+            "limitations": [
+                "Reference metadata only; upstream content has not been fetched.",
+                "License and file-level reuse terms must be reviewed before copying.",
+                "No upstream code or notebook execution is permitted by this adapter.",
+            ],
+            "adapter_status": "resolved_reference_only",
+        })
+    return resolved
+
+
+def build_quant_research_plan(
+    brief: str,
+    source_ids: list[str] | None = None,
+    *,
+    max_specialists: int = 3,
+    path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Build a deterministic research DAG descriptor; does not execute tasks."""
+    if not isinstance(brief, str) or not brief.strip() or len(brief) > 4000:
+        raise ResearchSourceError("brief must contain 1–4000 characters.")
+    if isinstance(max_specialists, bool) or not isinstance(max_specialists, int) or not 1 <= max_specialists <= 3:
+        raise ResearchSourceError("max_specialists must be between 1 and 3.")
+    sources = resolve_research_sources(source_ids, path)
+    brief_digest = hashlib.sha256(brief.strip().encode("utf-8")).hexdigest()
+    source_digest = hashlib.sha256(
+        json.dumps([item["source_id"] for item in sources], separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return {
+        "workflow_id": f"quant-research:{brief_digest[:16]}",
+        "title": "External quant research orchestration",
+        "brief": brief.strip(),
+        "source_ids": [item["source_id"] for item in sources],
+        "sources": sources,
+        "execution_mode": "reference_only",
+        "research_only": True,
+        "broker_execution": False,
+        "external_code_execution": False,
+        "require_human_review": True,
+        "provenance": {
+            "source_registry_digest": source_digest,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "claim_policy": "Every source-derived claim must cite a registered source ID.",
+        },
+        "stages": [
+            {"id": "resolve_sources", "kind": "registry_resolution", "status": "planned"},
+            {"id": "license_gate", "kind": "license_and_attribution_review", "status": "required_before_excerpts"},
+            {"id": "quant_methods", "kind": "specialist_research", "specialty": "quantitative_methods", "source_ids": ["quantfinance_training"], "status": "planned"},
+            {"id": "microstructure", "kind": "specialist_research", "specialty": "market_microstructure", "source_ids": ["orderbook_reference"], "status": "planned"},
+            {"id": "engineering", "kind": "specialist_research", "specialty": "quant_engineering", "source_ids": ["quant_developer_resources"], "status": "planned"},
+            {"id": "provenance_validation", "kind": "evidence_validation", "status": "required"},
+            {"id": "synthesis", "kind": "shared_intelligence_synthesis", "max_specialists": max_specialists, "status": "planned"},
+            {"id": "human_review", "kind": "human_approval", "status": "required"},
+            {"id": "persist", "kind": "reviewed_research_artifact", "status": "blocked_until_human_approval"},
+        ],
+    }
+
+
+def validate_research_artifact(artifact: dict[str, Any], source_ids: list[str]) -> dict[str, Any]:
+    """Validate citation IDs and prevent unregistered source attribution."""
+    if not isinstance(artifact, dict):
+        raise ResearchSourceError("Research artifact must be an object.")
+    allowed = set(source_ids)
+    citations = artifact.get("citations", [])
+    if not isinstance(citations, list):
+        raise ResearchSourceError("citations must be a list.")
+    invalid = {
+        item.get("source_id") for item in citations
+        if not isinstance(item, dict) or item.get("source_id") not in allowed
+    }
+    if invalid:
+        raise ResearchSourceError("Artifact contains missing or unregistered source IDs.")
+    return {
+        "valid": True,
+        "citation_count": len(citations),
+        "source_ids": sorted({item["source_id"] for item in citations}),
+        "human_review_required": True,
+        "verified_truth": False,
+    }

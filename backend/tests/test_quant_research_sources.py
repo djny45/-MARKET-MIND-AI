@@ -136,3 +136,28 @@ def test_dispatch_rejects_unknown_sources_before_queueing(monkeypatch):
     monkeypatch.setattr("app.analytical_agent_tasks.enqueue_research_task", should_not_enqueue)
     with pytest.raises(ResearchSourceError):
         enqueue_quant_research_plan("Brief", ["unregistered_source"])
+
+
+
+def test_dispatch_respects_specialist_cap(monkeypatch):
+    from app.quant_research_sources import enqueue_quant_research_plan
+
+    calls = []
+
+    def fake_enqueue(agent_id, brief, data):
+        calls.append(data["research_source"]["id"])
+        return {
+            "task_id": f"task-{len(calls)}",
+            "status": "queued",
+            "execution_mode": "persistent_sqlite_supervisor_queue",
+        }
+
+    monkeypatch.setattr("app.analytical_agent_tasks.enqueue_research_task", fake_enqueue)
+    result = enqueue_quant_research_plan(
+        "Review quant methods and microstructure.",
+        max_specialists=1,
+    )
+    assert result["queued_count"] == 1
+    assert result["requested_source_count"] == 1
+    assert len(result["omitted_source_ids"]) == 2
+    assert len(calls) == 1

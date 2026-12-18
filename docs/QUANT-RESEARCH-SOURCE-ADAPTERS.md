@@ -22,8 +22,9 @@ The plan can be handed to the existing research workflow authoring layer for ope
 The routes are mounted through the existing `agent_council_router` in the FastAPI application:
 - `GET /api/research/quant-sources` — registry metadata and explicit research-only flags.
 - `POST /api/research/quant-sources/plan` — accepts `brief`, optional `source_ids`, and `max_specialists`; returns a deterministic workflow descriptor.
+- `POST /api/research/quant-sources/dispatch` — queues one source-scoped task per selected source through the existing SQLite supervisor queue and assigns registered specialist worker templates.
 
-The plan endpoint does not enqueue or execute work. To connect it to the task queue, use the existing authenticated research-task and review lifecycle rather than adding a parallel queue. Do not add unauthenticated write routes. Persist outputs only through the existing human-review and audit path.
+The dispatch endpoint queues tasks; it does not execute them synchronously. The existing supervisor owns execution, retries, audit events, and task status. Each task receives source metadata only: no upstream repository contents are fetched, and no license is represented as verified. Do not add unauthenticated write routes. Persist outputs only through the existing human-review and audit path.
 
 ## Important limits
 

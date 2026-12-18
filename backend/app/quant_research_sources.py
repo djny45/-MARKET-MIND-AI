@@ -267,3 +267,115 @@ def enqueue_quant_research_plan(
         "human_review_required": True,
         "note": "Tasks are queued, not yet executed. They contain source metadata only; repository content retrieval and license verification remain separate gated work.",
     }
+
+
+def validate_and_record_quant_research_result(
+    *,
+    workflow_id: str,
+    artifact: dict[str, Any],
+    source_registry: list[dict[str, Any]],
+    worker_id: str,
+) -> dict[str, Any]:
+    """Audit a completed specialist artifact and store only evidence-traceable candidates.
+
+    Source text must be supplied by a separately governed retrieval step. Registry
+    membership or citation URLs alone are insufficient for candidate persistence.
+    """
+    from .research_citation_audit import audit_claim_citations
+    from .research_evidence_audit import audit_evidence
+    from .research_quality_eval import evaluate_research_draft
+    from .worker_memory import append_memory
+
+    if not isinstance(workflow_id, str) or not workflow_id.startswith("quant-research:") or len(workflow_id) > 100:
+        raise ResearchSourceError("workflow_id must identify a quant-research workflow.")
+    if not isinstance(artifact, dict):
+        raise ResearchSourceError("artifact must be an object.")
+    if not isinstance(source_registry, list) or not source_registry:
+        raise ResearchSourceError("source_registry must include supplied source records.")
+    claims = artifact.get("claims")
+    draft = artifact.get("draft")
+    if not isinstance(claims, list) or not isinstance(draft, str):
+        raise ResearchSourceError("artifact requires draft text and a claims list.")
+    try:
+        citation_audit = audit_claim_citations(claims=claims, source_registry=source_registry)
+        claim_refs = [
+            {"text": claim["text"], "source_refs": sorted({
+                citation.get("source_id") for citation in claim.get("citations", [])
+                if isinstance(citation, dict) and isinstance(citation.get("source_id"), str)
+            })}
+            for claim in claims
+        ]
+        quality = evaluate_research_draft(
+            draft=draft, claims=claim_refs, source_registry=source_registry
+        )
+        evidence = audit_evidence(claims=claim_refs, source_registry=source_registry)
+    except (TypeError, ValueError, KeyError) as exc:
+        raise ResearchSourceError(f"Research result failed structural validation: {exc}") from exc
+
+    source_ids = {source.get("source_id") for source in source_registry if isinstance(source, dict)}
+    citation_ids = {
+        citation.get("source_id")
+        for claim in claims if isinstance(claim, dict)
+        for citation in claim.get("citations", []) if isinstance(citation, dict)
+    }
+    if not citation_ids or not citation_ids.issubset(source_ids):
+        raise ResearchSourceError("Research result contains no citations or references outside its supplied source registry.")
+
+    metrics = quality.get("metrics", {})
+    fully_traceable = (
+        citation_audit.get("status") == "passed"
+        and all(report.get("citation_status") == "all_citations_matched_source_text"
+                for report in citation_audit.get("claims", []))
+        and bool(claims)
+        and metrics.get("claim_reference_coverage") == 1.0
+        and metrics.get("known_source_reference_coverage") == 1.0
+        and metrics.get("unknown_source_id_count") == 0
+    )
+    if not fully_traceable:
+        return {
+            "status": "blocked_needs_evidence_review",
+            "persisted": False,
+            "workflow_id": workflow_id,
+            "citation_audit": citation_audit,
+            "quality_evaluation": quality,
+            "evidence_audit": evidence,
+            "human_review_required": True,
+            "note": "No memory candidate was created. Supply source text and exact excerpts through an approved retrieval step; citation IDs alone are not evidence.",
+        }
+
+    source_refs = sorted(citation_ids)
+    content = {
+        "record_type": "research_quality_learning_candidate",
+        "candidate_kind": "quant_research_result",
+        "workflow_id": workflow_id,
+        "draft": draft,
+        "claims": claims,
+        "audits": {
+            "citation_audit": citation_audit,
+            "quality_evaluation": quality,
+            "evidence_audit": evidence,
+        },
+        "review_required": True,
+        "promotion_boundary": "human_review_required_no_model_training_no_strategy_activation",
+    }
+    try:
+        saved = append_memory(
+            worker_id, "validation_result", content,
+            [f"quant_source:{source_id}" for source_id in source_refs],
+            quality_status="partial",
+        )
+    except ValueError as exc:
+        raise ResearchSourceError(f"Research candidate could not be stored: {exc}") from exc
+    return {
+        "status": "candidate_pending_human_review",
+        "persisted": True,
+        "workflow_id": workflow_id,
+        "candidate_memory_id": saved["memory_id"],
+        "worker_id": worker_id,
+        "source_refs": saved["source_refs"],
+        "citation_audit": citation_audit,
+        "quality_evaluation": quality,
+        "evidence_audit": evidence,
+        "human_review_required": True,
+        "model_training_or_strategy_activation": False,
+    }

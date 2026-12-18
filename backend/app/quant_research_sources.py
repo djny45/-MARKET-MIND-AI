@@ -148,10 +148,10 @@ def validate_research_artifact(artifact: dict[str, Any], source_ids: list[str]) 
     citations = artifact.get("citations", [])
     if not isinstance(citations, list):
         raise ResearchSourceError("citations must be a list.")
-    invalid = {
-        item.get("source_id") for item in citations
-        if not isinstance(item, dict) or item.get("source_id") not in allowed
-    }
+    invalid = []
+    for item in citations:
+        if not isinstance(item, dict) or item.get("source_id") not in allowed:
+            invalid.append(item.get("source_id") if isinstance(item, dict) else None)
     if invalid:
         raise ResearchSourceError("Artifact contains missing or unregistered source IDs.")
     return {

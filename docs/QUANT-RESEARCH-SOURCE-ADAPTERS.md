@@ -19,12 +19,11 @@ The plan can be handed to the existing research workflow authoring layer for ope
 
 ## API integration contract
 
-The existing FastAPI layer can expose these functions behind its existing authenticated research routes:
-- `list_research_sources()` — registry metadata.
-- `build_quant_research_plan(brief, source_ids, max_specialists)` — deterministic workflow descriptor.
-- `validate_research_artifact(artifact, source_ids)` — citation allowlist check.
+The routes are mounted through the existing `agent_council_router` in the FastAPI application:
+- `GET /api/research/quant-sources` — registry metadata and explicit research-only flags.
+- `POST /api/research/quant-sources/plan` — accepts `brief`, optional `source_ids`, and `max_specialists`; returns a deterministic workflow descriptor.
 
-Do not add unauthenticated write routes. Persist outputs only through the existing human-review and audit path.
+The plan endpoint does not enqueue or execute work. To connect it to the task queue, use the existing authenticated research-task and review lifecycle rather than adding a parallel queue. Do not add unauthenticated write routes. Persist outputs only through the existing human-review and audit path.
 
 ## Important limits
 

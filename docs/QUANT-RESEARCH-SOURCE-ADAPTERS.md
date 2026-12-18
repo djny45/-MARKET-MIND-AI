@@ -29,3 +29,20 @@ The dispatch endpoint queues tasks; it does not execute them synchronously. The 
 ## Important limits
 
 This adapter intentionally performs no HTTP fetch, web crawl, Git clone, notebook execution, C++ compilation, code import from upstream repositories, market-data retrieval, or trading. License status remains unverified until an explicit review of upstream and file-level terms. A valid citation proves only that an ID is registered; it does not prove source authenticity or claim correctness.
+
+
+## Evidence-gated result recording
+
+Completed specialist output can be passed to
+`validate_and_record_quant_research_result(...)` in
+`app.quant_research_sources`. The caller must supply:
+- a `quant-research:` workflow ID;
+- an artifact with a draft and structured claims;
+- source records containing the actual supplied text or excerpt used for citation checks;
+- the registered worker ID that owns the research candidate.
+
+The helper runs the existing exact-excerpt citation audit, deterministic research-quality evaluation, and conservative evidence traceability audit. A source ID or URL without source text is insufficient. Unknown source IDs are rejected. Missing text, missing citations, non-matching excerpts, or incomplete reference coverage return `blocked_needs_evidence_review` and do not write worker memory.
+
+Only a fully traceable result is appended as a `research_quality_learning_candidate` with `review_required=true`. It remains pending human review and is stored with partial quality status. Existing append-only review events govern its review status. Approval labels the candidate only; it does not train a model, activate a strategy, deploy code, or enable broker execution.
+
+This helper does not retrieve source content. A future retrieval component must independently enforce source allowlisting, file-level license review, bounded content size, provenance, and safe non-execution before supplying source text.

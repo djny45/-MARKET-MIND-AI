@@ -190,7 +190,8 @@ def enqueue_quant_research_plan(
     workers = list_workers()
     used_worker_ids: set[str] = set()
     queued = []
-    for source in plan["sources"]:
+    selected_sources = plan["sources"][:max_specialists]
+    for source in selected_sources:
         department = department_by_source[source["source_id"]]
         candidate = next(
             (
@@ -234,6 +235,8 @@ def enqueue_quant_research_plan(
                 "workflow_id": plan["workflow_id"],
                 "status": "partially_queued" if queued else "queue_failed",
                 "queued_count": len(queued),
+                "requested_source_count": len(selected_sources),
+                "omitted_source_ids": [item["source_id"] for item in plan["sources"][len(selected_sources):]],
                 "queued_tasks": queued,
                 "failed_source_id": source["source_id"],
                 "error_type": type(exc).__name__,
@@ -252,6 +255,8 @@ def enqueue_quant_research_plan(
         "workflow_id": plan["workflow_id"],
         "status": "queued",
         "queued_count": len(queued),
+        "requested_source_count": len(selected_sources),
+        "omitted_source_ids": [item["source_id"] for item in plan["sources"][len(selected_sources):]],
         "queued_tasks": queued,
         "execution_mode": "existing_sqlite_supervisor_queue",
         "source_content_fetched": False,

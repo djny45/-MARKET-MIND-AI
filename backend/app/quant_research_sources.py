@@ -179,6 +179,8 @@ def enqueue_quant_research_plan(
     """
     from .analytical_agent_tasks import enqueue_research_task
 
+    if not isinstance(brief, str) or not brief.strip() or len(brief.strip()) > 3400:
+        raise ResearchSourceError("dispatch brief must contain 1–3400 characters so the bounded task instructions fit.")
     plan = build_quant_research_plan(
         brief, source_ids, max_specialists=max_specialists, path=path
     )

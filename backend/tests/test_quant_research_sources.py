@@ -576,3 +576,64 @@ def test_improvement_proposal_review_marks_local_development_unverified(monkeypa
 
     assert result == {"status": "recorded"}
     assert captured["reviewer"] == "local-development-unverified"
+
+
+def test_synthesis_review_uses_authenticated_operator_identity(monkeypatch):
+    from app import main
+    from app.main import SynthesisReviewRequest
+
+    captured = {}
+    monkeypatch.setattr(main.user_auth, "enabled", lambda: True)
+    monkeypatch.setattr(
+        main, "build_synthesis_review",
+        lambda **kwargs: captured.update(kwargs) or {"status": "reviewed"},
+    )
+    monkeypatch.setattr(
+        main.workspace, "save_synthesis_review",
+        lambda review: {"saved": review},
+    )
+    request = SynthesisReviewRequest(
+        draft="A short research draft.",
+        claims=[],
+        source_registry=[],
+        decision="reject",
+        reviewer="spoofed-request-body-name",
+        review_note="Insufficient evidence.",
+    )
+
+    result = main.review_research_synthesis(
+        request,
+        authorization={"username": "verified.operator", "role": "operator"},
+    )
+
+    assert result["saved"]["status"] == "reviewed"
+    assert captured["reviewer"] == "verified.operator"
+
+
+def test_synthesis_review_marks_local_development_identity_unverified(monkeypatch):
+    from app import main
+    from app.main import SynthesisReviewRequest
+
+    captured = {}
+    monkeypatch.setattr(main.user_auth, "enabled", lambda: False)
+    monkeypatch.setattr(
+        main, "build_synthesis_review",
+        lambda **kwargs: captured.update(kwargs) or {"status": "reviewed"},
+    )
+    monkeypatch.setattr(
+        main.workspace, "save_synthesis_review",
+        lambda review: {"saved": review},
+    )
+    request = SynthesisReviewRequest(
+        draft="A short research draft.",
+        claims=[],
+        source_registry=[],
+        decision="reject",
+        reviewer="spoofed-request-body-name",
+        review_note="Insufficient evidence.",
+    )
+
+    result = main.review_research_synthesis(request, authorization=None)
+
+    assert result["saved"]["status"] == "reviewed"
+    assert captured["reviewer"] == "local-development-unverified"

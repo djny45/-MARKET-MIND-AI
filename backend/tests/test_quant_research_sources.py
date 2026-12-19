@@ -259,3 +259,91 @@ def test_result_rejects_unregistered_citation_before_memory_write(monkeypatch):
             },
             source_registry=[{"source_id": "orderbook_reference", "text": "Claim"}],
         )
+
+
+def test_pinned_source_intake_requires_license_evidence_before_content(monkeypatch):
+    from app.quant_research_sources import prepare_pinned_quant_source_candidate
+
+    calls = []
+    def license_fetch(**kwargs):
+        calls.append("license")
+        return {
+            "repository_url": kwargs["repository_url"],
+            "commit_sha": kwargs["commit_sha"],
+            "license_file_found": True,
+            "license_file_sha256": "a" * 64,
+            "license_text": "MIT License",
+            "license_evidence_status": "license_file_found_pending_human_review",
+        }
+    def content_fetch(**kwargs):
+        calls.append("content")
+        return {
+            "candidate_id": "candidate-1",
+            "repository_url": kwargs["repository_url"],
+            "commit_sha": kwargs["commit_sha"],
+            "file_path": kwargs["file_path"],
+            "license_spdx": kwargs["license_spdx"],
+            "content": "bounded documentation",
+            "content_sha256": "b" * 64,
+        }
+    def review(candidate, evidence):
+        calls.append("review")
+        return {"review_status": "pending_human_review", "reuse_approved": False}
+
+    monkeypatch.setattr("app.github_license_evidence.fetch_pinned_license_evidence", license_fetch)
+    monkeypatch.setattr("app.github_pinned_extraction.fetch_pinned_text_candidate", content_fetch)
+    monkeypatch.setattr("app.open_source_license_review.build_license_review_checklist", review)
+
+    result = prepare_pinned_quant_source_candidate(
+        source_id="orderbook_reference",
+        commit_sha="a" * 40,
+        file_path="README.md",
+        license_spdx="MIT",
+    )
+    assert calls == ["license", "content", "review"]
+    assert result["status"] == "candidate_pending_human_review"
+    assert result["reuse_approved"] is False
+    assert result["execution_allowed"] is False
+    assert result["content_digest"] == "b" * 64
+
+
+def test_pinned_source_intake_blocks_content_when_license_file_missing(monkeypatch):
+    from app.quant_research_sources import prepare_pinned_quant_source_candidate
+
+    def license_fetch(**kwargs):
+        return {
+            "repository_url": kwargs["repository_url"],
+            "commit_sha": kwargs["commit_sha"],
+            "license_file_found": False,
+            "license_evidence_status": "not_found_at_pinned_root",
+        }
+    def content_fetch(**kwargs):
+        raise AssertionError("content must not be fetched without license evidence")
+
+    monkeypatch.setattr("app.github_license_evidence.fetch_pinned_license_evidence", license_fetch)
+    monkeypatch.setattr("app.github_pinned_extraction.fetch_pinned_text_candidate", content_fetch)
+    result = prepare_pinned_quant_source_candidate(
+        source_id="orderbook_reference",
+        commit_sha="a" * 40,
+        file_path="README.md",
+        license_spdx="MIT",
+    )
+    assert result["status"] == "blocked_license_evidence_missing"
+    assert result["content_fetched"] is False
+    assert result["reuse_approved"] is False
+
+
+def test_pinned_source_intake_rejects_unregistered_source_before_fetch(monkeypatch):
+    from app.quant_research_sources import ResearchSourceError, prepare_pinned_quant_source_candidate
+
+    def must_not_fetch(**kwargs):
+        raise AssertionError("unregistered repository must not be contacted")
+
+    monkeypatch.setattr("app.github_license_evidence.fetch_pinned_license_evidence", must_not_fetch)
+    with pytest.raises(ResearchSourceError, match="allowlist"):
+        prepare_pinned_quant_source_candidate(
+            source_id="external_unknown",
+            commit_sha="a" * 40,
+            file_path="README.md",
+            license_spdx="MIT",
+        )

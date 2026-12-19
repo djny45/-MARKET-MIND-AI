@@ -288,7 +288,7 @@ def test_pinned_source_intake_requires_license_evidence_before_content(monkeypat
         }
     def review(candidate, evidence):
         calls.append("review")
-        return {"review_status": "pending_human_review", "reuse_approved": False}
+        return {"evidence_match": True, "review_status": "pending_human_review", "reuse_approved": False}
 
     monkeypatch.setattr("app.github_license_evidence.fetch_pinned_license_evidence", license_fetch)
     monkeypatch.setattr("app.github_pinned_extraction.fetch_pinned_text_candidate", content_fetch)

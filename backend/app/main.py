@@ -1941,11 +1941,7 @@ def record_open_source_license_review(worker_id: str, request: OpenSourceLicense
    "candidate_id": candidate.get("candidate_id"),
    "repository_url": candidate.get("repository_url"),
    "commit_sha": candidate.get("commit_sha"),
-   "reviewer": (
-   authorization.get("username")
-   if user_auth.enabled() and isinstance(authorization, dict)
-   else "local-development-unverified"
-  ),
+   "reviewer": request.reviewer.strip(),
    "reviewer_identity_verified": False,
    "disposition": request.disposition,
    "review_note": request.review_note,

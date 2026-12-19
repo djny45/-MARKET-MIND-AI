@@ -435,3 +435,25 @@ def test_pinned_source_intake_blocks_mismatched_license_evidence(monkeypatch):
             file_path="README.md",
             license_spdx="MIT",
         )
+
+
+def test_pinned_license_evidence_recognizes_case_insensitive_license_extensions(monkeypatch):
+    import base64
+    from app import github_license_evidence
+
+    license_text = "MIT License\\nPermission is hereby granted."
+    encoded = base64.b64encode(license_text.encode("utf-8")).decode("ascii")
+    responses = iter([
+        {"sha": "a" * 40},
+        [{"type": "file", "name": "LICENSE.md", "size": len(license_text.encode("utf-8"))}],
+        {"type": "file", "encoding": "base64", "content": encoded},
+    ])
+    monkeypatch.setattr(github_license_evidence, "_get_json", lambda url: next(responses))
+
+    evidence = github_license_evidence.fetch_pinned_license_evidence(
+        repository_url="https://github.com/example/project",
+        commit_sha="a" * 40,
+    )
+    assert evidence["license_file_found"] is True
+    assert evidence["license_file_path"] == "LICENSE.md"
+    assert evidence["license_text"] == license_text

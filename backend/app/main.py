@@ -3485,14 +3485,17 @@ def review_research_synthesis(
  local development is explicitly marked unverified.
  """
  try:
+  reviewer = (
+   authorization.get("username")
+   if user_auth.enabled() and isinstance(authorization, dict)
+   else "local-development-unverified"
+  )
+  if not isinstance(reviewer, str) or not reviewer.strip():
+   raise HTTPException(status_code=403, detail="Authenticated reviewer identity is unavailable.")
   review = build_synthesis_review(
    draft=request.draft, claims=request.claims,
    source_registry=request.source_registry, decision=request.decision,
-   reviewer=(
-    authorization.get("username")
-    if user_auth.enabled() and isinstance(authorization, dict)
-    else "local-development-unverified"
-   ), review_note=request.review_note,
+   reviewer=reviewer, review_note=request.review_note,
   )
   if request.claim_review_checklist is not None:
    submitted = request.claim_review_checklist

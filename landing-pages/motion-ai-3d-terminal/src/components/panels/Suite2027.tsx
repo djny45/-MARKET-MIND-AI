@@ -22,7 +22,6 @@ import {
   DEFAULT_COSTS,
   type BacktestBar,
   type BacktestResult,
-  type Bias,
   type StrategyFamily,
 } from "@/lib/backtest";
 import { buildFootprint, type FootprintTrade } from "@/lib/footprint";
@@ -75,13 +74,12 @@ import {
   scenarioLine,
 } from "@/lib/autopilot";
 
-type TabKey = "heatmap" | "footprint" | "backtest" | "league" | "chat" | "sandbox" | "autopilot" | "minis" | "sources" | "hiseod";
+type TabKey = "heatmap" | "footprint" | "backtest" | "league" | "chat" | "autopilot" | "minis" | "sources" | "hiseod";
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: "heatmap", label: "HEATMAP" },
   { key: "footprint", label: "FOOTPRINT" },
   { key: "backtest", label: "BACKTEST LAB" },
-  { key: "sandbox", label: "SANDBOX" },
   { key: "league", label: "SUPERVISOR" },
   { key: "chat", label: "COUNCIL CHAT" },
   { key: "autopilot", label: "AUTOPILOT" },
@@ -618,88 +616,6 @@ function ChatView({
   );
 }
 
-/* ————————————————————————— 6 · Sandbox ————————————————————————— */
-
-function SandboxView({ bars, detail }: { bars: BacktestBar[]; detail: string }) {
-  const [family, setFamily] = useState<StrategyFamily>("trend_sma");
-  const [fast, setFast] = useState(20);
-  const [slow, setSlow] = useState(50);
-  const [window, setWindow] = useState(20);
-  const [threshold, setThreshold] = useState(2);
-  const [bias, setBias] = useState<Bias>("both");
-  const [feeBps, setFeeBps] = useState(2);
-  const [slippageBps, setSlippageBps] = useState(1);
-  const [previous, setPrevious] = useState<BacktestResult | null>(null);
-
-  const params = useMemo(() => {
-    if (family === "trend_sma") return { family, fast, slow };
-    if (family === "momentum_roc") return { family, window };
-    if (family === "mean_reversion_z") return { family, window, threshold };
-    if (family === "breakout_nbar") return { family, window };
-    return { family, window, threshold };
-  }, [family, fast, slow, window, threshold]);
-  const costs = useMemo(() => ({ feeBps, slippageBps }), [feeBps, slippageBps]);
-  const result = useMemo(() => (bars.length > 30 ? runBacktest(bars, params, costs, bias) : null), [bars, params, costs, bias]);
-
-  if (bars.length <= 30) {
-    return <p className="m-0 font-mono text-[10px] text-muted">Not enough verified bars for the sandbox right now ({detail || "no data"}). Nothing replayed rather than fabricated.</p>;
-  }
-  return (
-    <div>
-      <div className="mb-2 flex flex-wrap items-center gap-2 font-mono text-[9px]">
-        <select value={family} onChange={(e) => setFamily(e.target.value as StrategyFamily)} className="rounded-sm border border-line/70 bg-transparent px-1.5 py-1 text-foreground">
-          {STRATEGY_FAMILIES.map((f) => <option key={f} value={f}>{f}</option>)}
-        </select>
-        {family === "trend_sma" ? (
-          <>
-            <label className="text-muted">fast <input type="number" min={2} max={60} value={fast} onChange={(e) => setFast(Number(e.target.value) || 2)} className="w-12 rounded-sm border border-line/70 bg-transparent px-1 py-0.5 text-foreground" /></label>
-            <label className="text-muted">slow <input type="number" min={3} max={200} value={slow} onChange={(e) => setSlow(Number(e.target.value) || 3)} className="w-12 rounded-sm border border-line/70 bg-transparent px-1 py-0.5 text-foreground" /></label>
-          </>
-        ) : (
-          <label className="text-muted">window <input type="number" min={3} max={100} value={window} onChange={(e) => setWindow(Number(e.target.value) || 3)} className="w-12 rounded-sm border border-line/70 bg-transparent px-1 py-0.5 text-foreground" /></label>
-        )}
-        {family === "mean_reversion_z" || family === "volatility_atr" ? (
-          <label className="text-muted">threshold <input type="number" step={0.1} min={0.5} max={5} value={threshold} onChange={(e) => setThreshold(Number(e.target.value) || 0.5)} className="w-12 rounded-sm border border-line/70 bg-transparent px-1 py-0.5 text-foreground" /></label>
-        ) : null}
-        <select value={bias} onChange={(e) => setBias(e.target.value as Bias)} className="rounded-sm border border-line/70 bg-transparent px-1.5 py-1 text-foreground">
-          <option value="both">both</option>
-          <option value="long-only">long only</option>
-          <option value="short-only">short only</option>
-        </select>
-        <label className="text-muted">fee bps <input type="number" min={0} max={50} step={0.5} value={feeBps} onChange={(e) => setFeeBps(Number(e.target.value) || 0)} className="w-12 rounded-sm border border-line/70 bg-transparent px-1 py-0.5 text-foreground" /></label>
-        <label className="text-muted">slip bps <input type="number" min={0} max={50} step={0.5} value={slippageBps} onChange={(e) => setSlippageBps(Number(e.target.value) || 0)} className="w-12 rounded-sm border border-line/70 bg-transparent px-1 py-0.5 text-foreground" /></label>
-        <button type="button" onClick={() => setPrevious(result)} className="rounded-sm border border-line/70 px-2 py-1 uppercase text-muted">pin A</button>
-      </div>
-      {result ? (
-        <>
-          <MetricsGrid result={result} />
-          <div className="mt-2 grid grid-cols-2 gap-3">
-            <div>
-              <div className="label mb-1">current · {strategyLabel(params)}</div>
-              <EquityCurve points={result.equityCurve} />
-              <div className="font-mono text-[9px]" style={{ color: result.totalReturnPct >= 0 ? UP : DOWN }}>{fmtPct(result.totalReturnPct)}</div>
-            </div>
-            {previous ? (
-              <div>
-                <div className="label mb-1">A · {strategyLabel(previous.params)}</div>
-                <EquityCurve points={previous.equityCurve} />
-                <div className="font-mono text-[9px]" style={{ color: previous.totalReturnPct >= 0 ? UP : DOWN }}>
-                  {fmtPct(previous.totalReturnPct)} ({fmtPct(result.totalReturnPct - previous.totalReturnPct)} vs now)
-                </div>
-              </div>
-            ) : (
-              <div className="font-mono text-[9px] text-muted">Pin A to compare a previous run against the current parameters.</div>
-            )}
-          </div>
-        </>
-      ) : null}
-      <p className="mt-2 mb-0 font-mono text-[8.5px] uppercase tracking-[0.1em] text-muted">
-        research sandbox · no live trading · {backtestProvenance(costs)}
-      </p>
-    </div>
-  );
-}
-
 /* ————————————————————————— 7 · Autopilot ————————————————————————— */
 
 function AutopilotView({
@@ -952,7 +868,7 @@ export function Suite2027({
   return (
     <section className="inst-panel" aria-label="2027 suite" data-testid="suite-2027">
       <div className="inst-head">
-        <span className="inst-title mono">2027 SUITE · HEATMAP · FOOTPRINT · BACKTEST · SUPERVISOR · SANDBOX · COUNCIL · AUTOPILOT</span>
+        <span className="inst-title mono">2027 SUITE · HEATMAP · FOOTPRINT · BACKTEST · SUPERVISOR · COUNCIL · AUTOPILOT</span>
         <span className="mono text-[8.5px] text-muted uppercase">verified data only · research-only · no execution</span>
       </div>
       <div className="inst-body" style={{ gap: 10 }}>
@@ -975,7 +891,6 @@ export function Suite2027({
         {tab === "heatmap" ? <HeatmapView quotes={quotes} onSelect={onSelectSymbol} /> : null}
         {tab === "footprint" ? <FootprintView symbol={selectedSymbol} mid={footprintMid} trades={footprintTrades} /> : null}
         {tab === "backtest" ? <BacktestView bars={bars} state={barsQuery.data?.state ?? "loading"} detail={barsDetail} /> : null}
-        {tab === "sandbox" ? <SandboxView bars={bars} detail={barsDetail} /> : null}
         {tab === "league" ? (
           <SupervisorView
             league={league}

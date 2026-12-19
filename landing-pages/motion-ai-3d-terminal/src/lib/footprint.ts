@@ -33,6 +33,8 @@ export type FootprintCell = {
   price: number;
   buyVolume: number;
   sellVolume: number;
+  /** Volume whose aggressor side could not be established. */
+  unclassifiedVolume: number;
   /** One side is >= 3x the other ("3x diagonal" stack). */
   stacked: boolean;
 };
@@ -123,7 +125,7 @@ export function buildFootprint(trades: FootprintTrade[], options: FootprintOptio
     const price = levelPrice(trade.price, decimals);
     let cell = cells.get(price);
     if (!cell) {
-      cell = { price, buyVolume: 0, sellVolume: 0, stacked: false, unclassified: 0 };
+      cell = { price, buyVolume: 0, sellVolume: 0, unclassifiedVolume: 0, stacked: false, unclassified: 0 };
       cells.set(price, cell);
     }
     const side = trade.side ?? inferAggressorSide(trade.price, mid);
@@ -158,6 +160,7 @@ export function buildFootprint(trades: FootprintTrade[], options: FootprintOptio
         price: cell.price,
         buyVolume: cell.buyVolume,
         sellVolume: cell.sellVolume,
+        unclassifiedVolume: cell.unclassified,
         stacked: isStacked(cell.buyVolume, cell.sellVolume),
       }))
       .sort((a, b) => b.price - a.price);

@@ -69,3 +69,53 @@ Scope: read-only market research. No brokerage, order routing, wallet signing, o
 - No claims that Yahoo is universally live or that Binance supplies metal/equity/FX prices.
 - No fabricated MCX conversion, no random price changes presented as market prices.
 - No public deployment until the repository's licensing, attestation, CI and deployment gates pass.
+
+
+## Free-only rollout profile — verified against the current branch
+
+This section records the free-only configuration requested for the five research groups. It does not grant data rights or turn historical/reference sources into live feeds.
+
+| Market | Existing adapter in this branch | Credential | Honest output boundary |
+| --- | --- | --- | --- |
+| Crypto | `binance-public-crypto` (default) | None for public Spot endpoints | REST price snapshot; no exchange event timestamp, therefore not LIVE. USD aliases map to USDT and must display USDT. |
+| Crypto aggregate | `coingecko-public` (optional separate adapter) | Current adapter sends no key | Aggregated snapshot; subject to public rate limits. A free Demo key is available from CoinGecko, but the current adapter does not yet read it. |
+| Indian equities | `yahoo-india-nse-bse` | None | Unofficial daily historical closes only; incomplete coverage; no intraday/live claims. |
+| US equities | `yahoo-us-equities` | None | Unofficial daily historical closes only; no intraday/live claims. |
+| Forex | `ecb-reference-rates` | None | Daily EUR reference fixings and derived crosses; not executable OTC bid/ask prices. |
+| Commodities | `siftingio-commodities` | `SIFTING_API_KEY` required | Currently gated. The free plan is documented as internal/non-commercial; do not use it for a public/customer-facing terminal without confirming rights. MCX and expiry-specific futures are not mapped. |
+
+### Credentials to configure
+
+**Required for the current free-only baseline: none.** Binance public Spot, the current Yahoo historical adapters and ECB reference rates do not require credentials in this implementation.
+
+**Do not configure `SIFTING_API_KEY` yet.** It is the only credential required by the existing commodity adapter, but the free-plan use boundary is not sufficient evidence for public display or redistribution. Leave it unset so unsupported commodity instruments remain `UNAVAILABLE`.
+
+**Optional future credential:** CoinGecko offers a free Demo API key. The current `CoinGeckoCryptoAdapter` does not send this key; adding support requires a separate code change and tests. Do not paste the key into chat.
+
+**Optional energy research source:** EIA provides free API keys and public-domain U.S. energy datasets, including daily WTI and Brent spot series. EIA is not currently registered in `ADAPTERS`; this is a future adapter task, not an active source. EIA values are daily U.S. reference observations, not MCX futures or intraday executable prices.
+
+### Runtime policy
+
+1. Keep `MARKET_MIND_ATTESTED_DATA_SOURCES` empty until a provider's exact data product, terms, delay, caching and display rights have been reviewed.
+2. Do not add provider keys to `NEXT_PUBLIC_*`, frontend bundles, source files, logs or chat. Backend secrets only.
+3. Keep the existing provider labels and timestamps. Do not convert retrieval time into a market-event timestamp or label daily closes as live.
+4. Preserve `UNAVAILABLE` for missing coverage. In particular, MCX gold/silver/crude futures and live Indian/US equity quotes remain unavailable unless an entitled feed is added.
+5. Do not infer footprint bid/ask volume from OHLCV candles or aggregated snapshots; trade-side classification is a separate data requirement.
+6. The terminal's current `/api/market` route is a separate frontend snapshot path. A healthy backend provider registry does not prove that this route is wired to it. Verify the actual production route before claiming the terminal is populated.
+
+### Free-source references
+
+- Binance public market-data-only endpoints: https://developers.binance.me/en/docs/products/spot/faqs/market_data_only
+- CoinGecko Demo authentication and key handling: https://docs.coingecko.com/demo/reference/authentication
+- EIA API documentation and free key registration: https://www.eia.gov/opendata/documentation.php
+- EIA daily petroleum spot-price series: https://www.eia.gov/opendata/browser/petroleum/pri/spt?series=RWTC
+
+### Acceptance checklist
+
+- [ ] Provider status endpoint reports exact adapter names and credential presence without exposing values.
+- [ ] Each market group returns source, event timestamp, retrieval timestamp, currency/unit and status.
+- [ ] Historical/reference observations never display as LIVE or DELAYED.
+- [ ] Missing instruments return `UNAVAILABLE`, not a generated or stale price.
+- [ ] Rate-limit, timeout, malformed payload and provider outage tests pass.
+- [ ] The production terminal route is verified to consume this normalized read-only data contract.
+- [ ] No broker, account, order, wallet or signing endpoints are added.

@@ -6,8 +6,10 @@ from typing import Any
 from .agent_council import run_agent_council, run_agent_batch
 from .agent_council_review import review_council_outputs
 from .postgres import postgres_readiness
+from .quant_research_source_routes import router as quant_research_source_router
 
 router = APIRouter()
+router.include_router(quant_research_source_router)
 
 
 class AgentCouncilRequest(BaseModel):

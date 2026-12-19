@@ -457,3 +457,65 @@ def test_pinned_license_evidence_recognizes_case_insensitive_license_extensions(
     assert evidence["license_file_found"] is True
     assert evidence["license_file_path"] == "LICENSE.md"
     assert evidence["license_text"] == license_text
+
+
+def test_candidate_review_uses_authenticated_operator_identity(monkeypatch):
+    from app import main
+    from app.main import WorkerMemoryCandidateReviewRequest
+
+    captured = {}
+    monkeypatch.setattr(main.user_auth, "enabled", lambda: True)
+
+    def fake_review(worker_id, memory_id, decision, reviewer, rationale):
+        captured.update({
+            "worker_id": worker_id,
+            "memory_id": memory_id,
+            "decision": decision,
+            "reviewer": reviewer,
+            "rationale": rationale,
+        })
+        return {"status": "recorded"}
+
+    monkeypatch.setattr(main, "review_learning_candidate", fake_review)
+    request = WorkerMemoryCandidateReviewRequest(
+        decision="approved",
+        reviewer="spoofed-request-body-name",
+        rationale="Evidence reviewed.",
+    )
+
+    result = main.review_worker_learning_candidate(
+        "worker_001",
+        "memory_123",
+        request,
+        authorization={"username": "verified.operator", "role": "operator"},
+    )
+
+    assert result == {"status": "recorded"}
+    assert captured["reviewer"] == "verified.operator"
+
+
+def test_candidate_review_marks_local_development_identity_unverified(monkeypatch):
+    from app import main
+    from app.main import WorkerMemoryCandidateReviewRequest
+
+    captured = {}
+    monkeypatch.setattr(main.user_auth, "enabled", lambda: False)
+    monkeypatch.setattr(
+        main,
+        "review_learning_candidate",
+        lambda worker_id, memory_id, decision, reviewer, rationale: captured.update(
+            reviewer=reviewer
+        ) or {"status": "recorded"},
+    )
+    request = WorkerMemoryCandidateReviewRequest(
+        decision="approved",
+        reviewer="spoofed-request-body-name",
+        rationale="Local test.",
+    )
+
+    result = main.review_worker_learning_candidate(
+        "worker_001", "memory_123", request, authorization=None
+    )
+
+    assert result == {"status": "recorded"}
+    assert captured["reviewer"] == "local-development-unverified"

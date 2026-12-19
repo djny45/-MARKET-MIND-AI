@@ -50,7 +50,7 @@ This helper does not retrieve source content. A future retrieval component must 
 
 ## Pinned source intake for review
 
-`prepare_pinned_quant_source_candidate(...)` connects the three-source registry to the existing GitHub pinned extraction and license-evidence modules. It accepts only a registered, enabled source ID, an exact 40-character commit SHA, a repository-relative file path, and a caller-supplied SPDX assertion.
+`prepare_pinned_quant_source_candidate(...)` connects the three-source registry to the existing GitHub pinned extraction and license-evidence modules. It accepts only a registered, enabled source ID, a full hexadecimal 40-character commit SHA, a safe repository-relative documentation path, and a caller-supplied SPDX assertion. Eligible content files are limited to `.md`, `.markdown`, `.rst`, `.txt`, and `.adoc`; absolute paths, traversal segments, and backslash separators are rejected before network access.
 
 The intake retrieves the root-level license evidence at that same commit first. If no recognized root license file is found, it returns `blocked_license_evidence_missing` and does not fetch the requested content file. If evidence exists, it retrieves one bounded UTF-8 text file using the existing 50,000-byte extraction limit and creates the existing provenance-hashed source candidate and human-review checklist.
 

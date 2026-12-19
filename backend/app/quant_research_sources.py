@@ -407,6 +407,10 @@ def prepare_pinned_quant_source_candidate(
         raise ResearchSourceError("A full hexadecimal 40-character pinned commit SHA is required.")
     if not isinstance(file_path, str) or not file_path.strip() or len(file_path) > 500:
         raise ResearchSourceError("file_path must be a non-empty repository-relative documentation path.")
+    if not isinstance(license_spdx, str) or license_spdx.strip() not in {
+        "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "MPL-2.0"
+    }:
+        raise ResearchSourceError("license_spdx must be an allowed SPDX assertion before source retrieval.")
     normalized_path = file_path.strip()
     if (normalized_path.startswith("/") or "\\" in normalized_path
             or any(part in {"", ".", ".."} for part in normalized_path.split("/"))):
@@ -442,11 +446,13 @@ def prepare_pinned_quant_source_candidate(
         candidate = fetch_pinned_text_candidate(
             repository_url=repository_url,
             commit_sha=commit_sha,
-            file_path=file_path,
-            license_spdx=license_spdx,
+            file_path=normalized_path,
+            license_spdx=license_spdx.strip(),
             source_kind="documentation",
         )
         review = build_license_review_checklist(candidate, license_evidence)
+        if review.get("evidence_match") is not True:
+            raise ResearchSourceError("Pinned license evidence did not match the retrieved source candidate.")
     except (TypeError, ValueError, RuntimeError) as exc:
         raise ResearchSourceError(f"Pinned quant source intake failed: {exc}") from exc
 

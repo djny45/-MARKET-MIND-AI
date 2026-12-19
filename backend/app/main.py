@@ -1656,11 +1656,23 @@ def get_worker_improvement_proposals(worker_id: str, limit: int = 50):
 @app.post("/api/workers/{worker_id}/improvement-proposals/{proposal_memory_id}/review")
 def review_worker_improvement_proposal(
  worker_id: str, proposal_memory_id: str, request: ImprovementProposalReviewRequest,
+ authorization: Any = Depends(require_user_role("operator")),
 ):
- """Record a staging-only human review; never changes code or deploys."""
+ """Record a staging-only human review; never changes code or deploys.
+
+ Authenticated mode binds the audit label to the operator principal. Local
+ development is explicitly marked unverified; request-body reviewer labels
+ are never trusted.
+ """
  try:
+  if user_auth.enabled():
+   reviewer = authorization.get("username") if isinstance(authorization, dict) else None
+   if not isinstance(reviewer, str) or not reviewer.strip():
+    raise HTTPException(status_code=403, detail="Authenticated reviewer identity is unavailable.")
+  else:
+   reviewer = "local-development-unverified"
   return review_improvement_proposal(
-   worker_id, proposal_memory_id, request.decision, request.reviewer, request.rationale,
+   worker_id, proposal_memory_id, request.decision, reviewer, request.rationale,
   )
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc

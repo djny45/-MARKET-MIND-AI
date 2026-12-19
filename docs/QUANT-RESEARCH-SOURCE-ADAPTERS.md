@@ -46,3 +46,12 @@ The helper runs the existing exact-excerpt citation audit, deterministic researc
 Only a fully traceable result is appended as a `research_quality_learning_candidate` with `review_required=true`. It remains pending human review and is stored with partial quality status. Existing append-only review events govern its review status. Approval labels the candidate only; it does not train a model, activate a strategy, deploy code, or enable broker execution.
 
 This helper does not retrieve source content. A future retrieval component must independently enforce source allowlisting, file-level license review, bounded content size, provenance, and safe non-execution before supplying source text.
+
+
+## Pinned source intake for review
+
+`prepare_pinned_quant_source_candidate(...)` connects the three-source registry to the existing GitHub pinned extraction and license-evidence modules. It accepts only a registered, enabled source ID, an exact 40-character commit SHA, a repository-relative file path, and a caller-supplied SPDX assertion.
+
+The intake retrieves the root-level license evidence at that same commit first. If no recognized root license file is found, it returns `blocked_license_evidence_missing` and does not fetch the requested content file. If evidence exists, it retrieves one bounded UTF-8 text file using the existing 50,000-byte extraction limit and creates the existing provenance-hashed source candidate and human-review checklist.
+
+The SPDX value remains explicitly a caller assertion. Matching license-file evidence does not establish legal compatibility, file-level licensing, or permission to reuse. The candidate remains pending human review; automatic copying, execution, model training, and strategy activation remain disabled. This helper is a service-layer integration and does not add an unauthenticated HTTP fetch endpoint.

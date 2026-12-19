@@ -519,3 +519,60 @@ def test_candidate_review_marks_local_development_identity_unverified(monkeypatc
 
     assert result == {"status": "recorded"}
     assert captured["reviewer"] == "local-development-unverified"
+
+
+def test_improvement_proposal_review_uses_authenticated_operator_identity(monkeypatch):
+    from app import main
+    from app.main import ImprovementProposalReviewRequest
+
+    captured = {}
+    monkeypatch.setattr(main.user_auth, "enabled", lambda: True)
+    monkeypatch.setattr(
+        main,
+        "review_improvement_proposal",
+        lambda worker_id, proposal_id, decision, reviewer, rationale: captured.update(
+            reviewer=reviewer
+        ) or {"status": "recorded"},
+    )
+    request = ImprovementProposalReviewRequest(
+        decision="approved_for_staging",
+        reviewer="spoofed-request-body-name",
+        rationale="Reviewed.",
+    )
+
+    result = main.review_worker_improvement_proposal(
+        "worker_001",
+        "proposal_123",
+        request,
+        authorization={"username": "verified.operator", "role": "operator"},
+    )
+
+    assert result == {"status": "recorded"}
+    assert captured["reviewer"] == "verified.operator"
+
+
+def test_improvement_proposal_review_marks_local_development_unverified(monkeypatch):
+    from app import main
+    from app.main import ImprovementProposalReviewRequest
+
+    captured = {}
+    monkeypatch.setattr(main.user_auth, "enabled", lambda: False)
+    monkeypatch.setattr(
+        main,
+        "review_improvement_proposal",
+        lambda worker_id, proposal_id, decision, reviewer, rationale: captured.update(
+            reviewer=reviewer
+        ) or {"status": "recorded"},
+    )
+    request = ImprovementProposalReviewRequest(
+        decision="approved_for_staging",
+        reviewer="spoofed-request-body-name",
+        rationale="Local test.",
+    )
+
+    result = main.review_worker_improvement_proposal(
+        "worker_001", "proposal_123", request, authorization=None
+    )
+
+    assert result == {"status": "recorded"}
+    assert captured["reviewer"] == "local-development-unverified"

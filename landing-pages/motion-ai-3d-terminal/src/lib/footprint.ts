@@ -125,7 +125,7 @@ export function buildFootprint(trades: FootprintTrade[], options: FootprintOptio
     const price = levelPrice(trade.price, decimals);
     let cell = cells.get(price);
     if (!cell) {
-      cell = { price, buyVolume: 0, sellVolume: 0, stacked: false, unclassified: 0 };
+      cell = { price, buyVolume: 0, sellVolume: 0, unclassifiedVolume: 0, stacked: false, unclassified: 0 };
       cells.set(price, cell);
     }
     const side = trade.side ?? inferAggressorSide(trade.price, mid);

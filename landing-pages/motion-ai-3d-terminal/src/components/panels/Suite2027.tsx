@@ -527,7 +527,7 @@ function ChatView({
     return () => { cancelled = true; };
   }, []);
 
-  const ask = (question: string) => {
+  const ask = async (question: string) => {
     const text = question.trim();
     if (!text) return;
     if (!isTradingRelated(text)) {
@@ -580,7 +580,28 @@ function ChatView({
       default:
         reply = buildUnknownResponse();
     }
-    setLines((prev) => [...prev, { role: "user", text, provenance: "" }, { role: "council", text: reply.text, provenance: reply.provenance }]);
+    setLines((prev) => [...prev, { role: "user", text, provenance: "" }, { role: "council", text: "Connecting to shared research core...", provenance: "provider request" }]);
+    try {
+      const base = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ?? "";
+      const response = await fetch(base + "/api/intelligence-core/synthesize", {
+        method: "POST", cache: "no-store",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ research: {
+          research_type: "trading_research_chat", question: text, selected_symbol: selectedSymbol,
+          market_context: { quotes, order_book: book, bars: bars.slice(-120) },
+          agent_context: "Trading and financial-market research only. Use supplied context as the only source of current market facts. Never invent prices, data or citations. Separate observations, calculations, interpretations and unknowns. Provide educational explanations only, not personalized financial advice, direct buy/sell instructions, price targets or broker execution. Research only; no orders."
+        } })
+      });
+      const data = await response.json().catch(() => null) as { status?: string; provider?: string; summary?: string | null; reason?: string } | null;
+      if (response.ok && data?.status === "completed" && typeof data.summary === "string" && data.summary.trim()) {
+        setLines((prev) => [...prev.slice(0, -1), { role: "council", text: data.summary!.trim(), provenance: "shared intelligence core · " + (data.provider ?? "provider") }]);
+        return;
+      }
+      const reason = data?.reason ?? "AI provider not configured or unavailable";
+      setLines((prev) => [...prev.slice(0, -1), { role: "council", text: reply.text, provenance: reply.provenance + " · deterministic fallback · " + reason }]);
+    } catch {
+      setLines((prev) => [...prev.slice(0, -1), { role: "council", text: reply.text, provenance: reply.provenance + " · deterministic fallback · shared core unavailable" }]);
+    }
   };
 
   return (

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -402,8 +403,16 @@ def prepare_pinned_quant_source_candidate(
 
     if not isinstance(source_id, str) or source_id not in _ALLOWED_IDS:
         raise ResearchSourceError("Source ID is not in the quant research allowlist.")
-    if not isinstance(commit_sha, str) or len(commit_sha) != 40:
-        raise ResearchSourceError("A full pinned 40-character commit SHA is required.")
+    if not isinstance(commit_sha, str) or re.fullmatch(r"[0-9a-fA-F]{40}", commit_sha) is None:
+        raise ResearchSourceError("A full hexadecimal 40-character pinned commit SHA is required.")
+    if not isinstance(file_path, str) or not file_path.strip() or len(file_path) > 500:
+        raise ResearchSourceError("file_path must be a non-empty repository-relative documentation path.")
+    normalized_path = file_path.strip()
+    if (normalized_path.startswith("/") or "\\" in normalized_path
+            or any(part in {"", ".", ".."} for part in normalized_path.split("/"))):
+        raise ResearchSourceError("file_path must be a safe repository-relative path.")
+    if not normalized_path.lower().endswith((".md", ".markdown", ".rst", ".txt", ".adoc")):
+        raise ResearchSourceError("Only documentation text files (.md, .markdown, .rst, .txt, .adoc) are eligible for this intake.")
 
     registry = load_source_registry(path)
     source = next(item for item in registry["sources"] if item["id"] == source_id)

@@ -1941,7 +1941,11 @@ def record_open_source_license_review(worker_id: str, request: OpenSourceLicense
    "candidate_id": candidate.get("candidate_id"),
    "repository_url": candidate.get("repository_url"),
    "commit_sha": candidate.get("commit_sha"),
-   "reviewer": request.reviewer.strip(),
+   "reviewer": (
+   authorization.get("username")
+   if user_auth.enabled() and isinstance(authorization, dict)
+   else "local-development-unverified"
+  ),
    "reviewer_identity_verified": False,
    "disposition": request.disposition,
    "review_note": request.review_note,
@@ -2326,7 +2330,8 @@ def analytical_agent_update_proposal(worker_id: str, request: AgentUpdateProposa
 
 @app.post("/api/analytical-agents/{worker_id}/update-proposals/{proposal_id}/review")
 def analytical_agent_review_update_proposal(
- worker_id: str, proposal_id: str, request: AgentProposalReviewRequest
+ worker_id: str, proposal_id: str, request: AgentProposalReviewRequest,
+ authorization: Any = Depends(require_user_role("operator")),
 ):
  """Append a human review decision; this records evidence and never applies changes."""
  try:
@@ -2359,8 +2364,10 @@ def analytical_agent_review_update_proposal(
   "applied": False,
   "auto_apply": False,
  }
- if not review["reviewer"] or not review["review_note"] or not review["rollback_plan"]:
-  raise HTTPException(status_code=422, detail="reviewer, note, and rollback plan must be non-empty")
+ if not isinstance(review["reviewer"], str) or not review["reviewer"].strip():
+  raise HTTPException(status_code=403, detail="Authenticated reviewer identity is unavailable.")
+ if not review["review_note"] or not review["rollback_plan"]:
+  raise HTTPException(status_code=422, detail="review note and rollback plan must be non-empty")
  try:
   record = append_memory(
    worker_id, "validation_result", {"proposal_review": review},
@@ -3468,17 +3475,24 @@ def prepare_research_synthesis_review(request: ResearchQualityEvaluationRequest)
 
 
 @app.post("/api/research/synthesis/review")
-def review_research_synthesis(request: SynthesisReviewRequest):
+def review_research_synthesis(
+ request: SynthesisReviewRequest,
+ authorization: Any = Depends(require_user_role("operator")),
+):
  """Record a human review decision for an untrusted synthesis draft.
 
- This prototype endpoint is stateless and must remain behind trusted local access;
- authentication/authorization is required before public deployment.
+ Authenticated mode binds reviewer attribution to the operator principal;
+ local development is explicitly marked unverified.
  """
  try:
   review = build_synthesis_review(
    draft=request.draft, claims=request.claims,
    source_registry=request.source_registry, decision=request.decision,
-   reviewer=request.reviewer, review_note=request.review_note,
+   reviewer=(
+    authorization.get("username")
+    if user_auth.enabled() and isinstance(authorization, dict)
+    else "local-development-unverified"
+   ), review_note=request.review_note,
   )
   if request.claim_review_checklist is not None:
    submitted = request.claim_review_checklist

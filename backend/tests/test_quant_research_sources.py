@@ -347,3 +347,42 @@ def test_pinned_source_intake_rejects_unregistered_source_before_fetch(monkeypat
             file_path="README.md",
             license_spdx="MIT",
         )
+
+
+def test_pinned_source_intake_rejects_non_hex_commit_before_fetch(monkeypatch):
+    from app.quant_research_sources import ResearchSourceError, prepare_pinned_quant_source_candidate
+
+    def must_not_fetch(**kwargs):
+        raise AssertionError("invalid commit SHA must be rejected before network access")
+
+    monkeypatch.setattr("app.github_license_evidence.fetch_pinned_license_evidence", must_not_fetch)
+    with pytest.raises(ResearchSourceError, match="hexadecimal"):
+        prepare_pinned_quant_source_candidate(
+            source_id="orderbook_reference",
+            commit_sha="z" * 40,
+            file_path="README.md",
+            license_spdx="MIT",
+        )
+
+
+@pytest.mark.parametrize("file_path", [
+    "../README.md",
+    "/README.md",
+    "docs\\\\README.md",
+    "src/strategy.py",
+    "not-a-doc",
+])
+def test_pinned_source_intake_rejects_unsafe_or_non_documentation_paths_before_fetch(monkeypatch, file_path):
+    from app.quant_research_sources import ResearchSourceError, prepare_pinned_quant_source_candidate
+
+    def must_not_fetch(**kwargs):
+        raise AssertionError("invalid documentation path must be rejected before network access")
+
+    monkeypatch.setattr("app.github_license_evidence.fetch_pinned_license_evidence", must_not_fetch)
+    with pytest.raises(ResearchSourceError):
+        prepare_pinned_quant_source_candidate(
+            source_id="orderbook_reference",
+            commit_sha="a" * 40,
+            file_path=file_path,
+            license_spdx="MIT",
+        )

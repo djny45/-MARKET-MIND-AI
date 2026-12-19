@@ -12,8 +12,8 @@ from urllib.parse import quote
 from .github_pinned_extraction import _get_json, _REPO, _SHA, _API
 
 _LICENSE_NAMES = {
-    "LICENSE", "LICENSE.md", "LICENSE.txt", "LICENSE.rst",
-    "COPYING", "COPYING.md", "COPYING.txt",
+    "LICENSE", "LICENSE.MD", "LICENSE.TXT", "LICENSE.RST",
+    "COPYING", "COPYING.MD", "COPYING.TXT",
 }
 _MAX_LICENSE_BYTES = 30_000
 

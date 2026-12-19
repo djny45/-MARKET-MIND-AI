@@ -386,3 +386,52 @@ def test_pinned_source_intake_rejects_unsafe_or_non_documentation_paths_before_f
             file_path=file_path,
             license_spdx="MIT",
         )
+
+
+def test_pinned_source_intake_rejects_disallowed_spdx_before_fetch(monkeypatch):
+    from app.quant_research_sources import ResearchSourceError, prepare_pinned_quant_source_candidate
+
+    def must_not_fetch(**kwargs):
+        raise AssertionError("disallowed SPDX assertion must be rejected before network access")
+
+    monkeypatch.setattr("app.github_license_evidence.fetch_pinned_license_evidence", must_not_fetch)
+    with pytest.raises(ResearchSourceError, match="allowed SPDX"):
+        prepare_pinned_quant_source_candidate(
+            source_id="orderbook_reference",
+            commit_sha="a" * 40,
+            file_path="README.md",
+            license_spdx="GPL-3.0",
+        )
+
+
+def test_pinned_source_intake_blocks_mismatched_license_evidence(monkeypatch):
+    from app.quant_research_sources import ResearchSourceError, prepare_pinned_quant_source_candidate
+
+    monkeypatch.setattr("app.github_license_evidence.fetch_pinned_license_evidence", lambda **kwargs: {
+        "repository_url": "https://github.com/unrelated/repo",
+        "commit_sha": "b" * 40,
+        "license_file_found": True,
+        "license_file_sha256": "a" * 64,
+        "license_text": "MIT License",
+        "license_evidence_status": "license_file_found_pending_human_review",
+    })
+    monkeypatch.setattr("app.github_pinned_extraction.fetch_pinned_text_candidate", lambda **kwargs: {
+        "candidate_id": "candidate-1",
+        "repository_url": kwargs["repository_url"],
+        "commit_sha": kwargs["commit_sha"],
+        "file_path": kwargs["file_path"],
+        "license_spdx": kwargs["license_spdx"],
+        "content": "bounded documentation",
+        "content_sha256": "b" * 64,
+    })
+    monkeypatch.setattr("app.open_source_license_review.build_license_review_checklist", lambda *args: {
+        "evidence_match": False,
+        "review_status": "pending_human_review",
+    })
+    with pytest.raises(ResearchSourceError, match="did not match"):
+        prepare_pinned_quant_source_candidate(
+            source_id="orderbook_reference",
+            commit_sha="a" * 40,
+            file_path="README.md",
+            license_spdx="MIT",
+        )

@@ -102,9 +102,9 @@ test("aggressor side is inferred from trade price vs ladder mid when missing", (
   assert.equal(analysis.buckets[0].sellVolume, 2);
   // The at-mid print stays unclassified — never attributed to a side.
   assert.equal(analysis.buckets[0].unclassifiedVolume, 7);
-  assert.equal(analysis.buckets[0].cells[0].unclassifiedVolume, 0);
-  assert.equal(analysis.buckets[0].cells[1].unclassifiedVolume, 0);
-  assert.equal(analysis.buckets[0].cells[2].unclassifiedVolume, 7);
+  assert.equal(analysis.buckets[0].cells.find((cell) => cell.price === 100.1).unclassifiedVolume, 0);
+  assert.equal(analysis.buckets[0].cells.find((cell) => cell.price === 99.9).unclassifiedVolume, 0);
+  assert.equal(analysis.buckets[0].cells.find((cell) => cell.price === 100).unclassifiedVolume, 7);
   assert.equal(analysis.unclassifiedVolume, 7);
   assert.equal(analysis.buckets[0].delta, -1);
 });

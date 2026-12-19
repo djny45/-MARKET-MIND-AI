@@ -30,6 +30,7 @@ This register records upstream projects evaluated for MARKET-MIND-AI. A reposito
 
 - Evaluate OpenAlgo Charts in a disposable integration branch against the current Lightweight Charts implementation, focusing on footprint/market-profile analysis only.
 - Compare its footprint calculations with `src/lib/footprint.ts` using deterministic fixtures, including unknown aggressor volume, price-level rounding, time-bucket boundaries, POC and delta.
+- Preserve the host engine's per-price `unclassifiedVolume`; OpenAlgo's `computeFootprint`/`FootprintAggregator` contract accepts only classified `bid`/`ask` prints, so unknown aggressor volume must not be coerced into either side during adaptation.
 - Keep the existing implementation unless the upstream package demonstrates measurable correctness or maintenance benefits.
 - Only after parity and compatibility checks, add a pinned dependency and a small adapter; keep the existing chart and fallback path intact.
 
@@ -39,3 +40,10 @@ This register records upstream projects evaluated for MARKET-MIND-AI. A reposito
 - Its optional widget/trade surface is deliberately excluded from this project's scope.
 - Vela's upstream repository and Apache-2.0 LICENSE were inspected; it remains an alternative, not an additional runtime dependency.
 - Links above point to upstream source repositories. Re-check licences and current versions at the time of implementation.
+
+## Footprint compatibility findings
+
+- The current host engine now exposes unclassified volume on each price cell as well as each time bucket. Directional buy/sell totals, delta and CVD remain based only on classified volume; unclassified volume is reported separately.
+- OpenAlgo's documented footprint input uses `side: 'bid'` for an aggressive seller and `side: 'ask'` for an aggressive buyer. This is the inverse naming convention of the host's `sell`/`buy` values and requires an explicit, tested adapter mapping.
+- OpenAlgo documents that footprint/order flow requires trade-by-trade prints with defensible aggressor classification; OHLCV bars or last-traded-price alone are insufficient. The host's mid-price fallback is an approximation and must remain explicitly labelled as inferred, not provider-classified.
+- No package dependency or chart-renderer migration has been made. The current PR changes only the host footprint data model and regression tests; integration remains gated on package-level parity tests and CI.

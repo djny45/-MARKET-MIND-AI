@@ -2356,7 +2356,11 @@ def analytical_agent_review_update_proposal(
     sort_keys=True, ensure_ascii=False
    ).encode("utf-8")
   ).hexdigest(),
-  "reviewer": request.reviewer.strip(),
+  "reviewer": (
+   authorization.get("username")
+   if user_auth.enabled() and isinstance(authorization, dict)
+   else "local-development-unverified"
+  ),
   "decision": request.decision,
   "review_note": request.review_note.strip(),
   "tests_checked": request.tests_checked,

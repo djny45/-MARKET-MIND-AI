@@ -637,3 +637,80 @@ def test_synthesis_review_marks_local_development_identity_unverified(monkeypatc
 
     assert result["saved"]["status"] == "reviewed"
     assert captured["reviewer"] == "local-development-unverified"
+
+
+def test_analytical_agent_proposal_review_uses_authenticated_operator_identity(monkeypatch):
+    from app import main
+    from app.main import AgentProposalReviewRequest
+
+    captured = {}
+    monkeypatch.setattr(main.user_auth, "enabled", lambda: True)
+    monkeypatch.setattr(
+        main, "read_memory",
+        lambda worker_id, memory_type, limit: {
+            "memory": [{
+                "memory_id": "proposal_123",
+                "created_at": "2026-12-19T00:00:00Z",
+                "content": {"update_proposal": {"title": "Test proposal"}},
+            }]
+        },
+    )
+    monkeypatch.setattr(
+        main, "append_memory",
+        lambda worker_id, memory_type, content, source_refs, quality_status: (
+            captured.update(content=content) or {"memory_id": "review_456"}
+        ),
+    )
+    request = AgentProposalReviewRequest(
+        reviewer="spoofed-request-body-name",
+        decision="reject",
+        review_note="Evidence is insufficient.",
+        tests_checked=False,
+        rollback_plan="No change was applied.",
+    )
+
+    result = main.analytical_agent_review_update_proposal(
+        "worker_001", "proposal_123", request,
+        authorization={"username": "verified.operator", "role": "operator"},
+    )
+
+    assert result["review"]["reviewer"] == "verified.operator"
+    assert captured["content"]["proposal_review"]["reviewer"] == "verified.operator"
+    assert result["applied"] is False
+
+
+def test_analytical_agent_proposal_review_marks_local_development_unverified(monkeypatch):
+    from app import main
+    from app.main import AgentProposalReviewRequest
+
+    monkeypatch.setattr(main.user_auth, "enabled", lambda: False)
+    monkeypatch.setattr(
+        main, "read_memory",
+        lambda worker_id, memory_type, limit: {
+            "memory": [{
+                "memory_id": "proposal_123",
+                "created_at": "2026-12-19T00:00:00Z",
+                "content": {"update_proposal": {"title": "Test proposal"}},
+            }]
+        },
+    )
+    monkeypatch.setattr(
+        main, "append_memory",
+        lambda worker_id, memory_type, content, source_refs, quality_status: {
+            "memory_id": "review_456"
+        },
+    )
+    request = AgentProposalReviewRequest(
+        reviewer="spoofed-request-body-name",
+        decision="reject",
+        review_note="Local test.",
+        tests_checked=False,
+        rollback_plan="No change was applied.",
+    )
+
+    result = main.analytical_agent_review_update_proposal(
+        "worker_001", "proposal_123", request, authorization=None
+    )
+
+    assert result["review"]["reviewer"] == "local-development-unverified"
+    assert result["applied"] is False

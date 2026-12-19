@@ -235,6 +235,7 @@ function FootprintView({ symbol, mid, trades }: { symbol: string; mid: number | 
                   <span style={{ color: UP }}>{cell.buyVolume.toFixed(3)}</span>
                   <span className="text-muted/70">×</span>
                   <span style={{ color: DOWN }}>{cell.sellVolume.toFixed(3)}</span>
+                  <span className="text-muted/70" title="Volume without a defensible aggressor-side classification">u {cell.unclassifiedVolume.toFixed(3)}</span>
                 </div>
               ))}
               {bucket.cells.length > 10 ? (

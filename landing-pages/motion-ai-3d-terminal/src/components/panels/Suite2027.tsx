@@ -39,6 +39,7 @@ import {
 } from "@/lib/supervisor";
 import {
   parseCouncilIntent,
+  isTradingRelated,
   findQuote,
   buildPriceResponse,
   buildBookSummary,
@@ -529,6 +530,13 @@ function ChatView({
   const ask = (question: string) => {
     const text = question.trim();
     if (!text) return;
+    if (!isTradingRelated(text)) {
+      setLines((prev) => [...prev,
+        { role: "user", text, provenance: "" },
+        { role: "council", text: "I am the MARKET-MIND trading research agent. I only discuss financial markets, trading, price action, technical indicators, order flow, liquidity, volume, volatility, strategies and market-data research.", provenance: "scope policy · trading and market research only" },
+      ]);
+      return;
+    }
     const intent = parseCouncilIntent(text, symbols);
     let reply: { text: string; provenance: string };
     switch (intent.kind) {
@@ -580,7 +588,7 @@ function ChatView({
       <div className="mb-2 flex-1 overflow-y-auto rounded-sm border border-line/50 px-2 py-1">
         {lines.length === 0 ? (
           <p className="m-0 font-mono text-[10px] text-muted">
-            Ask the council about a verified quote, an order book, the heatmap, a backtest, or the methods the desk uses. Try “price of BTCUSD”, “backtest worker_007 on BTCUSD”, “what methodology is behind the backtest”.
+            Trading research only. Ask about a verified quote, order flow, footprint, heatmap, technical indicators, liquidity or a backtest. Try “price of BTCUSD”, “show ETHUSD order book”, or “backtest worker_007 on BTCUSD”.
           </p>
         ) : (
           lines.map((line, i) => (
@@ -603,14 +611,14 @@ function ChatView({
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="ask the council — deterministic answers from verified data"
+          placeholder="Ask about markets, price action, indicators or order flow…"
           className="flex-1 rounded-sm border border-line/70 bg-transparent px-2 py-1 font-mono text-[10px] text-foreground placeholder:text-muted/60"
           aria-label="Ask the council"
         />
         <button type="submit" className="rounded-sm border border-line/70 px-2 py-1 font-mono text-[9px] uppercase" style={{ color: AMBER }}>ask</button>
       </form>
       <p className="mt-1.5 mb-0 font-mono text-[8.5px] uppercase tracking-[0.1em] text-muted">
-        deterministic research answers · no LLM · every reply carries its provenance footer
+        market research assistant · verified data only · every reply carries its provenance footer
       </p>
     </div>
   );

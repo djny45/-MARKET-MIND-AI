@@ -379,3 +379,81 @@ def validate_and_record_quant_research_result(
         "human_review_required": True,
         "model_training_or_strategy_activation": False,
     }
+
+
+def prepare_pinned_quant_source_candidate(
+    *,
+    source_id: str,
+    commit_sha: str,
+    file_path: str,
+    license_spdx: str,
+    path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Retrieve one allowlisted, commit-pinned text file for human license review.
+
+    The caller-supplied SPDX value is an assertion, not verified evidence. A
+    matching pinned root license file must be retrieved before the text file.
+    The resulting candidate is never auto-approved, copied into runtime code,
+    or executed.
+    """
+    from .github_license_evidence import fetch_pinned_license_evidence
+    from .github_pinned_extraction import fetch_pinned_text_candidate
+    from .open_source_license_review import build_license_review_checklist
+
+    if not isinstance(source_id, str) or source_id not in _ALLOWED_IDS:
+        raise ResearchSourceError("Source ID is not in the quant research allowlist.")
+    if not isinstance(commit_sha, str) or len(commit_sha) != 40:
+        raise ResearchSourceError("A full pinned 40-character commit SHA is required.")
+
+    registry = load_source_registry(path)
+    source = next(item for item in registry["sources"] if item["id"] == source_id)
+    if not source.get("enabled", False):
+        raise ResearchSourceError(f"Research source is disabled: {source_id}")
+    repository_url = source.get("repository")
+    if not isinstance(repository_url, str):
+        raise ResearchSourceError("Registered source repository URL is invalid.")
+
+    try:
+        license_evidence = fetch_pinned_license_evidence(
+            repository_url=repository_url, commit_sha=commit_sha
+        )
+        if license_evidence.get("license_file_found") is not True:
+            return {
+                "status": "blocked_license_evidence_missing",
+                "source_id": source_id,
+                "repository_url": repository_url,
+                "commit_sha": commit_sha.lower(),
+                "license_evidence": license_evidence,
+                "content_fetched": False,
+                "reuse_approved": False,
+                "execution_allowed": False,
+                "human_review_required": True,
+            }
+
+        candidate = fetch_pinned_text_candidate(
+            repository_url=repository_url,
+            commit_sha=commit_sha,
+            file_path=file_path,
+            license_spdx=license_spdx,
+            source_kind="documentation",
+        )
+        review = build_license_review_checklist(candidate, license_evidence)
+    except (TypeError, ValueError, RuntimeError) as exc:
+        raise ResearchSourceError(f"Pinned quant source intake failed: {exc}") from exc
+
+    return {
+        "status": "candidate_pending_human_review",
+        "source_id": source_id,
+        "candidate": candidate,
+        "license_evidence": license_evidence,
+        "license_review": review,
+        "content_fetched": True,
+        "content_digest": candidate["content_sha256"],
+        "commit_sha": candidate["commit_sha"],
+        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "reuse_approved": False,
+        "automatic_copy_allowed": False,
+        "execution_allowed": False,
+        "human_review_required": True,
+        "note": "Pinned text and root license evidence were retrieved for review only. The SPDX value remains a caller assertion; no license compatibility or reuse permission was determined.",
+    }

@@ -1762,12 +1762,21 @@ def get_worker_learning_candidates(worker_id: str, limit: int = 50):
 def review_worker_learning_candidate(worker_id: str, memory_id: str, request: WorkerMemoryCandidateReviewRequest, authorization: Any = Depends(require_user_role("operator"))):
  """Append an operator review event for a metrics-only research learning candidate.
 
+ When per-user authentication is enabled, the audit reviewer is derived from the
+ authenticated operator principal; the request-body label is never trusted.
+ Local development without user authentication is explicitly marked unverified.
  This labels a candidate for human/operator workflow only; it does not train a model,
  alter strategy, or automatically inject approved content into agent instructions.
  """
  try:
+  if user_auth.enabled():
+   reviewer = authorization.get("username") if isinstance(authorization, dict) else None
+   if not isinstance(reviewer, str) or not reviewer.strip():
+    raise HTTPException(status_code=403, detail="Authenticated reviewer identity is unavailable.")
+  else:
+   reviewer = "local-development-unverified"
   return review_learning_candidate(
-   worker_id, memory_id, request.decision, request.reviewer, request.rationale,
+   worker_id, memory_id, request.decision, reviewer, request.rationale,
   )
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -56,5 +56,50 @@ check("terminal summary", "/api/terminal/four-market/summary")
 check("terminal providers", "/api/terminal/providers")
 check("providers status", "/api/providers/status")
 
+# Full five-market read-only contract: check provenance fields and fail-closed
+# semantics, without requiring provider credentials or asserting live coverage.
+response = client.get(
+    "/api/terminal/five-market?markets=us,india,forex,crypto,commodities&refresh=true"
+)
+assert response.status_code == 200, response.text[:300]
+board = response.json()
+expected_groups = {"us", "india", "forex", "crypto", "commodities"}
+actual_groups = {market.get("market_group") for market in board.get("markets", [])}
+assert actual_groups == expected_groups, (expected_groups, actual_groups)
+assert board.get("execution") == {
+    "paper_trading": False, "broker_execution": False, "real_money": False,
+}
+allowed_statuses = {"LIVE", "DELAYED", "HISTORICAL", "SYNTHETIC", "UNAVAILABLE"}
+required_quote_fields = {
+    "symbol", "source", "timestamp", "retrieved_at", "status", "quote_type",
+}
+for market in board["markets"]:
+    for quote in market.get("quotes", []):
+        assert required_quote_fields.issubset(quote), (
+            market["market_group"], required_quote_fields - set(quote)
+        )
+        assert quote["status"] in allowed_statuses, quote
+        if quote["status"] == "UNAVAILABLE":
+            assert quote.get("reason"), quote
+            assert quote.get("last") is None, quote
+
+provider_response = client.get("/api/terminal/providers")
+assert provider_response.status_code == 200, provider_response.text[:300]
+provider_body = provider_response.json()
+assert provider_body["providers"].get("credentials_exposed") is False
+assert provider_body.get("execution") == {
+    "paper_trading": False, "broker_execution": False, "real_money": False,
+}
+results["five_market_readonly_contract"] = {
+    "path": "/api/terminal/five-market?markets=us,india,forex,crypto,commodities&refresh=true",
+    "status": response.status_code,
+    "market_groups": sorted(actual_groups),
+    "quote_count": sum(len(market.get("quotes", [])) for market in board["markets"]),
+    "usable_count": board.get("totals", {}).get("usable"),
+    "unavailable_count": board.get("totals", {}).get("unavailable"),
+    "assertions": "passed",
+}
+print("five-market read-only contract: PASS (coverage may correctly be UNAVAILABLE)")
+
 with open("/tmp/opencode/api-validation.json", "w", encoding="utf-8") as handle:
     json.dump(results, handle, indent=2)

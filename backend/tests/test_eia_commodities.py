@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
 from app.market_data import DataStatus
-from app.provider_adapters import ADAPTERS, adapter_manifest, quotes_for_instruments
+from app.provider_adapters import ADAPTERS, ProviderError, adapter_manifest, quotes_for_instruments
 from app.eia_commodities import EiaSpotPriceAdapter
 
 class EiaSpotPriceAdapterTests(unittest.TestCase):
@@ -77,8 +77,11 @@ class EiaSpotPriceAdapterTests(unittest.TestCase):
         payload={"response":{"data":[{
             "series":"RWTC","period":"2026-12-17","value":"83.67"
         }]}}
+        # quotes_for_instruments() fetches through the registered adapter,
+        # not through the standalone self.adapter instance used by the direct
+        # contract tests. Patch the registry transport to keep this offline.
         with patch.dict(os.environ,{"EIA_API_KEY":"unit-test-secret"}), patch.object(
-            self.adapter,"_get_json",return_value=payload
+            ADAPTERS["commodities"],"_get_json",return_value=payload
         ):
             quote=quotes_for_instruments([{
                 "symbol":"WTI","name":"WTI Crude Oil Reference",
@@ -88,6 +91,36 @@ class EiaSpotPriceAdapterTests(unittest.TestCase):
         self.assertEqual(quote.status,DataStatus.HISTORICAL)
         self.assertEqual(quote.price_unit,"USD per barrel")
         self.assertEqual(quote.benchmark,"WTI Cushing daily spot")
+
+    def test_normalized_pipeline_fails_closed_when_registry_fetch_fails(self):
+        instrument=[{
+            "symbol":"WTI","name":"WTI Crude Oil Reference",
+            "market_group":"commodities","market":"commodities",
+            "venue":"EIA daily spot","currency":"USD",
+        }]
+        with patch.dict(os.environ,{"EIA_API_KEY":"unit-test-secret"}), patch.object(
+            ADAPTERS["commodities"],"_get_json",
+            side_effect=ProviderError("eia-daily-crude-spot returned HTTP 503"),
+        ):
+            quote=quotes_for_instruments(instrument)[0]
+        self.assertEqual(quote.status,DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
+        self.assertIn("HTTP 503",quote.reason)
+        self.assertNotIn("unit-test-secret",quote.reason)
+
+    def test_normalized_pipeline_fails_closed_without_api_key(self):
+        instrument=[{
+            "symbol":"BRENT","name":"Europe Brent Reference",
+            "market_group":"commodities","market":"commodities",
+            "venue":"EIA daily spot","currency":"USD",
+        }]
+        with patch.dict(os.environ,{},clear=True), patch.object(
+            ADAPTERS["commodities"],"_get_json",side_effect=AssertionError("must not fetch")
+        ):
+            quote=quotes_for_instruments(instrument)[0]
+        self.assertEqual(quote.status,DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
+        self.assertIn("EIA_API_KEY",quote.reason)
 
     def test_registry_and_manifest_use_eia_for_commodities(self):
         self.assertEqual(ADAPTERS["commodities"].capability.name,"eia-daily-crude-spot")

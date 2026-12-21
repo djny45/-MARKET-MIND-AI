@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
 from app.market_data import DataStatus
-from app.provider_adapters import ADAPTERS, adapter_manifest
+from app.provider_adapters import ADAPTERS, adapter_manifest, quotes_for_instruments
 from app.eia_commodities import EiaSpotPriceAdapter
 
 class EiaSpotPriceAdapterTests(unittest.TestCase):
@@ -72,6 +72,22 @@ class EiaSpotPriceAdapterTests(unittest.TestCase):
                     quote=self.adapter.fetch_quote(symbol="WTI",name="WTI Cushing")
                     self.assertEqual(quote.status,DataStatus.UNAVAILABLE)
                     self.assertIsNone(quote.last)
+
+    def test_normalized_pipeline_preserves_provider_units_when_metadata_missing(self):
+        payload={"response":{"data":[{
+            "series":"RWTC","period":"2026-12-17","value":"83.67"
+        }]}}
+        with patch.dict(os.environ,{"EIA_API_KEY":"unit-test-secret"}), patch.object(
+            self.adapter,"_get_json",return_value=payload
+        ):
+            quote=quotes_for_instruments([{
+                "symbol":"WTI","name":"WTI Crude Oil Reference",
+                "market_group":"commodities","market":"commodities",
+                "venue":"EIA daily spot","currency":"USD",
+            }])[0]
+        self.assertEqual(quote.status,DataStatus.HISTORICAL)
+        self.assertEqual(quote.price_unit,"USD per barrel")
+        self.assertEqual(quote.benchmark,"WTI Cushing daily spot")
 
     def test_registry_and_manifest_use_eia_for_commodities(self):
         self.assertEqual(ADAPTERS["commodities"].capability.name,"eia-daily-crude-spot")

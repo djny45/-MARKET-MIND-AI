@@ -46,6 +46,7 @@ from typing import Any, Iterable
 
 from .market_data import DataStatus
 from .market_quotes import MARKET_GROUPS, MarketQuote, unavailable_quote
+from .eia_commodities import EiaSpotPriceAdapter
 
 USER_AGENT = "MARKET-MIND-AI research adapter/1.0 (+research-only)"
 MAX_RESPONSE_BYTES = 4_000_000
@@ -905,7 +906,7 @@ ADAPTERS: dict[str, _HttpAdapter] = {
     # a distinct optional adapter, not a replacement for exchange data.
     "crypto": BinanceCryptoAdapter(),
     "crypto_aggregated": CoinGeckoCryptoAdapter(),
-    "commodities": CommoditiesAdapter(),
+    "commodities": EiaSpotPriceAdapter(),
 }
 
 
@@ -932,7 +933,7 @@ def adapter_manifest() -> dict[str, Any]:
         "credentials_exposed": False,
         "live_claims_require_attestation": True,
         "note": (
-            "SiftingIO commodities requires the server-side SIFTING_API_KEY. A source may only "
+            "EIA daily WTI/Brent spot history requires the server-side EIA_API_KEY. Gold, silver and MCX contracts remain unavailable. The legacy SiftingIO adapter is not the canonical free-only source. A source may only "
             "claim LIVE or DELAYED when the operator attests its exact adapter "
             "name; otherwise the same observation is labelled HISTORICAL. "
             "Failed fetches return UNAVAILABLE with a reason, never a price."

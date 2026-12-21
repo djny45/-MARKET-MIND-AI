@@ -996,10 +996,14 @@ def quotes_for_instruments(
                     exchange=exchange, currency=currency,
                     attested_sources=attested, instrument_id=instrument_id,
                 )
-                return quote.model_copy(update={
-                    "price_unit": instrument.get("price_unit"),
-                    "benchmark": instrument.get("benchmark"),
-                })
+                # Instrument metadata may refine an adapter's unit/benchmark,
+                # but absent metadata must not erase provider-declared provenance.
+                overrides = {
+                    key: instrument[key]
+                    for key in ("price_unit", "benchmark")
+                    if instrument.get(key) is not None
+                }
+                return quote.model_copy(update=overrides) if overrides else quote
         except Exception as exc:  # noqa: BLE001 - isolate a single provider failure
             return unavailable_quote(
                 symbol=symbol or "UNKNOWN", name=name or "Unknown instrument",

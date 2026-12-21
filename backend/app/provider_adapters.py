@@ -46,7 +46,6 @@ from typing import Any, Iterable
 
 from .market_data import DataStatus
 from .market_quotes import MARKET_GROUPS, MarketQuote, unavailable_quote
-from .eia_commodities import EiaSpotPriceAdapter
 
 USER_AGENT = "MARKET-MIND-AI research adapter/1.0 (+research-only)"
 MAX_RESPONSE_BYTES = 4_000_000
@@ -896,6 +895,8 @@ class AllTickConnectionManager:
 # ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
+from .eia_commodities import EiaSpotPriceAdapter
+
 
 ADAPTERS: dict[str, _HttpAdapter] = {
     "us": UsEquitiesAdapter(),

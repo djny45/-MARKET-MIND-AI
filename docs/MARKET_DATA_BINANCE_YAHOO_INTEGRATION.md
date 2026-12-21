@@ -82,17 +82,17 @@ This section records the free-only configuration requested for the five research
 | Indian equities | `yahoo-india-nse-bse` | None | Unofficial daily historical closes only; incomplete coverage; no intraday/live claims. |
 | US equities | `yahoo-us-equities` | None | Unofficial daily historical closes only; no intraday/live claims. |
 | Forex | `ecb-reference-rates` | None | Daily EUR reference fixings and derived crosses; not executable OTC bid/ask prices. |
-| Commodities | `siftingio-commodities` | `SIFTING_API_KEY` required | Currently gated. The free plan is documented as internal/non-commercial; do not use it for a public/customer-facing terminal without confirming rights. MCX and expiry-specific futures are not mapped. |
+| Commodities | `eia-daily-crude-spot` (canonical); legacy SiftingIO adapter retained but not selected | `EIA_API_KEY` required | Daily WTI Cushing (`RWTC`) and Europe Brent (`RBRTE`) spot benchmarks, HISTORICAL, USD/barrel. No gold, silver, MCX or expiry-specific futures. |
 
 ### Credentials to configure
 
-**Required for the current free-only baseline: none.** Binance public Spot, the current Yahoo historical adapters and ECB reference rates do not require credentials in this implementation.
+**Required for the current free-only baseline:** `EIA_API_KEY` is required only if daily WTI/Brent benchmark history is wanted. Register for a free EIA key and store it only in the backend environment. The adapter sends it in the required query parameter but uses a redacted limiter cache key and does not include the URL in error messages. Without the key, WTI/Brent return `UNAVAILABLE` with no price. Binance public Spot, Yahoo historical adapters and ECB reference rates do not require credentials.
 
-**Do not configure `SIFTING_API_KEY` yet.** It is the only credential required by the existing commodity adapter, but the free-plan use boundary is not sufficient evidence for public display or redistribution. Leave it unset so unsupported commodity instruments remain `UNAVAILABLE`.
+**Do not configure `SIFTING_API_KEY` for this baseline.** The legacy SiftingIO adapter remains in code but is not the canonical commodities source.
 
 **Optional future credential:** CoinGecko offers a free Demo API key. The current `CoinGeckoCryptoAdapter` does not send this key; adding support requires a separate code change and tests. Do not paste the key into chat.
 
-**Optional energy research source:** EIA provides free API keys and public-domain U.S. energy datasets, including daily WTI and Brent spot series. EIA is not currently registered in `ADAPTERS`; this is a future adapter task, not an active source. EIA values are daily U.S. reference observations, not MCX futures or intraday executable prices.
+**EIA energy research source (implemented, key-gated):** EIA provides free API keys and daily WTI and Brent spot series. The canonical commodity adapter now uses `eia-daily-crude-spot`. It returns daily historical/reference observations only, not MCX futures, intraday prices, or executable quotes.
 
 ### Runtime policy
 

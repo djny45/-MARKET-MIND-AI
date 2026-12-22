@@ -1,6 +1,7 @@
 """Phase 2 tests: verified data integration, model improvements and exports."""
 import json
 import math
+import os
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
@@ -157,6 +158,11 @@ class ExportAndApiTests(unittest.TestCase):
                 self.assertTrue(content.startswith(b"%PDF-1.4"))
                 self.assertTrue(content.rstrip().endswith(b"%%EOF"))
                 self.assertIn(b"MARKET MIND AI", content)
+        charted, _, _ = build_research_report(
+            {"method": "chart_model", "mean_path": [1, 2, 3, 4, 5]},
+            dataset=dataset, fmt="pdf",
+        )
+        self.assertIn(b"(Computed research series) Tj", charted)
 
     def test_dataset_and_export_api_routes(self):
         with patch.object(quant_data, "get_bars", return_value=_bars()):
@@ -177,6 +183,23 @@ class ExportAndApiTests(unittest.TestCase):
             caps = self.client.get("/api/quant/capabilities")
             self.assertEqual(caps.status_code, 200)
             self.assertNotIn("MARKET_MIND_API_TOKEN", caps.text)
+
+    def test_quant_endpoints_fail_closed_when_deployment_auth_enabled(self):
+        token = "q" * 48
+        with patch.dict(os.environ, {"API_AUTH_REQUIRED": "true", "API_AUTH_TOKEN": token}):
+            missing = self.client.get("/api/quant/datasets")
+            self.assertEqual(missing.status_code, 401)
+            wrong_get = self.client.get("/api/quant/datasets", headers={"Authorization": "Bearer wrong-token"})
+            self.assertEqual(wrong_get.status_code, 401)
+            wrong_post = self.client.post(
+                "/api/quant/export",
+                json={"result": {"method": "x"}, "format": "json"},
+                headers={"Authorization": "Bearer wrong-token"},
+            )
+            self.assertIn(wrong_post.status_code, (401, 403))
+            self.assertNotIn(token, wrong_get.text + wrong_post.text)
+            allowed = self.client.get("/api/quant/capabilities", headers={"Authorization": f"Bearer {token}"})
+            self.assertEqual(allowed.status_code, 200)
 
 
 if __name__ == "__main__":

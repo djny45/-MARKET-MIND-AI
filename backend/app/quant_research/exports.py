@@ -53,8 +53,36 @@ def _flatten(value: Any, prefix: str = "", out: list[tuple[str, str]] | None = N
     return out
 
 
-def _pdf_bytes(lines: list[str]) -> bytes:
-    """Minimal single-font PDF writer (Helvetica, 95 chars/line)."""
+def _escape_pdf(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _chart_stream(values: list[float]) -> bytes:
+    """One vector line-chart page for numeric research series."""
+    low, high = min(values), max(values)
+    span = high - low or 1.0
+    x0, x1, y0, y1 = 48.0, 564.0, 180.0, 680.0
+    commands = [
+        "BT", "/F1 12 Tf", "48 740 Td", "(Computed research series) Tj", "ET",
+        "BT", "/F1 9 Tf", "48 155 Td", f"(min {low:.4f} | max {high:.4f} | {len(values)} points) Tj", "ET",
+        "0.2 0.55 0.85 RG", "0.8 w",
+        f"{x0:.1f} {y0:.1f} m {x1:.1f} {y0:.1f} l S",
+        f"{x0:.1f} {y0:.1f} m {x0:.1f} {y1:.1f} l S",
+        "0.22 0.74 0.49 RG", "1.6 w",
+    ]
+    points = []
+    for i, value in enumerate(values[:400]):
+        x = x0 + (i / max(1, min(len(values), 400) - 1)) * (x1 - x0)
+        y = y0 + ((value - low) / span) * (y1 - y0)
+        points.append(f"{x:.1f} {y:.1f}")
+    commands.append(f"{points[0]} m")
+    commands.extend(f"{point} l" for point in points[1:])
+    commands.append("S")
+    return ("\n".join(commands) + "\n").encode("latin-1")
+
+
+def _pdf_bytes(lines: list[str], chart: list[float] | None = None) -> bytes:
+    """Minimal single-font PDF writer with optional vector chart (Helvetica)."""
     wrapped: list[str] = []
     for line in lines:
         clean = line.encode("latin-1", "replace").decode("latin-1")
@@ -64,25 +92,24 @@ def _pdf_bytes(lines: list[str]) -> bytes:
         wrapped.append(clean)
     per_page = 48
     pages = [wrapped[i:i + per_page] for i in range(0, max(1, len(wrapped)), per_page)]
-
-    def escape(text: str) -> str:
-        return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-
-    objects: list[bytes] = []
-    # 1 Catalog, 2 Pages; 3 Font; then page + content pairs.
-    page_ids = [4 + 2 * i for i in range(len(pages))]
-    kids = " ".join(f"{pid} 0 R" for pid in page_ids)
-    objects.append(b"<< /Type /Catalog /Pages 2 0 R >>")
-    objects.append(f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode("latin-1"))
-    objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
-    for i, page_lines in enumerate(pages):
-        pid = page_ids[i]
+    streams: list[bytes] = []
+    for page_lines in pages:
         stream_lines = ["BT", "/F1 9 Tf", "36 780 Td", "12 TL"]
         for line in page_lines:
-            stream_lines.append(f"({escape(line)}) Tj")
+            stream_lines.append(f"({_escape_pdf(line)}) Tj")
             stream_lines.append("T*")
         stream_lines.append("ET")
-        stream = ("\n".join(stream_lines) + "\n").encode("latin-1")
+        streams.append(("\n".join(stream_lines) + "\n").encode("latin-1"))
+    if chart and len(chart) >= 3:
+        streams.append(_chart_stream(chart))
+
+    objects: list[bytes] = []
+    page_ids = [4 + 2 * i for i in range(len(streams))]
+    kids = " ".join(f"{pid} 0 R" for pid in page_ids)
+    objects.append(b"<< /Type /Catalog /Pages 2 0 R >>")
+    objects.append(f"<< /Type /Pages /Kids [{kids}] /Count {len(streams)} >>".encode("latin-1"))
+    objects.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    for pid, stream in zip(page_ids, streams):
         objects.append(
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {pid + 1} 0 R >>".encode("latin-1")
         )
@@ -102,6 +129,23 @@ def _pdf_bytes(lines: list[str]) -> bytes:
         f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("latin-1")
     )
     return bytes(out)
+
+
+def _find_chart(value: Any, depth: int = 0) -> list[float] | None:
+    if depth > 5 or value is None or isinstance(value, (str, int, float, bool)):
+        return None
+    if isinstance(value, list):
+        if 3 <= len(value) <= 400 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value):
+            return [float(v) for v in value]
+        return None
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if key in ("inputs", "limitations", "model_assumptions"):
+                continue
+            found = _find_chart(child, depth + 1)
+            if found:
+                return found
+    return None
 
 
 def build_research_report(
@@ -151,4 +195,4 @@ def build_research_report(
     lines.extend(["", "ASSUMPTIONS & LIMITATIONS"])
     for item in meta["assumptions_and_limitations"]:
         lines.append(f"- {item}")
-    return _pdf_bytes(lines), "application/pdf", f"quant-research-{model_slug}.pdf"
+    return _pdf_bytes(lines, chart=_find_chart(result)), "application/pdf", f"quant-research-{model_slug}.pdf"

@@ -48,9 +48,21 @@ def almgren_chriss(
     temporary = float(eta * np.sum(slices_qty ** 2 / dt) / 252.0)
     permanent = 0.5 * gamma * shares ** 2
     timing_risk = 0.5 * risk_aversion * volatility ** 2 * float(np.sum(remaining[:-1] ** 2 * (dt / 252.0)))
+    risk_sensitivity = []
+    for av in sorted({risk_aversion / 2.0, risk_aversion, risk_aversion * 2.0, risk_aversion * 4.0}):
+        k = math.sqrt(gamma * av / eta) if eta > 0 and gamma > 0 else 0.0
+        rem = (shares * np.sinh(k * (horizon_days - times)) / np.sinh(k * horizon_days)
+               if k * horizon_days > 1e-8 else shares * (horizon_days - times) / horizon_days)
+        q = np.diff(shares - rem)
+        risk_pen = 0.5 * av * volatility ** 2 * float(np.sum(rem[:-1] * (dt / 252.0)))
+        risk_sensitivity.append({"risk_aversion": av, "kappa": k, "timing_risk_penalty": risk_pen, "temporary_impact_cost": float(eta * np.sum(q ** 2 / dt) / 252.0)})
     return result_envelope(
         "almgren_chriss",
         {
+            "assumptions": [
+                "Deterministic schedule with linear temporary and permanent impact.",
+                "Constant volatility, no bid/ask spread, no order-book replenishment dynamics.",
+            ],
             "participation_rate": shares / (daily_volume * horizon_days),
             "kappa": kappa,
             "schedule_shares": slices_qty.tolist(),
@@ -59,6 +71,7 @@ def almgren_chriss(
             "permanent_impact_cost": permanent,
             "timing_risk_penalty": timing_risk,
             "total_estimated_cost": temporary + permanent + timing_risk,
+            "parameter_sensitivity": {"risk_aversion": risk_sensitivity},
             "limitations": [
                 "Linear temporary impact and linear permanent impact with deterministic volatility.",
                 "Costs are in the same price units as eta/gamma; no live venue or order routing.",
@@ -92,9 +105,15 @@ def avellaneda_stoikov(
     tau_s = remaining * 252.0  # trading years
     reservation = mid_price - inventory * risk_aversion * volatility ** 2 * tau_s
     half_spread = 0.5 * risk_aversion * volatility ** 2 * tau_s + math.log(1.0 + risk_aversion / order_arrival) / risk_aversion
+    inventory_sensitivity = []
+    for q in sorted({-inventory, 0.0, inventory, inventory * 2.0}):
+        inv_price = mid_price - q * risk_aversion * volatility ** 2 * tau_s
+        inventory_sensitivity.append({"inventory": q, "reservation_price": inv_price, "bid": inv_price - half_spread, "ask": inv_price + half_spread})
     return result_envelope(
         "avellaneda_stoikov",
         {
+            "assumptions": ["Poisson order arrival", "Exponential utility", "Exogenous Brownian mid-price"],
+            "inventory_sensitivity": inventory_sensitivity,
             "reservation_price": reservation,
             "half_spread": half_spread,
             "bid": reservation - half_spread,
@@ -155,9 +174,15 @@ def square_root_impact(
     participation = order_shares / average_daily_volume
     relative_impact = coefficient * daily_volatility * math.sqrt(participation)
     absolute_impact = relative_impact * price if price is not None else None
+    participation_sensitivity = [
+        {"participation_rate": p, "relative_impact_bps": coefficient * daily_volatility * math.sqrt(p) * 10_000.0}
+        for p in (0.001, 0.01, 0.05, 0.10, 0.25)
+    ]
     return result_envelope(
         "square_root_impact",
         {
+            "assumptions": ["Empirical square-root scaling in participation rate; coefficient requires venue-specific calibration."],
+            "participation_sensitivity": participation_sensitivity,
             "participation_rate": participation,
             "relative_impact": relative_impact,
             "relative_impact_bps": relative_impact * 10_000.0,
@@ -194,6 +219,7 @@ def glosten_milgrom(
     return result_envelope(
         "glosten_milgrom",
         {
+            "assumptions": ["Two fundamental values", "Bayesian specialist", "Single trade and one-period horizon"],
             "bid": bid, "ask": ask, "spread": ask - bid,
             "unconditional_mid": (low_value + high_value) / 2.0,
             "limitations": ["Single-period two-value toy model; not an observed order book or quote."],

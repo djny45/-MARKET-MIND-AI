@@ -5,6 +5,7 @@ order, execution, broker or live-signal path exists here.
 """
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
@@ -17,6 +18,37 @@ from .foundation import (
     reproducible_seed,
     result_envelope,
 )
+
+
+def normal_tail_p_values(scores: Any) -> list[float]:
+    """Two-sided standard-normal tail p-values for normalized deviation scores."""
+    arr = as_1d_array(scores, "scores", min_length=1)
+    return [float(math.erfc(abs(value) / math.sqrt(2.0))) for value in arr]
+
+
+def benjamini_hochberg_fdr(p_values: list[float], *, alpha: float = 0.05) -> dict[str, Any]:
+    """Benjamini-Hochberg false-discovery control across simultaneous tests."""
+    if not isinstance(alpha, (int, float)) or not 0 < alpha < 1:
+        raise QuantResearchError("alpha must be between 0 and 1")
+    if not p_values:
+        return {"q_values": [], "discoveries": 0, "alpha": alpha}
+    arr = np.asarray(p_values, dtype=float)
+    if arr.ndim != 1 or np.any(arr < 0) or np.any(arr > 1) or not np.all(np.isfinite(arr)):
+        raise QuantResearchError("p_values must be finite numbers between 0 and 1")
+    n = arr.size
+    order = np.argsort(arr)
+    ranked = arr[order]
+    q_ranked = np.minimum.accumulate((ranked * n / np.arange(1, n + 1))[::-1])[::-1]
+    q = np.empty(n)
+    q[order] = np.clip(q_ranked, 0.0, 1.0)
+    discoveries = int(np.sum(q <= alpha))
+    return {
+        "q_values": q.tolist(),
+        "discoveries": discoveries,
+        "alpha": alpha,
+        "method": "benjamini_hochberg",
+        "limitations": ["Assumes independent or positively dependent test statistics; normal-tail p-values are model-based."],
+    }
 
 
 def pca_residual_portfolio(
@@ -48,8 +80,11 @@ def pca_residual_portfolio(
         eigenvalues = np.maximum(eigenvalues[order], 0.0)
         eigenvectors = eigenvectors[:, order]
         total = float(eigenvalues.sum())
-        if total <= 0:
-            raise QuantResearchError("zero-variance returns cannot be decomposed")
+        if total <= 0 or not math.isfinite(total):
+            raise QuantResearchError("zero-variance or non-finite returns cannot be decomposed")
+        condition = float(eigenvalues[0] / max(eigenvalues[-1], 1e-15))
+        if condition > 1e12:
+            raise QuantResearchError("covariance matrix is numerically ill-conditioned")
         loadings = eigenvectors[:, :n_components]
         scores = centered @ loadings
         # OLS factor exposure betas per asset: returns = scores @ betas.T + residual
@@ -66,6 +101,7 @@ def pca_residual_portfolio(
             "scores": scores.tolist(),
             "residuals": residuals.tolist(),
             "diagnostics": {
+                "covariance_condition_number": condition,
                 "reconstruction_r2": 1.0 - ss_res / ss_total if ss_total > 0 else 0.0,
                 "residual_mean_abs": float(np.mean(np.abs(residuals))),
                 "residual_std": float(np.std(residuals, ddof=1)),
@@ -304,6 +340,7 @@ def ou_s_score(spread: Any, *, window: int = 20, thresholds: tuple[float, ...] =
             "score_mean": float(np.mean(numeric)) if numeric.size else None,
             "score_std": float(np.std(numeric, ddof=1)) if numeric.size > 1 else None,
             "threshold_sensitivity": sensitivity,
+            "multiple_testing_control": benjamini_hochberg_fdr(normal_tail_p_values(numeric), alpha=0.05),
             "fingerprint": dataset_fingerprint(x),
             "limitations": ["Rolling z-scores are descriptive; threshold crossings are not trading signals."],
         },
@@ -355,6 +392,11 @@ def turnover_penalized_sizing(
         to = float(np.sum(np.abs(np.diff(np.concatenate(([0.0], p))))))
         n = p * r - np.abs(np.diff(np.concatenate(([0.0], p)))) * cost_rate
         sensitivity.append({"no_trade_band": band, "turnover": to, "cost_usd": to * cost_rate * capacity_usd, "net_return": float(np.sum(n))})
+    cost_sensitivity = []
+    for bps in sorted({0.0, max(0.0, cost_bps / 2.0), cost_bps, cost_bps * 2.0}):
+        rate = bps / 10_000.0
+        net_at_bps = positions * r - np.abs(np.diff(np.concatenate(([0.0], positions)))) * rate
+        cost_sensitivity.append({"cost_bps": bps, "cost_usd": turnover * rate * capacity_usd, "net_return": float(np.sum(net_at_bps))})
     return result_envelope(
         "turnover_penalized_sizing",
         {
@@ -366,6 +408,7 @@ def turnover_penalized_sizing(
             "net_return": float(np.sum(net)),
             "capacity_usd": capacity_usd,
             "sensitivity": sensitivity,
+            "cost_sensitivity": cost_sensitivity,
             "fingerprint": dataset_fingerprint(s, r),
             "limitations": [
                 "Position units are research weights, not order quantities.",

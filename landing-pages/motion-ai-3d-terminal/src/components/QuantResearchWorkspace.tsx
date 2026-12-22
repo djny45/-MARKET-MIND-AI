@@ -127,12 +127,53 @@ export function QuantResearchWorkspace() {
   const [concepts, setConcepts] = useState<Array<{ slug: string; title: string; formula: string }>>([]);
   const [conceptSlug, setConceptSlug] = useState("no-arbitrage-pricing");
   const [concept, setConcept] = useState<unknown>(null);
+  const [datasetCatalog, setDatasetCatalog] = useState<Record<string, Array<{ symbol: string; status: string; source: string | null; currency: string | null; intervals: string[] }>>>({});
+  const [marketGroup, setMarketGroup] = useState("us");
+  const [symbol, setSymbol] = useState("");
+  const [interval, setInterval] = useState("1d");
+  const [dataset, setDataset] = useState<Record<string, unknown> | null>(null);
+  const [datasetError, setDatasetError] = useState<string | null>(null);
+  const [useVerifiedHistory, setUseVerifiedHistory] = useState(false);
 
   const active = TABS.find((item) => item.key === tab)!;
 
   useEffect(() => {
     apiGet("concepts").then((d) => setConcepts(d.concepts ?? [])).catch(() => undefined);
+    apiGet("datasets").then((d) => setDatasetCatalog(d.market_groups ?? {})).catch(() => undefined);
   }, []);
+
+  const groups = Object.keys(datasetCatalog).sort();
+  const symbols = datasetCatalog[marketGroup] ?? [];
+  const selectedSymbol = symbol && symbols.some((s) => s.symbol === symbol) ? symbol : (symbols[0]?.symbol ?? "");
+
+  const loadHistory = useCallback(async () => {
+    setDatasetError(null);
+    setDataset(null);
+    if (!selectedSymbol) { setDatasetError("No verified symbol available for this market."); return; }
+    try {
+      const query = new URLSearchParams({ symbol: selectedSymbol, interval, limit: "500", min_observations: "20" });
+      const loaded = await apiGet(`datasets/history?${query.toString()}`);
+      setDataset(loaded);
+      setUseVerifiedHistory(true);
+      const parsed = JSON.parse(paramsText);
+      parsed.prices = loaded.closes;
+      parsed.returns = loaded.returns;
+      parsed.spread = loaded.spread;
+      parsed.s_scores = loaded.spread;
+      setParamsText(JSON.stringify(parsed, null, 2));
+      const p = loaded.provenance || {};
+      setProvenanceText(JSON.stringify({
+        source: p.provider_source || "verified_provider",
+        status: p.status || "HISTORICAL",
+        event_timestamp: loaded.observation_period?.end || "",
+        retrieval_timestamp: loaded.retrieval_timestamp || "",
+        currency: p.currency || "",
+        units: p.units || "",
+      }, null, 2));
+    } catch (cause) {
+      setDatasetError(cause instanceof Error ? cause.message : "Historical dataset unavailable");
+    }
+  }, [interval, paramsText, selectedSymbol]);
 
   useEffect(() => {
     if (tab !== "quant_concepts") return;
@@ -146,24 +187,45 @@ export function QuantResearchWorkspace() {
     try {
       const payload = JSON.parse(paramsText);
       const provenance = JSON.parse(provenanceText);
-      const data = await apiPost("run", { objective: active.objective, payload, provenance, record: false });
+      const datasetRef = useVerifiedHistory && dataset && selectedSymbol
+        ? { symbol: selectedSymbol, interval, limit: 500, min_observations: 20 }
+        : undefined;
+      const data = await apiPost("run", {
+        objective: active.objective, payload, provenance,
+        dataset: datasetRef, record: false,
+      });
       setResult(data);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Research run failed");
     } finally {
       setLoading(false);
     }
-  }, [active.objective, paramsText, provenanceText]);
+  }, [active.objective, dataset, interval, paramsText, provenanceText, selectedSymbol, useVerifiedHistory]);
 
-  const download = () => {
+  const download = async (format: "json" | "csv" | "pdf") => {
     if (!result) return;
-    const blob = new Blob([JSON.stringify(result, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `quant-research-${tab}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setError(null);
+    try {
+      const response = await fetch("/api/quant/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ result, dataset: useVerifiedHistory ? dataset : null, format }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.detail ?? `Export failed (HTTP ${response.status})`);
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `quant-research-${tab}.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Export failed");
+    }
   };
 
   const chartSeries = result ? findChartSeries(result) : null;
@@ -196,6 +258,45 @@ export function QuantResearchWorkspace() {
           </button>
         ))}
       </nav>
+
+      <section className="panel rounded-sm p-3" aria-label="Verified historical dataset selector">
+        <div className="flex flex-wrap items-end gap-2">
+          <div>
+            <div className="label mb-1">Market</div>
+            <select value={marketGroup} onChange={(e) => { setMarketGroup(e.target.value); setSymbol(""); setDataset(null); }} className="rounded-sm border border-line bg-void px-2 py-1 font-mono text-[10px] text-ink">
+              {(groups.length ? groups : ["us", "india", "forex", "crypto", "commodities"]).map((g) => <option key={g} value={g}>{g.toUpperCase()}</option>)}
+            </select>
+          </div>
+          <div>
+            <div className="label mb-1">Verified symbol</div>
+            <select value={selectedSymbol} onChange={(e) => { setSymbol(e.target.value); setDataset(null); }} className="rounded-sm border border-line bg-void px-2 py-1 font-mono text-[10px] text-ink">
+              {symbols.length ? symbols.map((s) => <option key={s.symbol} value={s.symbol}>{s.symbol} · {s.status}</option>) : <option value="">UNAVAILABLE</option>}
+            </select>
+          </div>
+          <div>
+            <div className="label mb-1">Interval</div>
+            <select value={interval} onChange={(e) => { setInterval(e.target.value); setDataset(null); }} className="rounded-sm border border-line bg-void px-2 py-1 font-mono text-[10px] text-ink">
+              {["15m", "1h", "4h", "1d"].map((i) => <option key={i} value={i}>{i}</option>)}
+            </select>
+          </div>
+          <button type="button" onClick={() => void loadHistory()} className="rounded-sm border border-aqua/50 bg-aqua/10 px-3 py-1.5 font-mono text-[10px] text-aqua uppercase hover:border-aqua">Load verified history</button>
+          <label className="ml-auto flex items-center gap-1.5 font-mono text-[9px] uppercase text-muted">
+            <input type="checkbox" checked={useVerifiedHistory} onChange={(e) => setUseVerifiedHistory(e.target.checked)} disabled={!dataset} />
+            Attach verified dataset to run
+          </label>
+        </div>
+        {datasetError ? <p className="mt-2 font-mono text-[10px] text-amber" role="status">{datasetError}</p> : null}
+        {dataset ? (
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[9px] text-muted">
+            <span className="text-mint">HISTORICAL VERIFIED · {String((dataset.provenance as Record<string, unknown>)?.provider_source ?? "")}</span>
+            <span>period {String((dataset.observation_period as Record<string, unknown>)?.start ?? "")} → {String((dataset.observation_period as Record<string, unknown>)?.end ?? "")}</span>
+            <span>{String(dataset.count ?? 0)} bars</span>
+            <span>retrieved {String(dataset.retrieval_timestamp ?? "—")}</span>
+            <span>currency {String((dataset.provenance as Record<string, unknown>)?.currency ?? "—")} · {String((dataset.provenance as Record<string, unknown>)?.units ?? "—")}</span>
+            <span>missing candles {String((dataset.diagnostics as Record<string, unknown>)?.missing_candles ?? 0)}</span>
+          </div>
+        ) : null}
+      </section>
 
       {tab === "quant_concepts" ? (
         <section className="grid grid-cols-1 gap-3 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -267,9 +368,13 @@ export function QuantResearchWorkspace() {
               <button type="button" onClick={() => void run()} disabled={loading} className="flex-1 rounded-sm border border-iris bg-iris/15 py-1.5 font-mono text-[10px] font-bold text-iris-bright uppercase disabled:opacity-50">
                 {loading ? "Computing…" : "Run validated research"}
               </button>
-              <button type="button" onClick={download} disabled={!result} className="rounded-sm border border-line-bright px-2 py-1.5 font-mono text-[10px] text-muted uppercase disabled:opacity-40">
-                Export JSON
-              </button>
+              <div className="flex gap-1">
+                {(["json", "csv", "pdf"] as const).map((fmt) => (
+                  <button key={fmt} type="button" onClick={() => void download(fmt)} disabled={!result} className="rounded-sm border border-line-bright px-2 py-1.5 font-mono text-[9px] text-muted uppercase disabled:opacity-40">
+                    {fmt}
+                  </button>
+                ))}
+              </div>
             </div>
             <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">
               Provenance is validated before results are interpreted. SYNTHETIC means educational example data, never an observed market quote.
@@ -282,6 +387,30 @@ export function QuantResearchWorkspace() {
             {result && typeof result === "object" ? (
               <>
                 {chartSeries ? <LineChart values={chartSeries} title={`${active.label} · computed series`} /> : null}
+                {Array.isArray((result as Record<string, unknown>).independent_model_comparisons)
+                  && ((result as Record<string, unknown>).independent_model_comparisons as unknown[]).length > 0 ? (
+                  <div className="panel rounded-sm p-3">
+                    <div className="label mb-2">Model comparison</div>
+                    <div className="space-y-1">
+                      {((result as Record<string, unknown>).independent_model_comparisons as Array<{ models: string[]; interpretation: string }>).map((item, index) => (
+                        <div key={index} className="font-mono text-[10px] text-muted">
+                          <span className="text-aqua">{item.models.join(" vs ")}</span> — {item.interpretation}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                {Array.isArray((result as Record<string, unknown>).assumptions_and_uncertainty)
+                  && ((result as Record<string, unknown>).assumptions_and_uncertainty as unknown[]).length > 0 ? (
+                  <div className="panel rounded-sm p-3">
+                    <div className="label mb-1">Research diagnostics · assumptions &amp; limitations</div>
+                    <ul className="list-disc pl-4 text-[10px] text-muted">
+                      {((result as Record<string, unknown>).assumptions_and_uncertainty as string[]).slice(0, 8).map((item, index) => (
+                        <li key={index}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
                 <div className="panel rounded-sm p-3">
                   <div className="label mb-2">Computed result</div>
                   <pre className="max-h-[520px] overflow-auto font-mono text-[10px] text-ink">{JSON.stringify(result, null, 2)}</pre>

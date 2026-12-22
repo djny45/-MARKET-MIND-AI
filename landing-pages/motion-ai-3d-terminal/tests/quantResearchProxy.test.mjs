@@ -41,6 +41,42 @@ test("quant proxy forwards allowlisted GET with server-side token only", async (
   }
 });
 
+test("quant proxy forwards datasets/history query and binary export response", async () => {
+  const savedUrl = process.env.MARKET_MIND_API_URL;
+  process.env.MARKET_MIND_API_URL = "https://backend.test";
+  const original = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    seen.push({ url: String(url), method: init.method });
+    if (init.method === "POST") {
+      return new Response("%PDF-1.4\n%%EOF\n", {
+        status: 200,
+        headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="r.pdf"' },
+      });
+    }
+    return Response.json({ count: 20, closes: [1, 2, 3] });
+  };
+  try {
+    const hist = await route.GET(
+      new Request("http://terminal.test/api/quant/datasets/history?symbol=AAPL&interval=1d&evil=1"),
+      { params: Promise.resolve({ path: ["datasets", "history"] }) },
+    );
+    assert.equal(hist.status, 200);
+    assert.equal(seen[0].url, "https://backend.test/api/quant/datasets/history?symbol=AAPL&interval=1d");
+    const exp = await route.POST(
+      new Request("http://terminal.test/api/quant/export", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: '{"result":{}}',
+      }),
+      { params: Promise.resolve({ path: ["export"] }) },
+    );
+    assert.equal(exp.status, 200);
+    assert.equal(exp.headers.get("content-type"), "application/pdf");
+  } finally {
+    globalThis.fetch = original;
+    if (savedUrl === undefined) delete process.env.MARKET_MIND_API_URL; else process.env.MARKET_MIND_API_URL = savedUrl;
+  }
+});
+
 test("quant proxy rejects invalid JSON body before reaching backend", async () => {
   const savedUrl = process.env.MARKET_MIND_API_URL;
   process.env.MARKET_MIND_API_URL = "https://backend.test";

@@ -83,7 +83,7 @@ class StatArbTests(unittest.TestCase):
         wide = stat_arb.turnover_penalized_sizing(s, r, cost_bps=10, no_trade_band=1.0, capacity_usd=1_000_000)
         self.assertLessEqual(wide["turnover"], tight["turnover"])
         self.assertAlmostEqual(tight["transaction_cost_usd"], tight["turnover"] * 0.001 * 1_000_000, places=6)
-        self.assertAlmostEqual(tight["net_return"], tight["gross_return"] - tight["turnover"] * 0.001, places=8)
+        self.assertAlmostEqual(tight["net_return"], tight["gross_return"] - tight["turnover"] * tight["transaction_cost_rate"], places=8)
         self.assertEqual(len(tight["sensitivity"]), 3)
 
 
@@ -142,8 +142,11 @@ class StochasticTests(unittest.TestCase):
         result = stochastic.ornstein_uhlenbeck_process(kappa=3.0, theta=0.2, sigma=0.4, steps=1000, paths=1, seed=5)
         est = stochastic.estimate_diffusion_parameters(result["final_sample"], dt=1.0 / 1000, model="ou")
         self.assertAlmostEqual(est["kappa"], 3.0, delta=0.8)
+        non_feller = stochastic.cox_ingersoll_ross_process(kappa=0.1, theta=0.04, sigma=0.5, steps=200, seed=3)
+        self.assertFalse(non_feller["feller_condition_satisfied"])
+        self.assertTrue(all(v >= 0 for v in non_feller["final_sample"]))
         with self.assertRaises(QuantResearchError):
-            stochastic.cox_ingersoll_ross_process(kappa=0.1, theta=0.04, sigma=0.5)
+            stochastic.cox_ingersoll_ross_process(kappa=-1.0)
 
 
 class MicrostructureTests(unittest.TestCase):

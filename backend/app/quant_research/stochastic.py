@@ -137,25 +137,32 @@ def cox_ingersoll_ross_process(
     for name, value in (("initial", initial), ("kappa", kappa), ("theta", theta), ("sigma", sigma)):
         if not isinstance(value, (int, float)) or value <= 0:
             raise QuantResearchError(f"{name} must be positive")
-    if sigma ** 2 > 2 * kappa * theta:
-        raise QuantResearchError("Feller condition 2*kappa*theta >= sigma^2 is required for strictly positive CIR paths")
     dt = horizon / steps
     decay = math.exp(-kappa * dt)
     rng = np.random.default_rng(seed)
     out = np.empty((paths, steps + 1))
     out[:, 0] = initial
-    for i in range(steps):
-        x = out[:, i]
-        coeff = sigma ** 2 * (1.0 - decay ** 2) / (2.0 * kappa)
-        mean = theta * (1.0 - decay) + x * decay
-        out[:, i + 1] = mean + np.sqrt(np.maximum(coeff * x / kappa, 0.0)) * rng.standard_normal(paths)
-    out = np.maximum(out, 0.0)
+    if sigma > 0:
+        # Exact CIR transition: non-central chi-square (positivity-preserving
+        # even when the Feller condition does not hold).
+        c = 4.0 * kappa / (sigma ** 2 * (1.0 - decay))
+        df = 4.0 * kappa * theta / (sigma ** 2)
+        for i in range(steps):
+            nc = c * decay * out[:, i]
+            out[:, i + 1] = rng.noncentral_chisquare(df, nc) / c
+        scheme = "exact_noncentral_chi_square"
+    else:
+        for i in range(steps):
+            out[:, i + 1] = theta + (out[:, i] - theta) * decay
+        scheme = "deterministic_ode"
     return result_envelope("cox_ingersoll_ross_process", {
         "definition": "dr = kappa (theta - r) dt + sigma sqrt(r) dW",
         "parameters": {"initial": initial, "kappa": kappa, "theta": theta, "sigma": sigma, "horizon": horizon},
         "feller_condition_satisfied": sigma ** 2 <= 2 * kappa * theta,
+        "scheme": scheme,
+        "theoretical_terminal_mean": theta + (initial - theta) * math.exp(-kappa * horizon),
         "seed": seed, "dt": dt, **_summary(out, dt),
-        "limitations": ["Non-central chi-squared exact step approximated by Gaussian for small dt; clipped at zero."],
+        "limitations": ["Exact non-central chi-square transition under constant parameters; no calibration or market data."],
     }, inputs={"steps": steps, "paths": paths, "seed": seed})
 
 

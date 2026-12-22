@@ -86,6 +86,62 @@ def black_scholes_greeks(
     )
 
 
+def implied_volatility_from_price(
+    price: float,
+    spot: float,
+    strike: float,
+    maturity: float,
+    rate: float,
+    *,
+    option_type: str = "call",
+    tolerance: float = 1e-8,
+    max_iterations: int = 100,
+) -> dict[str, Any]:
+    """Invert the Black-Scholes price for implied volatility by bisection."""
+    if not isinstance(price, (int, float)) or not math.isfinite(price) or price <= 0:
+        raise QuantResearchError("market price must be positive")
+    discount = math.exp(-rate * maturity)
+    intrinsic = max(0.0, spot - strike * discount) if option_type == "call" else max(0.0, strike * discount - spot)
+    upper_bound = price + spot + strike
+    if price <= intrinsic + 1e-10:
+        raise QuantResearchError("option price is at or below intrinsic value; implied volatility is not identified")
+    low, high = 1e-8, 5.0
+    if black_scholes_greeks(spot, strike, maturity, rate, high, option_type=option_type)["price"] < price:
+        raise QuantResearchError("option price exceeds the bisection volatility bracket")
+    for _ in range(max_iterations):
+        mid = 0.5 * (low + high)
+        model = black_scholes_greeks(spot, strike, maturity, rate, mid, option_type=option_type)["price"]
+        if model < price:
+            low = mid
+        else:
+            high = mid
+        if high - low < tolerance:
+            break
+    implied = 0.5 * (low + high)
+    return result_envelope("implied_volatility_from_price", {
+        "implied_volatility": implied,
+        "model_price_at_implied": black_scholes_greeks(spot, strike, maturity, rate, implied, option_type=option_type)["price"],
+        "price_residual": black_scholes_greeks(spot, strike, maturity, rate, implied, option_type=option_type)["price"] - price,
+        "iterations": max_iterations,
+        "limitations": ["Theoretical Black-Scholes inversion of a caller-supplied price; not a calibrated market quote."],
+    }, inputs={"price": price, "spot": spot, "strike": strike, "maturity": maturity, "rate": rate, "option_type": option_type})
+
+
+def realized_volatility_from_returns(returns: Any, *, periods_per_year: float = 252.0) -> dict[str, Any]:
+    """Annualized realized volatility from a caller-supplied return series."""
+    arr = np.asarray(returns, dtype=float)
+    if arr.ndim != 1 or arr.size < 3 or not np.all(np.isfinite(arr)) or periods_per_year <= 0:
+        raise QuantResearchError("returns must be a finite 1-D series with at least 3 elements")
+    daily = float(np.std(arr, ddof=1))
+    return result_envelope("realized_volatility_from_returns", {
+        "annualized_realized_volatility": daily * math.sqrt(periods_per_year),
+        "period_volatility": daily,
+        "observations": int(arr.size),
+        "periods_per_year": periods_per_year,
+        "limitations": ["Descriptive historical dispersion; not a forecast of future volatility."],
+    }, inputs={"observations": int(arr.size), "periods_per_year": periods_per_year})
+
+
 def delta_hedging_research(
     spot: float,
     strike: float,

@@ -1,0 +1,256 @@
+"""Shared normalized historical-data interface for quant research.
+
+Reuses the existing five-market historical pipeline (market_store.get_bars,
+four_market_bars.interval_support and cached_terminal_snapshot). Historical
+observations are never converted into LIVE status, never fabricated, and
+never silently replaced with synthetic data.
+"""
+from __future__ import annotations
+
+import math
+import os
+from datetime import datetime, timezone
+from typing import Any
+
+import numpy as np
+
+from ..four_market_bars import interval_support
+from ..four_market_terminal import cached_terminal_snapshot
+from ..instrument_master import search_instrument_master, sync_reference_catalogue
+from ..market_store import get_bars
+from .foundation import QuantResearchError, result_envelope
+
+ALLOWED_INTERVAL_SECONDS = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
+ALLOWED_HISTORICAL_STATUSES = {"HISTORICAL"}
+ALLOWED_DELAYED_STATUSES = {"DELAYED"}
+
+
+class QuantDataUnavailable(QuantResearchError):
+    """Raised when verified observations are absent or fail provenance checks."""
+
+
+def _parse_utc(value: Any) -> datetime:
+    if not isinstance(value, str) or not value.strip():
+        raise QuantDataUnavailable("bar is missing an ISO-8601 timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise QuantDataUnavailable("bar has an invalid ISO-8601 timestamp") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise QuantDataUnavailable("bar timestamp must include a timezone")
+    return parsed.astimezone(timezone.utc)
+
+
+def _finite(value: Any, name: str) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise QuantDataUnavailable(f"bar has invalid {name}") from exc
+    if not math.isfinite(number):
+        raise QuantDataUnavailable(f"bar has non-finite {name}")
+    return number
+
+
+def available_market_symbols(markets: list[str] | None = None) -> dict[str, Any]:
+    """Discover verified symbols per market group from the five-market pipeline."""
+    try:
+        sync_reference_catalogue()
+        catalogue = search_instrument_master(limit=200)["instruments"]
+    except Exception as exc:  # noqa: BLE001 - surfaced, never silent
+        raise QuantDataUnavailable(f"instrument master unavailable: {type(exc).__name__}") from exc
+    snapshot = cached_terminal_snapshot(catalogue, market_groups=markets, ttl_seconds=15.0)
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for group in snapshot.get("markets", []):
+        key = group.get("market_group")
+        if not key:
+            continue
+        rows = []
+        for quote in group.get("quotes", []):
+            symbol = quote.get("symbol")
+            if not symbol or quote.get("status") == "UNAVAILABLE" or quote.get("last") is None:
+                continue
+            rows.append({
+                "symbol": symbol,
+                "status": str(quote.get("status", "HISTORICAL")).upper(),
+                "source": quote.get("source"),
+                "currency": quote.get("currency"),
+                "intervals": sorted(interval_support(key).get("intervals", {}).keys()),
+            })
+        groups[key] = rows
+    return {"market_groups": groups, "data_status": "verified_five_market_pipeline", "note": "Quote availability does not guarantee stored OHLCV history for every interval."}
+
+
+def normalize_historical_bars(
+    payload: dict[str, Any],
+    *,
+    symbol: str,
+    interval: str,
+    min_observations: int = 20,
+    expected_currency: str | None = None,
+    expected_units: str | None = None,
+    max_age_seconds: float | None = None,
+    attested_sources: tuple[str, ...] = (),
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Validate and normalize stored OHLCV bars into quant-ready series."""
+    if interval not in ALLOWED_INTERVAL_SECONDS:
+        raise QuantDataUnavailable("unsupported interval")
+    if isinstance(min_observations, bool) or not isinstance(min_observations, int) or not 2 <= min_observations <= 5000:
+        raise QuantDataUnavailable("min_observations must be between 2 and 5000")
+    if max_age_seconds is not None and (not isinstance(max_age_seconds, (int, float)) or max_age_seconds <= 0):
+        raise QuantDataUnavailable("max_age_seconds must be positive")
+    rows = payload.get("bars") if isinstance(payload, dict) else None
+    if not isinstance(rows, list) or not rows:
+        raise QuantDataUnavailable("no verified bars available from provider")
+
+    step = ALLOWED_INTERVAL_SECONDS[interval]
+    reference_now = now or datetime.now(timezone.utc)
+    by_timestamp: dict[str, dict[str, Any]] = {}
+    duplicate_source_keys = 0
+    multi_source_timestamps = 0
+    status_labels: set[str] = set()
+    sources: set[str] = set()
+    currencies: set[str] = set()
+    units: set[str] = set()
+    parsed_rows: list[dict[str, Any]] = []
+
+    for row in rows:
+        if not isinstance(row, dict):
+            raise QuantDataUnavailable("bar row is not an object")
+        ts = _parse_utc(row.get("timestamp"))
+        retrieved = _parse_utc(row.get("retrieved_at")) if row.get("retrieved_at") else None
+        status = str(row.get("status") or "").upper()
+        if status not in ALLOWED_HISTORICAL_STATUSES and status not in ALLOWED_DELAYED_STATUSES:
+            raise QuantDataUnavailable(f"unverified bar status {status or 'MISSING'}; refusing to convert to HISTORICAL")
+        if status in ALLOWED_DELAYED_STATUSES and str(row.get("source")) not in attested_sources:
+            raise QuantDataUnavailable("DELAYED status requires operator attestation of its source")
+        source = str(row.get("source") or "").strip()
+        if not source:
+            raise QuantDataUnavailable("bar is missing provider source")
+        open_ = _finite(row.get("open"), "open")
+        high = _finite(row.get("high"), "high")
+        low = _finite(row.get("low"), "low")
+        close = _finite(row.get("close"), "close")
+        volume = _finite(row.get("volume", 0.0), "volume")
+        if min(open_, high, low, close) <= 0 or high < max(open_, low, close) or low > min(open_, high, close) or volume < 0:
+            raise QuantDataUnavailable("bar failed OHLCV coherence check")
+        if retrieved is not None and retrieved < ts:
+            raise QuantDataUnavailable("retrieval timestamp precedes event timestamp")
+        key = ts.isoformat().replace("+00:00", "Z")
+        if (key, source) in {(r["timestamp"], r["source"]) for r in parsed_rows}:
+            duplicate_source_keys += 1
+            continue
+        currency = str(row.get("currency") or "").upper()
+        unit = str(row.get("unit") or "").strip()
+        if currency:
+            currencies.add(currency)
+        if unit:
+            units.add(unit)
+        status_labels.add(status)
+        sources.add(source)
+        parsed_rows.append({
+            "timestamp": key, "epoch": ts.timestamp(), "open": open_, "high": high,
+            "low": low, "close": close, "volume": volume, "source": source,
+            "status": status, "retrieved_at": retrieved.isoformat() if retrieved else None,
+            "currency": currency or None, "unit": unit or None,
+        })
+
+    if duplicate_source_keys:
+        raise QuantDataUnavailable("duplicate observations for the same timestamp and provider source")
+
+    for item in parsed_rows:
+        if item["timestamp"] not in by_timestamp:
+            by_timestamp[item["timestamp"]] = item
+        else:
+            multi_source_timestamps += 1
+    # Deterministic canonical source selection: lexicographically smallest source.
+    canonical = [by_timestamp[k] for k in sorted(by_timestamp, key=lambda k: (by_timestamp[k]["epoch"], by_timestamp[k]["source"]))]
+    # Ensure only one observation per canonical timestamp, choosing preferred source.
+    dedup: dict[str, dict[str, Any]] = {}
+    for item in canonical:
+        prev = dedup.get(item["timestamp"])
+        if prev is None or item["source"] < prev["source"]:
+            dedup[item["timestamp"]] = item
+    series = [dedup[k] for k in sorted(dedup, key=lambda k: dedup[k]["epoch"])]
+
+    if len(series) < min_observations:
+        raise QuantDataUnavailable(f"insufficient verified observations: {len(series)} < {min_observations}")
+    epoch_steps = [series[i]["epoch"] - series[i - 1]["epoch"] for i in range(1, len(series))]
+    if any(delta <= 0 for delta in epoch_steps):
+        raise QuantDataUnavailable("non-increasing timestamps")
+    missing_candles = sum(max(0, int(round(delta / step)) - 1) for delta in epoch_steps)
+    irregular_intervals = sum(1 for delta in epoch_steps if abs(delta / step - round(delta / step)) > 0.01)
+    latest_event = _parse_utc(series[-1]["timestamp"])
+    if max_age_seconds is not None and (reference_now - latest_event).total_seconds() > max_age_seconds:
+        raise QuantDataUnavailable("latest observation is stale for the requested max_age_seconds")
+
+    if expected_currency and currencies and expected_currency.upper() not in currencies:
+        raise QuantDataUnavailable("currency mismatch with requested instrument")
+    if expected_units and units and expected_units not in units:
+        raise QuantDataUnavailable("unit mismatch with requested instrument")
+    if len(currencies) > 1 or len(units) > 1:
+        raise QuantDataUnavailable("mixed currencies or units in the selected dataset")
+
+    closes = np.asarray([item["close"] for item in series], dtype=float)
+    simple_returns = np.diff(closes) / closes[:-1]
+    log_returns = np.diff(np.log(closes))
+    return result_envelope("verified_historical_dataset", {
+        "symbol": symbol.upper(),
+        "interval": interval,
+        "count": len(series),
+        "bars": series,
+        "timestamps": [item["timestamp"] for item in series],
+        "closes": closes.tolist(),
+        "returns": simple_returns.tolist(),
+        "log_returns": log_returns.tolist(),
+        "spread": closes.tolist(),
+        "observation_period": {"start": series[0]["timestamp"], "end": series[-1]["timestamp"]},
+        "retrieval_timestamp": max((item["retrieved_at"] for item in series if item["retrieved_at"]), default=None),
+        "provenance": {
+            "sources": sorted(sources),
+            "statuses": sorted(status_labels),
+            "currency": sorted(currencies)[0] if len(currencies) == 1 else None,
+            "units": sorted(units)[0] if len(units) == 1 else None,
+            "provider_source": sorted(sources)[0] if len(sources) == 1 else "mixed",
+            "status": "HISTORICAL" if status_labels <= ALLOWED_HISTORICAL_STATUSES else "ATTESTED_DELAYED",
+        },
+        "diagnostics": {
+            "missing_candles": missing_candles,
+            "irregular_intervals": irregular_intervals,
+            "multi_source_timestamps": multi_source_timestamps,
+            "duplicate_source_keys": duplicate_source_keys,
+            "span_seconds": series[-1]["epoch"] - series[0]["epoch"],
+        },
+        "data_classification": "HISTORICAL_VERIFIED_PROVIDER",
+        "limitations": [
+            "Stored observations only; absence of bars is not zero volume or a flat price.",
+            "HISTORICAL labels are never promoted to LIVE or DELAYED without explicit attestation.",
+        ],
+    }, inputs={"symbol": symbol.upper(), "interval": interval, "min_observations": min_observations, "max_age_seconds": max_age_seconds})
+
+
+def load_verified_history(
+    *,
+    symbol: str,
+    interval: str = "1d",
+    limit: int = 500,
+    min_observations: int = 20,
+    max_age_seconds: float | None = None,
+    expected_currency: str | None = None,
+    expected_units: str | None = None,
+) -> dict[str, Any]:
+    """Load stored five-market bars and validate them for quantitative research."""
+    if not isinstance(symbol, str) or not symbol.strip() or len(symbol) > 32:
+        raise QuantDataUnavailable("symbol must contain 1 to 32 characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 2 <= limit <= 5000:
+        raise QuantDataUnavailable("limit must be between 2 and 5000")
+    from ..env_validation import attested_data_sources
+    try:
+        raw = get_bars(symbol.strip().upper(), interval, limit)
+    except Exception as exc:  # noqa: BLE001 - provider/storage failure surfaces as unavailable
+        raise QuantDataUnavailable(f"historical provider unavailable ({type(exc).__name__})") from None
+    return normalize_historical_bars(
+        raw, symbol=symbol, interval=interval, min_observations=min_observations,
+        expected_currency=expected_currency, expected_units=expected_units,
+        max_age_seconds=max_age_seconds, attested_sources=tuple(attested_data_sources()),
+    )

@@ -62,6 +62,7 @@ SENSITIVE_ROUTE_POLICY: tuple[tuple[re.Pattern[str], str, str], ...] = (
         "market_data_import",
     ),
     (re.compile(r"^/api/workflows/execute/?$"), "analyst", "workflow_execution"),
+    (re.compile(r"^/api/research/quant-sources/dispatch/?$"), "analyst", "quant_research_dispatch"),
 )
 
 

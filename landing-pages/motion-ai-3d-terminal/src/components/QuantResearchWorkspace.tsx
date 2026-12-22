@@ -1,0 +1,296 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+
+type TabKey = "statistical_arbitrage" | "options_analytics" | "stochastic_processes" | "market_microstructure" | "quant_concepts";
+
+const TABS: Array<{ key: TabKey; label: string; objective: string; defaultParams: string }> = [
+  {
+    key: "statistical_arbitrage",
+    label: "Statistical Arbitrage",
+    objective: "PCA residual portfolio, OU mean reversion and S-score with turnover-penalized sizing",
+    defaultParams: JSON.stringify({
+      returns: [[0.01, 0.012], [0.008, 0.009], [-0.004, -0.005], [0.006, 0.007], [-0.009, -0.008], [0.011, 0.010], [0.002, 0.003], [-0.003, -0.002]],
+      spread: [1.0, 0.5, -0.4, 0.2, 0.9, -0.8, 0.1, 0.3, -0.2, 0.6, 0.0, 0.4],
+      s_scores: [2.0, 2.2, 0.2, -0.3, -2.0, -1.8, 0.0],
+      window: 5,
+    }, null, 2),
+  },
+  {
+    key: "options_analytics",
+    label: "Options Analytics",
+    objective: "Black-Scholes Greeks, breakeven volatility and discrete delta-hedging research",
+    defaultParams: JSON.stringify({
+      spot: 100, strike: 100, maturity: 0.5, rate: 0.03,
+      implied_vol: 0.20, realized_vol: 0.30, hedges_per_year: 12, paths: 60, seed: 202712,
+    }, null, 2),
+  },
+  {
+    key: "stochastic_processes",
+    label: "Stochastic Processes",
+    objective: "Stochastic simulation: geometric Brownian motion, Ornstein-Uhlenbeck and Heston",
+    defaultParams: JSON.stringify({
+      initial: 100, drift: 0.05, volatility: 0.2, horizon: 1, steps: 120, paths: 20, seed: 202712,
+    }, null, 2),
+  },
+  {
+    key: "market_microstructure",
+    label: "Market Microstructure",
+    objective: "Almgren-Chriss impact, Avellaneda-Stoikov quotes, square-root impact and Roll spread",
+    defaultParams: JSON.stringify({
+      shares: 10000, daily_volume: 100000, volatility: 0.02, eta: 0.0001, gamma: 0.000001,
+      risk_aversion: 1000000, horizon_days: 1, slices: 10,
+      mid_price: 100, inventory: 2, order_arrival: 10, time_horizon: 1,
+      order_shares: 1000, average_daily_volume: 100000, daily_volatility: 0.02,
+      prices: [100, 100.05, 99.95, 100.05, 99.95, 100.05, 99.95, 100.05],
+    }, null, 2),
+  },
+  { key: "quant_concepts", label: "Quant Concepts", objective: "", defaultParams: "{}" },
+];
+
+const DEFAULT_PROVENANCE = {
+  source: "educational_research_workspace",
+  status: "SYNTHETIC",
+  event_timestamp: new Date().toISOString().slice(0, 19) + "Z",
+  retrieval_timestamp: new Date().toISOString().slice(0, 19) + "Z",
+  currency: "USD",
+  units: "illustrative_numeric_series",
+};
+
+async function apiGet(path: string) {
+  const response = await fetch(`/api/quant/${path}`, { cache: "no-store" });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(payload?.detail ?? `HTTP ${response.status}`);
+  return payload;
+}
+
+async function apiPost(path: string, body: unknown) {
+  const response = await fetch(`/api/quant/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    cache: "no-store",
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(payload?.detail ?? `HTTP ${response.status}`);
+  return payload;
+}
+
+function findChartSeries(value: unknown, depth = 0): number[] | null {
+  if (depth > 5 || value === null || typeof value !== "object") return null;
+  if (Array.isArray(value)) {
+    if (value.length >= 3 && value.length <= 400 && value.every((v) => typeof v === "number" && Number.isFinite(v))) {
+      return value as number[];
+    }
+    return null;
+  }
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    if (key === "inputs" || key === "limitations" || key === "model_assumptions") continue;
+    const found = findChartSeries(child, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+function LineChart({ values, title }: { values: number[]; title: string }) {
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const W = 720, H = 180, pad = 12;
+  const points = values.map((v, i) => {
+    const x = pad + (i / Math.max(1, values.length - 1)) * (W - pad * 2);
+    const y = H - pad - ((v - min) / span) * (H - pad * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  return (
+    <div className="panel rounded-sm p-3">
+      <div className="label mb-2">{title}</div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={title}>
+        <line x1={pad} y1={H - pad} x2={W - pad} y2={H - pad} stroke="#273244" />
+        <polyline fill="none" stroke="#38bdf8" strokeWidth="2" points={points} />
+      </svg>
+      <div className="flex justify-between font-mono text-[9px] text-muted">
+        <span>min {min.toFixed(4)}</span><span>{values.length} points</span><span>max {max.toFixed(4)}</span>
+      </div>
+    </div>
+  );
+}
+
+export function QuantResearchWorkspace() {
+  const [tab, setTab] = useState<TabKey>("statistical_arbitrage");
+  const [paramsText, setParamsText] = useState(TABS[0].defaultParams);
+  const [provenanceText, setProvenanceText] = useState(JSON.stringify(DEFAULT_PROVENANCE, null, 2));
+  const [result, setResult] = useState<unknown>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [concepts, setConcepts] = useState<Array<{ slug: string; title: string; formula: string }>>([]);
+  const [conceptSlug, setConceptSlug] = useState("no-arbitrage-pricing");
+  const [concept, setConcept] = useState<unknown>(null);
+
+  const active = TABS.find((item) => item.key === tab)!;
+
+  useEffect(() => {
+    apiGet("concepts").then((d) => setConcepts(d.concepts ?? [])).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (tab !== "quant_concepts") return;
+    apiGet(`concepts/${conceptSlug}`).then(setConcept).catch((e) => setError(String(e)));
+  }, [tab, conceptSlug]);
+
+  const run = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    setResult(null);
+    try {
+      const payload = JSON.parse(paramsText);
+      const provenance = JSON.parse(provenanceText);
+      const data = await apiPost("run", { objective: active.objective, payload, provenance, record: false });
+      setResult(data);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Research run failed");
+    } finally {
+      setLoading(false);
+    }
+  }, [active.objective, paramsText, provenanceText]);
+
+  const download = () => {
+    if (!result) return;
+    const blob = new Blob([JSON.stringify(result, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `quant-research-${tab}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const chartSeries = result ? findChartSeries(result) : null;
+  const conceptChart = concept ? findChartSeries(concept) : null;
+
+  return (
+    <main className="mx-auto max-w-[1600px] space-y-3 px-3 py-4">
+      <header className="panel flex flex-wrap items-center justify-between gap-3 rounded-sm p-4">
+        <div>
+          <div className="label text-iris">MARKET MIND AI · QUANT RESEARCH</div>
+          <h1 className="mt-1 font-mono text-base font-bold text-ink">Educational Quantitative Analytics</h1>
+          <p className="mt-1 text-xs text-muted">
+            Validated numerical methods on explicit inputs or labelled simulations. Research only — no broker, wallet, order routing or live trading claims.
+          </p>
+        </div>
+        <Link href="/" className="rounded-sm border border-line-bright px-3 py-1.5 font-mono text-[10px] text-aqua uppercase hover:border-aqua">← Return to terminal</Link>
+      </header>
+
+      <nav className="flex flex-wrap gap-1" aria-label="Research workspaces">
+        {TABS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => { setTab(item.key); setParamsText(item.defaultParams); setResult(null); setError(null); }}
+            className={`rounded-sm border px-3 py-1.5 font-mono text-[10px] uppercase ${
+              tab === item.key ? "border-iris bg-iris/15 font-bold text-iris-bright" : "border-line bg-panel/70 text-muted hover:text-ink"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "quant_concepts" ? (
+        <section className="grid grid-cols-1 gap-3 lg:grid-cols-[280px_minmax(0,1fr)]">
+          <div className="panel rounded-sm p-3">
+            <div className="label mb-2">12 core concepts</div>
+            <div className="space-y-1">
+              {concepts.map((item) => (
+                <button
+                  key={item.slug}
+                  type="button"
+                  onClick={() => setConceptSlug(item.slug)}
+                  className={`block w-full rounded-sm border px-2 py-1.5 text-left font-mono text-[10px] ${
+                    conceptSlug === item.slug ? "border-iris bg-iris/10 text-iris-bright" : "border-line text-muted hover:text-ink"
+                  }`}
+                >
+                  {item.title}
+                </button>
+              ))}
+              {concepts.length === 0 ? <p className="font-mono text-[10px] text-rose">Concept catalog unavailable.</p> : null}
+            </div>
+          </div>
+          <div className="space-y-3">
+            {concept && typeof concept === "object" ? (
+              <>
+                <div className="panel rounded-sm p-4 space-y-2">
+                  <div className="label text-iris">Formula</div>
+                  <div className="font-mono text-xs text-ink">{String((concept as Record<string, unknown>).formula ?? "")}</div>
+                  <div className="label pt-2">Plain language</div>
+                  <p className="text-xs text-secondary">{String((concept as Record<string, unknown>).plain_language ?? "")}</p>
+                </div>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div className="panel rounded-sm p-3">
+                    <div className="label mb-1">Assumptions &amp; limitations</div>
+                    <ul className="list-disc pl-4 text-[11px] text-muted">
+                      {((concept as Record<string, unknown>).assumptions as string[] ?? []).map((x) => <li key={x}>{x}</li>)}
+                      {((concept as Record<string, unknown>).limitations as string[] ?? []).map((x) => <li key={`l-${x}`}>{x}</li>)}
+                    </ul>
+                  </div>
+                  <div className="panel rounded-sm p-3">
+                    <div className="label mb-1">Worked example (illustrative)</div>
+                    <pre className="max-h-64 overflow-auto font-mono text-[10px] text-ink">{JSON.stringify((concept as Record<string, unknown>).worked_example ?? {}, null, 2)}</pre>
+                  </div>
+                </div>
+                {conceptChart ? <LineChart values={conceptChart} title="Illustrative example series" /> : null}
+              </>
+            ) : <p className="font-mono text-[10px] text-muted">Loading concept…</p>}
+          </div>
+        </section>
+      ) : (
+        <section className="grid grid-cols-1 gap-3 lg:grid-cols-[380px_minmax(0,1fr)]">
+          <div className="panel rounded-sm p-3 space-y-2">
+            <div className="label">Parameters (JSON)</div>
+            <textarea
+              value={paramsText}
+              onChange={(e) => setParamsText(e.target.value)}
+              rows={14}
+              aria-label="Research parameters JSON"
+              className="w-full rounded-sm border border-line bg-void p-2 font-mono text-[10px] text-ink outline-none focus:border-aqua"
+            />
+            <div className="label">Provenance (JSON)</div>
+            <textarea
+              value={provenanceText}
+              onChange={(e) => setProvenanceText(e.target.value)}
+              rows={6}
+              aria-label="Data provenance JSON"
+              className="w-full rounded-sm border border-line bg-void p-2 font-mono text-[10px] text-ink outline-none focus:border-aqua"
+            />
+            <div className="flex gap-2">
+              <button type="button" onClick={() => void run()} disabled={loading} className="flex-1 rounded-sm border border-iris bg-iris/15 py-1.5 font-mono text-[10px] font-bold text-iris-bright uppercase disabled:opacity-50">
+                {loading ? "Computing…" : "Run validated research"}
+              </button>
+              <button type="button" onClick={download} disabled={!result} className="rounded-sm border border-line-bright px-2 py-1.5 font-mono text-[10px] text-muted uppercase disabled:opacity-40">
+                Export JSON
+              </button>
+            </div>
+            <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">
+              Provenance is validated before results are interpreted. SYNTHETIC means educational example data, never an observed market quote.
+            </p>
+          </div>
+          <div className="space-y-3">
+            {loading ? <p className="font-mono text-[10px] text-muted">Running numerical validation…</p> : null}
+            {error ? <p className="font-mono text-[10px] text-rose" role="alert">{error}</p> : null}
+            {!loading && !error && !result ? <p className="font-mono text-[10px] text-muted">Choose parameters and run a research calculation.</p> : null}
+            {result && typeof result === "object" ? (
+              <>
+                {chartSeries ? <LineChart values={chartSeries} title={`${active.label} · computed series`} /> : null}
+                <div className="panel rounded-sm p-3">
+                  <div className="label mb-2">Computed result</div>
+                  <pre className="max-h-[520px] overflow-auto font-mono text-[10px] text-ink">{JSON.stringify(result, null, 2)}</pre>
+                </div>
+              </>
+            ) : null}
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}

@@ -469,6 +469,8 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
           <span className="text-mint/80">{usableMarketQuotes.length > 0 ? `${usableMarketQuotes.length} verified provider quotes` : "provider connection unavailable"}</span>
           <span className="text-line-bright">/</span>
           <span className="text-aqua/80">{snapshot.agents.totalSignals > 0 ? `${snapshot.agents.totalSignals.toLocaleString()} signals logged` : "no verified signal records"}</span>
+          <span className="text-line-bright">/</span>
+          <a href="/quant-research" className="text-iris/80 hover:text-iris">quant research workspaces</a>
         </span>
       </footer>
 

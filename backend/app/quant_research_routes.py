@@ -80,11 +80,14 @@ def quant_history(
     limit: int = Query(default=500, ge=2, le=5000),
     min_observations: int = Query(default=20, ge=2, le=5000),
     max_age_seconds: float | None = None,
+    market_group: str | None = None,
+    allow_provider_fetch: bool = False,
 ):
     try:
         return quant_data.load_verified_history(
             symbol=symbol, interval=interval, limit=limit,
             min_observations=min_observations, max_age_seconds=max_age_seconds,
+            market_group=market_group, allow_provider_fetch=allow_provider_fetch,
         )
     except QuantResearchError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -105,6 +108,8 @@ def quant_run(request: ResearchRunRequest):
                 limit=int(spec.get("limit") or 500),
                 min_observations=int(spec.get("min_observations") or 20),
                 max_age_seconds=spec.get("max_age_seconds"),
+                market_group=spec.get("market_group"),
+                allow_provider_fetch=bool(spec.get("allow_provider_fetch")),
             )
             payload.update({
                 "prices": dataset["closes"],

@@ -134,6 +134,7 @@ export function QuantResearchWorkspace() {
   const [dataset, setDataset] = useState<Record<string, unknown> | null>(null);
   const [datasetError, setDatasetError] = useState<string | null>(null);
   const [useVerifiedHistory, setUseVerifiedHistory] = useState(false);
+  const [allowProviderFetch, setAllowProviderFetch] = useState(false);
 
   const active = TABS.find((item) => item.key === tab)!;
 
@@ -151,7 +152,11 @@ export function QuantResearchWorkspace() {
     setDataset(null);
     if (!selectedSymbol) { setDatasetError("No verified symbol available for this market."); return; }
     try {
-      const query = new URLSearchParams({ symbol: selectedSymbol, interval, limit: "500", min_observations: "20" });
+      const query = new URLSearchParams({
+        symbol: selectedSymbol, interval, marketGroup: marketGroup,
+        limit: "500", min_observations: "20",
+      });
+      if (allowProviderFetch) query.set("allow_provider_fetch", "true");
       const loaded = await apiGet(`datasets/history?${query.toString()}`);
       setDataset(loaded);
       setUseVerifiedHistory(true);
@@ -173,7 +178,7 @@ export function QuantResearchWorkspace() {
     } catch (cause) {
       setDatasetError(cause instanceof Error ? cause.message : "Historical dataset unavailable");
     }
-  }, [interval, paramsText, selectedSymbol]);
+  }, [allowProviderFetch, interval, marketGroup, paramsText, selectedSymbol]);
 
   useEffect(() => {
     if (tab !== "quant_concepts") return;
@@ -188,7 +193,7 @@ export function QuantResearchWorkspace() {
       const payload = JSON.parse(paramsText);
       const provenance = JSON.parse(provenanceText);
       const datasetRef = useVerifiedHistory && dataset && selectedSymbol
-        ? { symbol: selectedSymbol, interval, limit: 500, min_observations: 20 }
+        ? { symbol: selectedSymbol, interval, market_group: marketGroup, limit: 500, min_observations: 20, allow_provider_fetch: allowProviderFetch }
         : undefined;
       const data = await apiPost("run", {
         objective: active.objective, payload, provenance,
@@ -200,7 +205,7 @@ export function QuantResearchWorkspace() {
     } finally {
       setLoading(false);
     }
-  }, [active.objective, dataset, interval, paramsText, provenanceText, selectedSymbol, useVerifiedHistory]);
+  }, [active.objective, allowProviderFetch, dataset, interval, marketGroup, paramsText, provenanceText, selectedSymbol, useVerifiedHistory]);
 
   const download = async (format: "json" | "csv" | "pdf") => {
     if (!result) return;
@@ -279,7 +284,11 @@ export function QuantResearchWorkspace() {
               {["15m", "1h", "4h", "1d"].map((i) => <option key={i} value={i}>{i}</option>)}
             </select>
           </div>
-          <button type="button" onClick={() => void loadHistory()} className="rounded-sm border border-aqua/50 bg-aqua/10 px-3 py-1.5 font-mono text-[10px] text-aqua uppercase hover:border-aqua">Load verified history</button>
+          <button type="button" onClick={() => void loadHistory()} className="rounded-sm border border-aqua/50 bg-aqua/10 px-3 py-1.5 font-mono text-[10px] text-aqua uppercase hover:border-aqua">{allowProviderFetch ? "Fetch provider (read-only)" : "Load verified history"}</button>
+          <label className="flex items-center gap-1.5 font-mono text-[9px] uppercase text-muted">
+            <input type="checkbox" checked={allowProviderFetch} onChange={(e) => { setAllowProviderFetch(e.target.checked); setDataset(null); }} />
+            Allow provider fetch
+          </label>
           <label className="ml-auto flex items-center gap-1.5 font-mono text-[9px] uppercase text-muted">
             <input type="checkbox" checked={useVerifiedHistory} onChange={(e) => setUseVerifiedHistory(e.target.checked)} disabled={!dataset} />
             Attach verified dataset to run

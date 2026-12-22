@@ -84,6 +84,38 @@ class VerifiedDataTests(unittest.TestCase):
         self.assertIn("crypto", result["market_groups"])
 
 
+    def test_read_only_provider_fetch_normalizes_without_db_write(self):
+        from app.market_data import DataStatus, MarketDataBatch, OHLCVBar
+        rows = _bars()["bars"]
+        batch = MarketDataBatch(
+            symbol="AAPL", interval="1d", status=DataStatus.HISTORICAL,
+            source="yahoo-us-equities",
+            retrieved_at=datetime.now(timezone.utc),
+            bars=[OHLCVBar(
+                timestamp=datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")),
+                open=r["open"], high=r["high"], low=r["low"], close=r["close"], volume=r["volume"],
+            ) for r in rows],
+        )
+        with patch.object(quant_data, "get_bars", return_value={"bars": []}), \
+             patch("app.four_market_bars._yahoo_bars", return_value=batch) as fetch, \
+             patch("app.market_store.store_batch", side_effect=AssertionError("must not write")):
+            result = quant_data.load_verified_history(
+                symbol="AAPL", interval="1d", market_group="us", allow_provider_fetch=True,
+            )
+        self.assertEqual(result["data_origin"], "read_only_provider_fetch_no_db_write")
+        self.assertEqual(result["provenance"]["status"], "HISTORICAL")
+        self.assertEqual(result["provenance"]["currency"], "USD")
+        self.assertEqual(fetch.call_count, 1)
+
+    def test_provider_fetch_failure_never_substitutes_synthetic(self):
+        with patch.object(quant_data, "get_bars", return_value={"bars": []}), \
+             patch("app.four_market_bars._yahoo_bars", side_effect=RuntimeError("upstream down")):
+            with self.assertRaises(quant_data.QuantDataUnavailable):
+                quant_data.load_verified_history(
+                    symbol="AAPL", interval="1d", market_group="us", allow_provider_fetch=True,
+                )
+
+
 class ModelImprovementTests(unittest.TestCase):
     def test_fdr_control_and_s_score_integration(self):
         p = [0.001, 0.02, 0.04, 0.3, 0.8]

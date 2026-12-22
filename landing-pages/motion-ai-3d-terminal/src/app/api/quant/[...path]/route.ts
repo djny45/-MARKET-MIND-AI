@@ -26,7 +26,7 @@ async function proxy(method: "GET" | "POST", segments: string[], request: Reques
   const url = new URL(target);
   if (method === "GET" && segments.join("/") === "datasets/history") {
     const incoming = new URL(request.url).searchParams;
-    const allowed = new Set(["symbol", "interval", "limit", "min_observations", "max_age_seconds"]);
+    const allowed = new Set(["symbol", "interval", "limit", "min_observations", "max_age_seconds", "market_group", "allow_provider_fetch"]);
     incoming.forEach((value, key) => { if (allowed.has(key)) url.searchParams.set(key, value); });
   }
   const headers: Record<string, string> = { Accept: "*/*" };

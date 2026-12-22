@@ -229,6 +229,63 @@ def normalize_historical_bars(
     }, inputs={"symbol": symbol.upper(), "interval": interval, "min_observations": min_observations, "max_age_seconds": max_age_seconds})
 
 
+_GROUP_CURRENCY_UNITS = {
+    "us": ("USD", "USD per share"),
+    "india": ("INR", "INR per share"),
+    "crypto": ("USDT", "USDT per unit"),
+    # ECB fixings are published as <quote> per 1 EUR; the provider batch does
+    # not declare a single currency/unit field, so we never invent one.
+    "forex": (None, None),
+}
+
+
+def fetch_provider_history(
+    *,
+    market_group: str,
+    symbol: str,
+    interval: str = "1d",
+    limit: int = 500,
+) -> dict[str, Any]:
+    """Read-only fetch from the existing five-market provider fetchers.
+
+    This does NOT call ingest_bars() or write to any database. It converts the
+    provider's MarketDataBatch into the same shape as market_store.get_bars so
+    normalize_historical_bars() applies identical provenance validation.
+    """
+    from .. import four_market_bars
+    group = str(market_group or "").strip().lower()
+    if group not in _GROUP_CURRENCY_UNITS:
+        raise QuantDataUnavailable("market_group must be one of us, india, forex, crypto")
+    if interval not in ALLOWED_INTERVAL_SECONDS:
+        raise QuantDataUnavailable("unsupported interval")
+    if not isinstance(symbol, str) or not symbol.strip() or len(symbol) > 32:
+        raise QuantDataUnavailable("symbol must contain 1 to 32 characters")
+    try:
+        if group in ("us", "india"):
+            batch = four_market_bars._yahoo_bars(symbol, interval, group, "", limit)
+        elif group == "forex":
+            batch = four_market_bars._ecb_bars(symbol, interval, limit)
+        else:
+            try:
+                batch = four_market_bars._coingecko_bars(symbol, interval, limit)
+            except Exception:  # noqa: BLE001 - documented read-only Binance backup
+                from ..public_data_backups import binance_klines_bars
+                batch = binance_klines_bars(symbol, interval, limit)
+    except Exception as exc:  # noqa: BLE001 - surface as explicit unavailable
+        raise QuantDataUnavailable(f"provider fetch failed ({type(exc).__name__})") from None
+    currency, units = _GROUP_CURRENCY_UNITS[group]
+    retrieved = batch.retrieved_at.isoformat()
+    rows = [{
+        "timestamp": bar.timestamp.isoformat().replace("+00:00", "Z"),
+        "retrieved_at": retrieved,
+        "open": bar.open, "high": bar.high, "low": bar.low,
+        "close": bar.close, "volume": bar.volume,
+        "status": batch.status.value.upper(), "source": batch.source,
+        "currency": currency, "unit": units,
+    } for bar in batch.bars]
+    return {"symbol": batch.symbol, "interval": batch.interval, "count": len(rows), "bars": rows}
+
+
 def load_verified_history(
     *,
     symbol: str,
@@ -238,8 +295,14 @@ def load_verified_history(
     max_age_seconds: float | None = None,
     expected_currency: str | None = None,
     expected_units: str | None = None,
+    market_group: str | None = None,
+    allow_provider_fetch: bool = False,
 ) -> dict[str, Any]:
-    """Load stored five-market bars and validate them for quantitative research."""
+    """Load stored five-market bars and validate them for quantitative research.
+
+    Optionally, with explicit `allow_provider_fetch=True`, falls back to a
+    read-only provider fetch (never a database write or synthetic substitute).
+    """
     if not isinstance(symbol, str) or not symbol.strip() or len(symbol) > 32:
         raise QuantDataUnavailable("symbol must contain 1 to 32 characters")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 2 <= limit <= 5000:
@@ -249,8 +312,24 @@ def load_verified_history(
         raw = get_bars(symbol.strip().upper(), interval, limit)
     except Exception as exc:  # noqa: BLE001 - provider/storage failure surfaces as unavailable
         raise QuantDataUnavailable(f"historical provider unavailable ({type(exc).__name__})") from None
-    return normalize_historical_bars(
-        raw, symbol=symbol, interval=interval, min_observations=min_observations,
-        expected_currency=expected_currency, expected_units=expected_units,
-        max_age_seconds=max_age_seconds, attested_sources=tuple(attested_data_sources()),
-    )
+    attested = tuple(attested_data_sources())
+    try:
+        return normalize_historical_bars(
+            raw, symbol=symbol, interval=interval, min_observations=min_observations,
+            expected_currency=expected_currency, expected_units=expected_units,
+            max_age_seconds=max_age_seconds, attested_sources=attested,
+        )
+    except QuantDataUnavailable as stored_error:
+        if not allow_provider_fetch or not market_group:
+            raise
+        fetched = fetch_provider_history(
+            market_group=market_group, symbol=symbol, interval=interval, limit=limit,
+        )
+        result = normalize_historical_bars(
+            fetched, symbol=symbol, interval=interval, min_observations=min_observations,
+            expected_currency=expected_currency, expected_units=expected_units,
+            max_age_seconds=max_age_seconds, attested_sources=attested,
+        )
+        result["data_origin"] = "read_only_provider_fetch_no_db_write"
+        result["stored_dataset_error"] = str(stored_error)
+        return result

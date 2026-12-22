@@ -1,0 +1,152 @@
+"""Monte Carlo trade-scenario intelligence API (research-only).
+
+POST routes require the analyst role when user authentication is enabled,
+consistent with the existing quant research dispatch policy. No route places
+orders, connects to brokers or fabricates observations.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from . import quant_research
+from .quant_research import data as quant_data
+from .quant_research import scenario_engine
+from .quant_research.foundation import QuantResearchError
+router = APIRouter()
+
+MAX_BODY_CHARS = 500_000
+
+
+class ScenarioRequest(BaseModel):
+    instrument: str = Field(min_length=1, max_length=32)
+    direction: str = "long"
+    entry_price: float = 100.0
+    tp_pct: float = 2.0
+    sl_pct: float = 1.0
+    horizons: list[int] = Field(default_factory=lambda: [20], max_length=10)
+    n_simulations: int = 1000
+    model: str = "gbm"
+    seed: int = 202712
+    cost_bps: float = 5.0
+    volatility_multiplier: float = 1.0
+    block_size: int = 5
+    student_t_df: float = 4.0
+    regime_window: int = 20
+    garch_params: dict[str, float] | None = None
+    returns: list[float] | None = None
+    dataset: dict[str, Any] | None = None
+    provenance: dict[str, Any] | None = None
+    order_flow: dict[str, Any] | None = None
+    ohlcv: dict[str, Any] | None = None
+    historical_outcomes: dict[str, Any] | None = None
+    out_of_sample_returns: list[float] | None = None
+    sensitivity: bool = True
+    audit: bool = True
+
+
+def _check_size(request: ScenarioRequest) -> None:
+    if len(request.model_dump_json()) > MAX_BODY_CHARS:
+        raise HTTPException(status_code=413, detail="scenario payload too large")
+
+
+def _resolve_inputs(request: ScenarioRequest) -> dict[str, Any]:
+    returns = request.returns
+    provenance = request.provenance
+    ohlcv = request.ohlcv
+    if request.dataset:
+        spec = request.dataset
+        dataset = quant_data.load_verified_history(
+            symbol=str(spec.get("symbol") or request.instrument),
+            interval=str(spec.get("interval") or "1d"),
+            limit=int(spec.get("limit") or 500),
+            min_observations=int(spec.get("min_observations") or 20),
+            max_age_seconds=spec.get("max_age_seconds"),
+            market_group=spec.get("market_group"),
+            allow_provider_fetch=bool(spec.get("allow_provider_fetch")),
+        )
+        returns = dataset["returns"]
+        p = dataset["provenance"]
+        provenance = {
+            "source": p.get("provider_source"),
+            "status": p.get("status"),
+            "event_timestamp": dataset["observation_period"]["end"],
+            "retrieval_timestamp": dataset["retrieval_timestamp"],
+            "currency": p.get("currency"),
+            "units": p.get("units"),
+            "classification": dataset["data_classification"],
+        }
+        ohlcv = {
+            "high": [bar["high"] for bar in dataset["bars"]],
+            "low": [bar["low"] for bar in dataset["bars"]],
+            "close": dataset["closes"],
+            "volume": [bar["volume"] for bar in dataset["bars"]],
+        }
+    if returns is None:
+        raise HTTPException(
+            status_code=400,
+            detail="returns or a verified dataset is required; no synthetic observations are substituted",
+        )
+    return {"returns": returns, "provenance": provenance, "ohlcv": ohlcv}
+
+
+def _run(request: ScenarioRequest) -> dict[str, Any]:
+    _check_size(request)
+    resolved = _resolve_inputs(request)
+    try:
+        return scenario_engine.evaluate_scenario(
+            resolved["returns"],
+            instrument=request.instrument,
+            direction=request.direction,
+            entry_price=request.entry_price,
+            tp_pct=request.tp_pct,
+            sl_pct=request.sl_pct,
+            horizons=request.horizons,
+            n_simulations=request.n_simulations,
+            model=request.model,
+            seed=request.seed,
+            cost_bps=request.cost_bps,
+            volatility_multiplier=request.volatility_multiplier,
+            block_size=request.block_size,
+            student_t_df=request.student_t_df,
+            regime_window=request.regime_window,
+            garch_params=request.garch_params,
+            provenance=resolved["provenance"],
+            order_flow=request.order_flow,
+            ohlcv=resolved["ohlcv"],
+            historical_outcomes=request.historical_outcomes,
+            out_of_sample_returns=request.out_of_sample_returns,
+            sensitivity=request.sensitivity,
+            audit=request.audit,
+        )
+    except QuantResearchError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/api/research/scenarios/status")
+def scenario_status():
+    return {
+        "model_version": scenario_engine.MODEL_VERSION,
+        "allowed_models": list(scenario_engine.ALLOWED_MODELS),
+        "allowed_scenario_counts": list(scenario_engine.ALLOWED_SCENARIO_COUNTS),
+        "registered_worker_templates": len(__import__("app.workers", fromlist=["list_workers"]).list_workers()),
+        "execution_mode": "shared_deterministic_research_service",
+        "autonomous_agents_running": False,
+        "boundary": "research_only_no_live_orders_no_guaranteed_returns",
+    }
+
+
+@router.post("/api/research/scenarios/simulate")
+def simulate_scenario(request: ScenarioRequest):
+    return _run(request)
+
+
+@router.post("/api/research/scenarios/agent/{worker_id}")
+def simulate_for_agent(worker_id: str, request: ScenarioRequest):
+    scenario = _run(request)
+    try:
+        return scenario_engine.build_agent_scenario_report(worker_id, scenario)
+    except scenario_engine.ScenarioValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

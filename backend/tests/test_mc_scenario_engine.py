@@ -1,0 +1,223 @@
+"""Validation tests for the Monte Carlo trade-scenario intelligence engine."""
+import math
+import os
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from unittest.mock import patch
+
+import numpy as np
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.quant_research import scenario_engine as se
+from app.workers import list_workers
+
+
+def _returns(seed=7, n=160, sigma=0.012, mu=0.0003):
+    return np.random.default_rng(seed).normal(mu, sigma, n)
+
+
+class SimulationModelTests(unittest.TestCase):
+    def test_all_models_deterministic_and_probability_budget(self):
+        r = _returns()
+        for model in se.ALLOWED_MODELS:
+            with self.subTest(model=model):
+                a = se.evaluate_scenario(r, instrument="BTCUSD", model=model, n_simulations=1000,
+                                         horizons=[10, 20], seed=99, sensitivity=False, audit=False)
+                b = se.evaluate_scenario(r, instrument="BTCUSD", model=model, n_simulations=1000,
+                                         horizons=[10, 20], seed=99, sensitivity=False, audit=False)
+                self.assertEqual(a["horizon_results"], b["horizon_results"])
+                self.assertEqual(a["simulation_id"], b["simulation_id"])
+                for h in a["horizon_results"]:
+                    total = h["tp_probability"] + h["sl_probability"] + h["neither_probability"] + h["ambiguous_gap_probability"]
+                    self.assertAlmostEqual(total, 1.0, places=8)
+                    ci = h["confidence_intervals_95"]["tp_probability"]
+                    self.assertLessEqual(ci["lower"], h["tp_probability"])
+                    self.assertGreaterEqual(ci["upper"], h["tp_probability"])
+                    self.assertGreaterEqual(h["expected_shortfall_95"] + 1e-9, h["return_percentiles"]["1"])
+                    self.assertGreaterEqual(min(h["max_drawdown_percentiles"].values()), 0.0)
+
+    def test_monte_carlo_convergence_to_expected_drift(self):
+        r = _returns(n=200, sigma=0.01, mu=0.001)
+        small = se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=1000, horizons=[20],
+                                     model="gbm", seed=123, sensitivity=False, audit=False)
+        large = se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=10000, horizons=[20],
+                                     model="gbm", seed=123, sensitivity=False, audit=False)
+        theoretical = math.exp(0.001 * 20) - 1.0
+        self.assertLess(abs(large["horizon_results"][0]["expected_return"] - theoretical),
+                        abs(small["horizon_results"][0]["expected_return"] - theoretical) + 0.02)
+
+    def test_extreme_volatility_and_cost_sensitivity(self):
+        r = _returns(n=100, sigma=0.01)
+        calm = se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=1000, horizons=[20],
+                                    volatility_multiplier=0.2, tp_pct=1, sl_pct=1, cost_bps=0,
+                                    sensitivity=False, audit=False)
+        storm = se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=1000, horizons=[20],
+                                     volatility_multiplier=5.0, tp_pct=1, sl_pct=1, cost_bps=0,
+                                     sensitivity=False, audit=False)
+        self.assertGreater(storm["horizon_results"][0]["tp_probability"] + storm["horizon_results"][0]["sl_probability"], 0.9)
+        self.assertGreater(calm["horizon_results"][0]["neither_probability"], storm["horizon_results"][0]["neither_probability"])
+        cheap = se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=1000, horizons=[20],
+                                     cost_bps=0, sensitivity=False, audit=False)
+        costly = se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=1000, horizons=[20],
+                                      cost_bps=50, sensitivity=True, audit=False)
+        self.assertGreater(cheap["horizon_results"][0]["expected_return"], costly["horizon_results"][0]["expected_return"])
+        self.assertEqual(len(costly["sensitivity"]["volatility"]), 4)
+        self.assertEqual(len(costly["sensitivity"]["execution_cost"]), 3)
+
+    def test_invalid_inputs_fail_closed(self):
+        r = _returns(n=40)
+        with self.assertRaises(se.QuantResearchError):
+            se.evaluate_scenario(np.asarray([0.01, 0.02]), instrument="BTCUSD", audit=False)
+        with self.assertRaises(se.ScenarioValidationError):
+            se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=500, audit=False)
+        with self.assertRaises(se.ScenarioValidationError):
+            se.evaluate_scenario(r, instrument="BTCUSD", model="magic", audit=False)
+        with self.assertRaises(se.ScenarioValidationError):
+            se.evaluate_scenario(r, instrument="BTCUSD", tp_pct=-1, audit=False)
+        with self.assertRaises(se.ScenarioValidationError):
+            se.evaluate_scenario(r, instrument="BTCUSD", seed=-1, audit=False)
+
+
+class TouchAndGapTests(unittest.TestCase):
+    def test_tp_sl_ordering_and_ambiguous_gap(self):
+        # Path 1: TP (102) reached at step 2; Path 2: SL (99) reached at step 1.
+        paths = np.array([
+            [1.0, 1.01, 1.025, 1.02],
+            [1.0, 0.985, 0.995, 1.02],
+        ])
+        touch, outcome = se._first_touch_steps(paths, 100.0, 102.0, 99.0, "long")
+        self.assertEqual(outcome[0], 1)
+        self.assertEqual(touch[0], 2)
+        self.assertEqual(outcome[1], 2)
+        self.assertEqual(touch[1], 1)
+        # Defensive ambiguity: overlapping/invalid barriers within one interval.
+        _, ambiguous = se._first_touch_steps(
+            np.array([[1.0, 1.05]]), 100.0, 102.0, 101.0, "long",
+        )
+        self.assertEqual(ambiguous[0], -1)
+
+    def test_short_direction_touch_order(self):
+        paths = np.array([[1.0, 0.98, 0.99, 1.0], [1.0, 1.015, 0.98, 0.98]])
+        _, outcome = se._first_touch_steps(paths, 100.0, 98.0, 101.5, "short")
+        self.assertEqual(outcome[0], 1)
+        self.assertEqual(outcome[1], 2)
+
+
+class BayesianAndOrderFlowTests(unittest.TestCase):
+    def test_bayesian_double_counting_guard(self):
+        flow = {"footprint_delta": 0.8, "cvd": 0.8, "order_book_imbalance": 0.8,
+                "volume_ratio": 0.5, "liquidity_depth": 0.5}
+        one = se.bayesian_probability_update(base_tp_probability=0.5, order_flow=flow)
+        duplicated = se.bayesian_probability_update(base_tp_probability=0.5, order_flow={**flow, "cvd": 0.8, "footprint_delta": 0.8})
+        self.assertEqual(one["posterior_probability"], duplicated["posterior_probability"])
+        self.assertIn("order_flow", one["correlation_groups"])
+        self.assertEqual(one["double_counting_guard"], "correlated_signals_averaged_per_group_and_total_log_lr_bounded")
+
+    def test_order_flow_unavailable_never_fabricated(self):
+        summary = se.summarize_order_flow_evidence(None)
+        self.assertEqual(summary["status"], "UNAVAILABLE")
+        self.assertEqual(summary["evidence"]["footprint_status"], "UNAVAILABLE")
+        rep = se.evaluate_scenario(_returns(), instrument="BTCUSD", n_simulations=1000,
+                                   audit=False, sensitivity=False)
+        self.assertEqual(rep["order_flow_integration"]["status"], "UNAVAILABLE")
+
+    def test_order_flow_reuses_existing_modules(self):
+        trades = [
+            {"price": 100.0, "quantity": 2.0, "timestamp": "2026-12-01T00:00:00Z", "aggressor_side": "buy"},
+            {"price": 100.1, "quantity": 1.0, "timestamp": "2026-12-01T00:00:05Z", "aggressor_side": "sell"},
+        ]
+        flow = {
+            "trades": trades, "price_tick": 0.1,
+            "bids": [[99.9, 5.0], [99.8, 3.0]], "asks": [[100.1, 1.0], [100.2, 2.0]],
+        }
+        summary = se.summarize_order_flow_evidence(flow)
+        self.assertEqual(summary["status"], "VERIFIED_EVIDENCE")
+        self.assertIn("exchange_aggressor_trade_footprint_v1", summary["components"].values())
+        self.assertIn("level2_depth_imbalance_v1", summary["components"].values())
+        self.assertGreater(summary["evidence"]["order_book_imbalance"], 0)
+
+
+class ValidationAndAgentTests(unittest.TestCase):
+    def test_historical_out_of_sample_no_lookahead(self):
+        r = _returns(n=200)
+        in_sample, holdout = r[:140], r[140:]
+        a = se.historical_out_of_sample_validation(in_sample, target=102, stop=99, direction="long",
+                                                    horizon=20, holdout_returns=holdout)
+        self.assertTrue(a["lookahead_guard"])
+        self.assertEqual(a["realized"]["total"], 20)
+        self.assertIn("survivorship_note", a)
+
+    def test_agent_interface_all_550_profiles(self):
+        rep = se.evaluate_scenario(_returns(), instrument="BTCUSD", n_simulations=1000,
+                                   audit=False, sensitivity=False)
+        profiles = list_workers()
+        self.assertEqual(len(profiles), 550)
+        for profile in profiles:
+            agent = se.build_agent_scenario_report(profile["id"], rep)
+            for field in ("simulation_id", "instrument", "scenario_count", "tp_probability",
+                          "sl_probability", "expected_return", "risk_metrics",
+                          "confidence_intervals", "data_provenance", "model_assumptions"):
+                self.assertIn(field, agent)
+        self.assertFalse(se.build_agent_scenario_report(profiles[0]["id"], rep)["autonomous_agent_execution_claimed"])
+        with self.assertRaises(se.ScenarioValidationError):
+            se.build_agent_scenario_report("unknown-agent", rep)
+
+    def test_audit_log_records_version_and_provenance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.dict(os.environ, {"MARKET_MIND_DB": tmp}):
+                se.evaluate_scenario(_returns(n=40), instrument="BTCUSD", n_simulations=1000,
+                                     horizons=[10], sensitivity=False, audit=True,
+                                     provenance={"provider_source": "unit-test"})
+            lines = open(os.path.join(tmp, "..", "mc_scenario_audit.jsonl")).read().strip().splitlines()
+            self.assertIn(se.MODEL_VERSION, lines[-1])
+            self.assertIn("unit-test", lines[-1])
+
+
+class ScenarioApiTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+
+    def test_status_simulate_and_agent_routes(self):
+        status = self.client.get("/api/research/scenarios/status")
+        self.assertEqual(status.status_code, 200)
+        self.assertEqual(status.json()["registered_worker_templates"], 550)
+        payload = {
+            "instrument": "BTCUSD", "returns": _returns(n=80).tolist(),
+            "n_simulations": 1000, "horizons": [10], "seed": 42,
+            "sensitivity": False, "audit": False,
+        }
+        res = self.client.post("/api/research/scenarios/simulate", json=payload)
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("tp_probability", res.json()["horizon_results"][0])
+        agent = self.client.post("/api/research/scenarios/agent/worker_001", json=payload)
+        self.assertEqual(agent.status_code, 200)
+        self.assertEqual(agent.json()["worker_id"], "worker_001")
+        self.assertIsNotNone(agent.json()["simulation_id"])
+
+    def test_missing_returns_and_unknown_agent_rejected(self):
+        payload = {"instrument": "BTCUSD", "n_simulations": 1000, "sensitivity": False, "audit": False}
+        self.assertEqual(self.client.post("/api/research/scenarios/simulate", json=payload).status_code, 400)
+        self.assertEqual(self.client.post("/api/research/scenarios/agent/unknown", json=payload).status_code, 400)
+
+    def test_auth_required_fails_closed_without_leaking_token(self):
+        token = "m" * 48
+        payload = {"instrument": "BTCUSD", "returns": _returns(n=40).tolist(),
+                   "n_simulations": 1000, "horizons": [5], "sensitivity": False, "audit": False}
+        with patch.dict(os.environ, {"API_AUTH_REQUIRED": "true", "API_AUTH_TOKEN": token}):
+            denied = self.client.post("/api/research/scenarios/simulate", json=payload)
+            self.assertIn(denied.status_code, (401, 403))
+            self.assertNotIn(token, denied.text)
+            # Shared deployment bearer is deliberately downgraded to viewer
+            # for sensitive-route policy checks; analyst role is required.
+            bearer = self.client.post(
+                "/api/research/scenarios/simulate", json=payload,
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            self.assertEqual(bearer.status_code, 403)
+            self.assertNotIn(token, bearer.text)
+
+
+if __name__ == "__main__":
+    unittest.main()

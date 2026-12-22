@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
-type TabKey = "statistical_arbitrage" | "options_analytics" | "stochastic_processes" | "market_microstructure" | "quant_concepts";
+type TabKey = "statistical_arbitrage" | "options_analytics" | "stochastic_processes" | "market_microstructure" | "quant_concepts" | "monte_carlo_scenarios";
 
 const TABS: Array<{ key: TabKey; label: string; objective: string; defaultParams: string }> = [
   {
@@ -47,7 +47,19 @@ const TABS: Array<{ key: TabKey; label: string; objective: string; defaultParams
     }, null, 2),
   },
   { key: "quant_concepts", label: "Quant Concepts", objective: "", defaultParams: "{}" },
+  { key: "monte_carlo_scenarios", label: "Monte Carlo Scenarios", objective: "", defaultParams: "{}" },
 ];
+
+const DEFAULT_SCENARIO_PARAMS = JSON.stringify({
+  instrument: "BTCUSD", direction: "long", entry_price: 100, tp_pct: 2.0, sl_pct: 1.0,
+  horizons: [10, 20], n_simulations: 1000, model: "gbm", seed: 202712, cost_bps: 5,
+  volatility_multiplier: 1.0, sensitivity: true, audit: false,
+  provenance: {
+    source: "synthetic_educational_return_series", status: "SYNTHETIC",
+    event_timestamp: "2026-12-01T00:00:00Z", retrieval_timestamp: "2026-12-01T00:00:00Z",
+    currency: "USD", units: "simulated_returns",
+  },
+}, null, 2);
 
 const DEFAULT_PROVENANCE = {
   source: "educational_research_workspace",
@@ -135,6 +147,9 @@ export function QuantResearchWorkspace() {
   const [datasetError, setDatasetError] = useState<string | null>(null);
   const [useVerifiedHistory, setUseVerifiedHistory] = useState(false);
   const [allowProviderFetch, setAllowProviderFetch] = useState(false);
+  const [scenarioParamsText, setScenarioParamsText] = useState(DEFAULT_SCENARIO_PARAMS);
+  const [scenarioResult, setScenarioResult] = useState<Record<string, unknown> | null>(null);
+  const [scenarioLoading, setScenarioLoading] = useState(false);
 
   const active = TABS.find((item) => item.key === tab)!;
 
@@ -233,6 +248,61 @@ export function QuantResearchWorkspace() {
     }
   };
 
+  const runScenario = useCallback(async () => {
+    setScenarioLoading(true);
+    setError(null);
+    setScenarioResult(null);
+    try {
+      const payload = JSON.parse(scenarioParamsText);
+      if (useVerifiedHistory && dataset && selectedSymbol) {
+        payload.dataset = {
+          symbol: selectedSymbol, interval, market_group: marketGroup,
+          limit: 500, min_observations: 20, allow_provider_fetch: allowProviderFetch,
+        };
+        delete payload.returns;
+      }
+      const response = await fetch("/api/research/scenarios/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify(payload),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.detail ?? `Simulation failed (HTTP ${response.status})`);
+      setScenarioResult(data);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Simulation failed");
+    } finally {
+      setScenarioLoading(false);
+    }
+  }, [allowProviderFetch, dataset, interval, marketGroup, scenarioParamsText, selectedSymbol, useVerifiedHistory]);
+
+  const exportScenario = async (format: "json" | "csv" | "pdf") => {
+    if (!scenarioResult) return;
+    setError(null);
+    try {
+      const response = await fetch("/api/quant/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ result: scenarioResult, dataset: useVerifiedHistory ? dataset : null, format }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.detail ?? `Export failed (HTTP ${response.status})`);
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `monte-carlo-scenario.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Export failed");
+    }
+  };
+
   const chartSeries = result ? findChartSeries(result) : null;
   const conceptChart = concept ? findChartSeries(concept) : null;
 
@@ -307,7 +377,104 @@ export function QuantResearchWorkspace() {
         ) : null}
       </section>
 
-      {tab === "quant_concepts" ? (
+      {tab === "monte_carlo_scenarios" ? (
+        <section className="grid grid-cols-1 gap-3 lg:grid-cols-[380px_minmax(0,1fr)]">
+          <div className="panel rounded-sm p-3 space-y-2">
+            <div className="label">Scenario parameters (JSON)</div>
+            <textarea
+              value={scenarioParamsText}
+              onChange={(e) => setScenarioParamsText(e.target.value)}
+              rows={16}
+              aria-label="Monte Carlo scenario parameters JSON"
+              className="w-full rounded-sm border border-line bg-void p-2 font-mono text-[10px] text-ink outline-none focus:border-aqua"
+            />
+            <button type="button" onClick={() => void runScenario()} disabled={scenarioLoading} className="w-full rounded-sm border border-iris bg-iris/15 py-1.5 font-mono text-[10px] font-bold text-iris-bright uppercase disabled:opacity-50">
+              {scenarioLoading ? "Simulating paths…" : "Run scenario intelligence"}
+            </button>
+            <div className="flex gap-1">
+              {(["json", "csv", "pdf"] as const).map((fmt) => (
+                <button key={fmt} type="button" onClick={() => void exportScenario(fmt)} disabled={!scenarioResult} className="flex-1 rounded-sm border border-line-bright py-1 font-mono text-[9px] text-muted uppercase disabled:opacity-40">
+                  {fmt}
+                </button>
+              ))}
+            </div>
+            <p className="m-0 font-mono text-[9px] leading-relaxed text-amber">
+              SIMULATED RESULTS — not historical observations, not a forecast, no guaranteed returns and no order execution.
+              Attach a verified dataset above to replace the labelled synthetic educational return series.
+            </p>
+          </div>
+          <div className="space-y-3">
+            {scenarioResult ? (
+              <>
+                <div className="panel rounded-sm p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="label text-iris">{String(scenarioResult.simulation_id ?? "")} · {String(scenarioResult.model_version ?? "")}</span>
+                    <span className="font-mono text-[9px] uppercase text-amber">{String(scenarioResult.data_classification ?? "")}</span>
+                  </div>
+                  <div className="mt-1 font-mono text-[10px] text-muted">
+                    {String(scenarioResult.instrument)} · {String(scenarioResult.direction)} · {String((scenarioResult.simulation as Record<string, unknown>)?.scenario_count ?? "")} paths · model {String((scenarioResult.simulation as Record<string, unknown>)?.model ?? "")}
+                  </div>
+                  <div className="mt-1 font-mono text-[9px] text-muted">
+                    Provenance: {String((scenarioResult.provenance as Record<string, unknown>)?.status ?? "UNKNOWN")} · {String((scenarioResult.provenance as Record<string, unknown>)?.source ?? "unattributed")} · order-flow {String((scenarioResult.order_flow_integration as Record<string, unknown>)?.status ?? "UNAVAILABLE")}
+                  </div>
+                </div>
+                {((scenarioResult.horizon_results as Array<Record<string, unknown>>) ?? []).map((h) => (
+                  <div key={String(h.horizon_steps)} className="panel rounded-sm p-3 space-y-2">
+                    <div className="label">Horizon {String(h.horizon_steps)} steps</div>
+                    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                      {[
+                        ["TP probability", Number(h.tp_probability), "#10b981"],
+                        ["SL probability", Number(h.sl_probability), "#ef4444"],
+                        ["Neither", Number(h.neither_probability), "#94a3b8"],
+                        ["Ambiguous gap", Number(h.ambiguous_gap_probability), "#f59e0b"],
+                      ].map(([label, value, color]) => (
+                        <div key={String(label)} className="rounded-sm border border-line/70 bg-panel/50 p-2">
+                          <div className="font-mono text-[8.5px] uppercase text-muted">{String(label)}</div>
+                          <div className="font-mono text-sm font-bold tabular-nums" style={{ color: String(color) }}>{(Number(value) * 100).toFixed(1)}%</div>
+                          <div className="mt-1 h-1 rounded bg-void"><div className="h-1 rounded" style={{ width: `${Math.min(100, Number(value) * 100)}%`, background: String(color) }} /></div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[9px] text-muted">
+                      <span>Expected return <strong className="text-ink">{(Number(h.expected_return) * 100).toFixed(3)}%</strong></span>
+                      <span>Median <strong className="text-ink">{(Number(h.median_return) * 100).toFixed(3)}%</strong></span>
+                      <span>Expected shortfall 95% <strong className="text-rose">{Number(h.expected_shortfall_95) !== null ? (Number(h.expected_shortfall_95) * 100).toFixed(3) + "%" : "—"}</strong></span>
+                      <span>P95 max drawdown <strong className="text-amber">{(((h.max_drawdown_percentiles as Record<string, number>)?.["95"] ?? 0) * 100).toFixed(2)}%</strong></span>
+                    </div>
+                    {(() => {
+                      const pct = h.return_percentiles as Record<string, number> | undefined;
+                      return pct ? <LineChart values={Object.values(pct)} title={`Horizon ${String(h.horizon_steps)} · return percentiles (1,5,25,50,75,95,99)`} /> : null;
+                    })()}
+                  </div>
+                ))}
+                {scenarioResult.bayesian_intelligence ? (
+                  <div className="panel rounded-sm p-3">
+                    <div className="label mb-1">Bayesian intelligence · correlation guarded</div>
+                    <div className="font-mono text-[10px] text-muted">
+                      Prior {((scenarioResult.bayesian_intelligence as Record<string, number>).prior_probability * 100).toFixed(1)}% → Posterior {((scenarioResult.bayesian_intelligence as Record<string, number>).posterior_probability * 100).toFixed(1)}%
+                    </div>
+                    <p className="m-0 mt-1 font-mono text-[9px] text-muted">{String((scenarioResult.bayesian_intelligence as Record<string, unknown>).double_counting_guard ?? "")}</p>
+                  </div>
+                ) : null}
+                {scenarioResult.out_of_sample_validation ? (
+                  <div className="panel rounded-sm p-3">
+                    <div className="label mb-1">Historical out-of-sample comparison</div>
+                    <pre className="max-h-40 overflow-auto font-mono text-[9px] text-muted">{JSON.stringify(scenarioResult.out_of_sample_validation, null, 2)}</pre>
+                  </div>
+                ) : null}
+                <div className="panel rounded-sm p-3">
+                  <div className="label mb-1">Assumptions &amp; limitations</div>
+                  <ul className="list-disc pl-4 text-[10px] text-muted">
+                    {((scenarioResult.assumptions as string[]) ?? []).map((item, index) => <li key={index}>{item}</li>)}
+                  </ul>
+                </div>
+              </>
+            ) : (
+              <p className="font-mono text-[10px] text-muted">Configure a trade setup and run the Monte Carlo scenario engine. No fabricated probabilities are shown before simulation.</p>
+            )}
+          </div>
+        </section>
+      ) : tab === "quant_concepts" ? (
         <section className="grid grid-cols-1 gap-3 lg:grid-cols-[280px_minmax(0,1fr)]">
           <div className="panel rounded-sm p-3">
             <div className="label mb-2">12 core concepts</div>

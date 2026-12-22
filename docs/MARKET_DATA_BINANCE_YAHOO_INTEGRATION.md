@@ -119,3 +119,31 @@ This section records the free-only configuration requested for the five research
 - [ ] Rate-limit, timeout, malformed payload and provider outage tests pass.
 - [ ] The production terminal route is verified to consume this normalized read-only data contract.
 - [ ] No broker, account, order, wallet or signing endpoints are added.
+
+### Monte Carlo trade-scenario intelligence (research-only)
+
+`backend/app/quant_research/scenario_engine.py` evaluates a framed TP/SL setup
+across 1,000, 5,000 or 10,000 reproducible simulated price paths from verified
+historical returns or an explicitly labelled `SYNTHETIC` educational series.
+Models: GBM, historical bootstrap, block bootstrap, regime-conditioned,
+Student-t fat tails and GARCH(1,1) volatility clustering. First-touch TP/SL
+ordering is resolved along the simulated path; intervals spanning both levels
+are flagged ambiguous rather than guessed.
+
+Risk output includes TP/SL/neither probabilities with 95% confidence
+intervals, expected/median return, return distribution, maximum drawdown
+percentiles, expected shortfall, volatility and execution-cost sensitivity,
+chronological out-of-sample first-touch comparison, and correlation-grouped
+Bayesian updates over verified order-flow/liquidity/SMC evidence. Missing
+order-flow data remains `UNAVAILABLE`; no value is fabricated.
+
+The shared service (`/api/research/scenarios/simulate` and
+`/api/research/scenarios/agent/{worker_id}`) exposes simulation ID, instrument,
+scenario count, TP/SL probabilities, expected return, risk metrics,
+confidence intervals, provenance and assumptions to all 550 registered worker
+templates without claiming independent autonomous agent execution. POST routes
+require analyst authorization under user-auth mode; under deployment bearer
+mode the shared bearer is downgraded to viewer by the existing policy. Reports
+are exposed inside the existing `/quant-research` workspace and exported as
+JSON/CSV/PDF with model version and provenance. No live orders, broker APIs,
+guaranteed returns or fabricated probabilities exist in this subsystem.

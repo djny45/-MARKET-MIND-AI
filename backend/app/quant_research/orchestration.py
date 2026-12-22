@@ -90,6 +90,13 @@ CAPABILITIES: dict[str, dict[str, Any]] = {
         "existing_skill": "freqtrade-backtest-research",
         "profile_node": "research_summary",
     },
+    "monte_carlo_scenarios": {
+        "title": "Monte Carlo Trade Scenarios",
+        "keywords": ("monte carlo", "scenario", "probability of tp", "probability of sl", "trade setup", "take profit", "stop loss"),
+        "methods": ("monte_carlo_scenario",),
+        "existing_skill": "quant-research-evaluation",
+        "profile_node": "research_summary",
+    },
 }
 
 METHOD_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
@@ -112,6 +119,21 @@ METHOD_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "glosten_milgrom": lambda p: microstructure.glosten_milgrom(prob_informed=p["prob_informed"], low_value=p["low_value"], high_value=p["high_value"], informed_trade_prob=p.get("informed_trade_prob", 0.5)),
     "roll_model": lambda p: microstructure.roll_model(p["prices"]),
     "order_book_imbalance": lambda p: microstructure.order_book_imbalance(p["bids"], p["asks"]),
+    "monte_carlo_scenario": lambda p: __import__(
+        "app.quant_research.scenario_engine", fromlist=["evaluate_scenario"]
+    ).evaluate_scenario(
+        p["returns"], instrument=p.get("instrument", "UNSPECIFIED"),
+        direction=p.get("direction", "long"), entry_price=p.get("entry_price", 100.0),
+        tp_pct=p.get("tp_pct", 2.0), sl_pct=p.get("sl_pct", 1.0),
+        horizons=p.get("horizons", [20]), n_simulations=p.get("n_simulations", 1000),
+        model=p.get("model", "gbm"), seed=p.get("seed", 202712),
+        cost_bps=p.get("cost_bps", 5.0), provenance=p.get("provenance"),
+        order_flow=p.get("order_flow"), ohlcv=p.get("ohlcv"),
+        historical_outcomes=p.get("historical_outcomes"),
+        out_of_sample_returns=p.get("out_of_sample_returns"),
+        sensitivity=bool(p.get("sensitivity", True)),
+        audit=bool(p.get("audit", True)),
+    ),
 }
 
 

@@ -1113,6 +1113,10 @@ from .quant_research_routes import router as quant_research_router
 
 app.include_router(quant_research_router)
 
+from .scenario_routes import router as scenario_router
+
+app.include_router(scenario_router)
+
 from .catalog_routes import router as catalog_router
 
 app.include_router(catalog_router)

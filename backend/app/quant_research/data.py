@@ -118,7 +118,9 @@ def normalize_historical_bars(
         if not isinstance(row, dict):
             raise QuantDataUnavailable("bar row is not an object")
         ts = _parse_utc(row.get("timestamp"))
-        retrieved = _parse_utc(row.get("retrieved_at")) if row.get("retrieved_at") else None
+        if not row.get("retrieved_at"):
+            raise QuantDataUnavailable("bar is missing retrieval timestamp")
+        retrieved = _parse_utc(row.get("retrieved_at"))
         status = str(row.get("status") or "").upper()
         if status not in ALLOWED_HISTORICAL_STATUSES and status not in ALLOWED_DELAYED_STATUSES:
             raise QuantDataUnavailable(f"unverified bar status {status or 'MISSING'}; refusing to convert to HISTORICAL")

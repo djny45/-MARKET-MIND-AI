@@ -174,7 +174,33 @@ def simulate_paths(
         meta["garch_params"] = {"omega": omega, "alpha": alpha, "beta": beta}
 
     paths = np.concatenate([np.ones((n_simulations, 1)), simulated], axis=1)
+    meta["distribution_diagnostics"] = _distribution_diagnostics(paths)
     return paths, meta
+
+
+def _distribution_diagnostics(paths: np.ndarray) -> dict[str, float | None]:
+    """Descriptive tail and dependence diagnostics on simulated log returns."""
+    step_returns = np.diff(np.log(paths), axis=1)
+    flat = step_returns.ravel()
+    if flat.size < 10:
+        return {"excess_kurtosis": None, "lag1_return_autocorrelation": None, "lag1_squared_return_autocorrelation": None}
+    mean = float(np.mean(flat))
+    variance = float(np.var(flat))
+    excess_kurtosis = (
+        float(np.mean(((flat - mean) ** 4) / variance ** 2) - 3.0)
+        if variance > 1e-18 else None
+    )
+    a, b = step_returns[:, :-1].ravel(), step_returns[:, 1:].ravel()
+    sa, sb = a ** 2, b ** 2
+    def corr(x: np.ndarray, y: np.ndarray) -> float | None:
+        dx, dy = x - x.mean(), y - y.mean()
+        denom = math.sqrt(float(np.sum(dx * dx) * np.sum(dy * dy)))
+        return float(np.sum(dx * dy) / denom) if denom > 1e-18 else None
+    return {
+        "excess_kurtosis": excess_kurtosis,
+        "lag1_return_autocorrelation": corr(a, b),
+        "lag1_squared_return_autocorrelation": corr(sa, sb),
+    }
 
 
 def _first_touch_steps(
@@ -269,10 +295,16 @@ def summarize_order_flow_evidence(
         profile = calculate_volume_profile(high, low, close, volume)
         if profile["poc"] is not None and close[-1] > 0:
             evidence["poc_distance_pct"] = (profile["poc"] - close[-1]) / close[-1] * 100.0
+            evidence["heatmap_poc_distance_pct"] = evidence["poc_distance_pct"]
+        if profile["value_area_high"] is not None and profile["value_area_low"] is not None and close[-1] > 0:
+            evidence["heatmap_value_area_width_pct"] = (
+                profile["value_area_high"] - profile["value_area_low"]
+            ) / close[-1] * 100.0
         smc = analyze_market_structure(high, low, close)
         trend = smc["latest_confirmed_trend"]
         evidence["smc_trend"] = 1.0 if trend == "bullish" else -1.0 if trend == "bearish" else 0.0
         components["volume_profile"] = "typical_price_per_bar_volume_assignment"
+        components["liquidity_heatmap"] = "typical_price_per_bar_volume_assignment_ohlcv_approximation"
         components["smc"] = "market_structure_confirmed_pivots_v1"
         if len(volume) >= 10 and float(np.mean(volume[:-1])) > 0:
             evidence["volume_ratio"] = float(volume[-1] / np.mean(volume[:-1]) - 1.0)
@@ -518,11 +550,12 @@ def bayesian_probability_update(
                              "likelihood_ratio": max(0.6, min(1.5, 1.0 + 0.3 * math.tanh(value)))})
     if flow.get("footprint_status") == "UNAVAILABLE" and not any(e["group"] == "order_flow" for e in evidence):
         evidence.append({"name": "order_flow_unavailable", "group": "order_flow", "reliability": 0.0, "likelihood_ratio": 1.0})
-    for key in ("volume_ratio", "liquidity_depth"):
+    for key in ("volume_ratio", "liquidity_depth", "heatmap_poc_distance_pct", "heatmap_value_area_width_pct", "poc_distance_pct"):
         if key in flow and flow[key] is not None:
             value = float(flow[key])
-            evidence.append({"name": key, "group": "volume_liquidity", "reliability": 0.45,
-                             "likelihood_ratio": max(0.7, min(1.4, 1.0 + 0.2 * math.tanh(value)))})
+            scale = 10.0 if "pct" in key else 1.0
+            evidence.append({"name": key, "group": "volume_liquidity", "reliability": 0.40,
+                             "likelihood_ratio": max(0.7, min(1.4, 1.0 + 0.2 * math.tanh(value / scale)))})
     groups: dict[str, list[dict[str, Any]]] = {}
     for item in evidence:
         groups.setdefault(item["group"], []).append(item)

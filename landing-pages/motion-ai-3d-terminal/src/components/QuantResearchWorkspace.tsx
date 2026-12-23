@@ -418,6 +418,14 @@ export function QuantResearchWorkspace() {
                   <div className="mt-1 font-mono text-[9px] text-muted">
                     Provenance: {String((scenarioResult.provenance as Record<string, unknown>)?.status ?? "UNKNOWN")} · {String((scenarioResult.provenance as Record<string, unknown>)?.source ?? "unattributed")} · order-flow {String((scenarioResult.order_flow_integration as Record<string, unknown>)?.status ?? "UNAVAILABLE")}
                   </div>
+                  {(() => {
+                    const d = (scenarioResult.simulation as Record<string, unknown>)?.distribution_diagnostics as Record<string, number | null> | undefined;
+                    return d ? (
+                      <div className="mt-1 font-mono text-[9px] text-muted">
+                        Diagnostics: excess kurtosis {d.excess_kurtosis?.toFixed(2) ?? "—"} · lag-1 return autocorr {d.lag1_return_autocorrelation?.toFixed(3) ?? "—"} · squared-return autocorr {d.lag1_squared_return_autocorrelation?.toFixed(3) ?? "—"}
+                      </div>
+                    ) : null;
+                  })()}
                 </div>
                 {((scenarioResult.horizon_results as Array<Record<string, unknown>>) ?? []).map((h) => (
                   <div key={String(h.horizon_steps)} className="panel rounded-sm p-3 space-y-2">

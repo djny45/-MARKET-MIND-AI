@@ -100,6 +100,30 @@ class TouchAndGapTests(unittest.TestCase):
         )
         self.assertEqual(ambiguous[0], -1)
 
+    def test_distribution_diagnostics_detect_fat_tails_and_dependence(self):
+        r = _returns(n=160, sigma=0.012)
+        gbm = se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=1000, horizons=[20],
+                                   model="gbm", seed=31, sensitivity=False, audit=False)
+        fat = se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=1000, horizons=[20],
+                                   model="fat_tailed", student_t_df=4.0, seed=31,
+                                   sensitivity=False, audit=False)
+        garch = se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=1000, horizons=[20],
+                                     model="volatility_clustering", seed=31,
+                                     sensitivity=False, audit=False)
+        self.assertGreater(fat["simulation"]["distribution_diagnostics"]["excess_kurtosis"],
+                           gbm["simulation"]["distribution_diagnostics"]["excess_kurtosis"] + 2.0)
+        self.assertGreater(garch["simulation"]["distribution_diagnostics"]["lag1_squared_return_autocorrelation"],
+                           gbm["simulation"]["distribution_diagnostics"]["lag1_squared_return_autocorrelation"] + 0.01)
+
+        rng = np.random.default_rng(19)
+        ar = np.zeros(200)
+        for i in range(1, ar.size):
+            ar[i] = 0.6 * ar[i - 1] + 0.01 * rng.standard_normal()
+        block = se.evaluate_scenario(ar, instrument="BTCUSD", n_simulations=1000, horizons=[20],
+                                     model="block_bootstrap", block_size=10, seed=31,
+                                     sensitivity=False, audit=False)
+        self.assertGreater(block["simulation"]["distribution_diagnostics"]["lag1_return_autocorrelation"], 0.3)
+
     def test_short_direction_touch_order(self):
         paths = np.array([[1.0, 0.98, 0.99, 1.0], [1.0, 1.015, 0.98, 0.98]])
         _, outcome = se._first_touch_steps(paths, 100.0, 98.0, 101.5, "short")
@@ -124,6 +148,21 @@ class BayesianAndOrderFlowTests(unittest.TestCase):
         rep = se.evaluate_scenario(_returns(), instrument="BTCUSD", n_simulations=1000,
                                    audit=False, sensitivity=False)
         self.assertEqual(rep["order_flow_integration"]["status"], "UNAVAILABLE")
+
+    def test_liquidity_heatmap_evidence_reused(self):
+        ohlcv = {
+            "high": [100 + i * 0.2 + 0.5 for i in range(30)],
+            "low": [100 + i * 0.2 - 0.5 for i in range(30)],
+            "close": [100 + i * 0.2 for i in range(30)],
+            "volume": [100 + (i % 5) * 20 for i in range(30)],
+        }
+        summary = se.summarize_order_flow_evidence({}, ohlcv=ohlcv)
+        self.assertEqual(summary["components"]["liquidity_heatmap"],
+                         "typical_price_per_bar_volume_assignment_ohlcv_approximation")
+        self.assertIn("heatmap_poc_distance_pct", summary["evidence"])
+        self.assertIn("heatmap_value_area_width_pct", summary["evidence"])
+        bayes = se.bayesian_probability_update(base_tp_probability=0.5, order_flow=summary["evidence"])
+        self.assertIn("heatmap_poc_distance_pct", bayes["correlation_groups"]["volume_liquidity"]["members"])
 
     def test_order_flow_reuses_existing_modules(self):
         trades = [
@@ -172,7 +211,8 @@ class ValidationAndAgentTests(unittest.TestCase):
                 se.evaluate_scenario(_returns(n=40), instrument="BTCUSD", n_simulations=1000,
                                      horizons=[10], sensitivity=False, audit=True,
                                      provenance={"provider_source": "unit-test"})
-            lines = open(os.path.join(tmp, "..", "mc_scenario_audit.jsonl")).read().strip().splitlines()
+            with open(os.path.join(tmp, "..", "mc_scenario_audit.jsonl")) as handle:
+                lines = handle.read().strip().splitlines()
             self.assertIn(se.MODEL_VERSION, lines[-1])
             self.assertIn("unit-test", lines[-1])
 

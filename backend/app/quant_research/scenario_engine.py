@@ -337,8 +337,23 @@ def evaluate_scenario(
     if not isinstance(cost_bps, (int, float)) or not 0 <= cost_bps <= 500:
         raise ScenarioValidationError("cost_bps must be between 0 and 500")
     horizons = horizons or [20]
+    holdout_arr = (
+        as_1d_array(out_of_sample_returns, "out_of_sample_returns", min_length=5)
+        if out_of_sample_returns is not None else None
+    )
+    # Lookahead guard: if the supplied holdout is the tail of `returns`, remove
+    # it before estimating simulation parameters and generating paths.
+    holdout_excluded = False
+    sim_returns = r
+    if holdout_arr is not None and holdout_arr.size < r.size and np.allclose(
+        r[-holdout_arr.size:], holdout_arr, rtol=1e-9, atol=1e-12,
+    ):
+        sim_returns = r[:-holdout_arr.size]
+        holdout_excluded = True
+    if sim_returns.size < 10:
+        raise ScenarioValidationError("insufficient in-sample returns after excluding holdout")
     paths, sim_meta = simulate_paths(
-        r, model=model, n_simulations=n_simulations, horizons=horizons, seed=seed,
+        sim_returns, model=model, n_simulations=n_simulations, horizons=horizons, seed=seed,
         block_size=block_size, volatility_multiplier=volatility_multiplier,
         student_t_df=student_t_df, regime_window=regime_window, garch_params=garch_params,
     )
@@ -388,19 +403,23 @@ def evaluate_scenario(
     bayes = bayesian_probability_update(
         base_tp_probability=horizon_results[0]["tp_probability"],
         historical_outcomes=historical_outcomes,
-        current_volatility=float(np.std(r[-min(20, r.size):], ddof=1)) if r.size > 1 else None,
+        current_volatility=float(np.std(sim_returns[-min(20, sim_returns.size):], ddof=1)) if sim_returns.size > 1 else None,
         regime=sim_meta.get("regime"),
         order_flow=flow_summary["evidence"],
     )
     out_of_sample = historical_out_of_sample_validation(
-        r, target=target, stop=stop, direction=direction,
-        horizon=horizons[0], cost_bps=cost_bps, holdout_returns=out_of_sample_returns,
-    ) if out_of_sample_returns is not None else None
+        sim_returns, target=target, stop=stop, direction=direction,
+        entry_price=entry_price,
+        horizon=horizons[0], cost_bps=cost_bps,
+        holdout_returns=holdout_arr if holdout_arr is not None else None,
+        simulated_tp_probability=horizon_results[0]["tp_probability"],
+        simulated_sl_probability=horizon_results[0]["sl_probability"],
+    ) if holdout_arr is not None else None
 
     sensitivity_report = None
     if sensitivity:
         sensitivity_report = _sensitivity(
-            r, instrument=instrument, direction=direction, entry_price=entry_price,
+            sim_returns, instrument=instrument, direction=direction, entry_price=entry_price,
             tp_pct=tp_pct, sl_pct=sl_pct, horizon=horizons[0], model=model,
             seed=seed, cost_bps=cost_bps, volatility_multiplier=volatility_multiplier,
             block_size=block_size,
@@ -408,7 +427,7 @@ def evaluate_scenario(
 
     fingerprint = hashlib.sha256(json.dumps({
         "instrument": instrument, "model": model, "seed": seed, "horizons": horizons,
-        "n_simulations": n_simulations, "returns": r.tolist(),
+        "n_simulations": n_simulations, "returns": sim_returns.tolist(),
     }, sort_keys=True).encode("utf-8")).hexdigest()
     simulation_id = f"mc-{MODEL_VERSION}-{fingerprint[:16]}"
 
@@ -421,7 +440,14 @@ def evaluate_scenario(
         "tp_price": target,
         "sl_price": stop,
         "transaction_cost_bps": cost_bps,
-        "simulation": {**sim_meta, "horizons": sorted(set(horizons)), "input_observations": int(r.size)},
+        "simulation": {
+            **sim_meta, "horizons": sorted(set(horizons)), "input_observations": int(sim_returns.size),
+            "lookahead_guard": {
+                "holdout_excluded_from_simulation": holdout_excluded,
+                "holdout_observations": int(holdout_arr.size) if holdout_arr is not None else 0,
+                "note": "Simulation parameters use in-sample returns only when a holdout is supplied.",
+            },
+        },
         "horizon_results": horizon_results,
         "bayesian_intelligence": bayes,
         "order_flow_integration": flow_summary,
@@ -523,7 +549,10 @@ def bayesian_probability_update(
 
 def historical_out_of_sample_validation(
     returns: Any, *, target: float, stop: float, direction: str,
+    entry_price: float = 100.0,
     horizon: int, cost_bps: float = 5.0, holdout_returns: Any = None,
+    simulated_tp_probability: float | None = None,
+    simulated_sl_probability: float | None = None,
 ) -> dict[str, Any]:
     """Chronological out-of-sample first-touch comparison (no lookahead)."""
     r = as_1d_array(returns, "returns", min_length=10)
@@ -532,25 +561,50 @@ def historical_out_of_sample_validation(
         raise ScenarioValidationError("insufficient out-of-sample observations")
     # Parameters come exclusively from `returns`; holdout starts from the
     # in-sample terminal price and is used only for realized outcome comparison.
-    entry = 100.0
-    in_sample_price = entry * float(np.prod(1.0 + r[:len(r) - len(holdout)]))
+    if not isinstance(entry_price, (int, float)) or entry_price <= 0:
+        raise ScenarioValidationError("entry_price must be positive")
+    in_sample_price = entry_price * float(np.prod(1.0 + r[:len(r) - len(holdout)]))
+    # Scale TP/SL by the same relative percentage from the historical in-sample
+    # terminal price (the holdout's actual starting level).
+    scaled_target = in_sample_price * (target / entry_price)
+    scaled_stop = in_sample_price * (stop / entry_price)
     full = np.concatenate([[in_sample_price], in_sample_price * np.cumprod(1.0 + holdout)])
     evaluated = full[:horizon + 1] if full.size > horizon + 1 else full
-    _, outcome = _first_touch_steps(evaluated[None, :], in_sample_price, target, stop, direction)
+    _, outcome = _first_touch_steps(
+        (evaluated / in_sample_price)[None, :], in_sample_price,
+        scaled_target, scaled_stop, direction,
+    )
     realized = {
         "tp_count": int(np.sum(outcome == 1)),
         "sl_count": int(np.sum(outcome == 2)),
         "ambiguous_count": int(np.sum(outcome == -1)),
         "total": int(evaluated.size - 1),
     }
+    realized_tp = realized["tp_count"] / realized["total"]
+    realized_sl = realized["sl_count"] / realized["total"]
+    sample_adequate = realized["total"] >= 20 and (realized["tp_count"] + realized["sl_count"]) > 0
+    calibration = None
+    if simulated_tp_probability is not None and simulated_sl_probability is not None:
+        calibration = {
+            "simulated_tp_probability": simulated_tp_probability,
+            "simulated_sl_probability": simulated_sl_probability,
+            "tp_calibration_error": simulated_tp_probability - realized_tp,
+            "sl_calibration_error": simulated_sl_probability - realized_sl,
+            "sample_adequate": sample_adequate,
+            "interpretation": (
+                "Descriptive first-touch calibration on one chronological holdout; "
+                "not proof of future predictive accuracy."
+            ),
+        }
     return {
         "chronological_split": "in_sample_parameters_only_holdout_used_for_evaluation",
         "lookahead_guard": True,
         "survivorship_note": "Only supplied chronological observations are evaluated; missing candles are not filled.",
         "evaluation_horizon": int(evaluated.size - 1),
         "realized": realized,
-        "realized_tp_rate": realized["tp_count"] / realized["total"],
-        "realized_sl_rate": realized["sl_count"] / realized["total"],
+        "realized_tp_rate": realized_tp,
+        "realized_sl_rate": realized_sl,
+        "calibration": calibration,
         "limitations": ["Single historical holdout is a small sample; not proof of future calibration."],
     }
 

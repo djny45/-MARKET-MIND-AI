@@ -1,4 +1,5 @@
 """Validation tests for the Monte Carlo trade-scenario intelligence engine."""
+import json
 import math
 import os
 import tempfile
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.quant_research import scenario_engine as se
+from app.quant_research.exports import build_research_report
 from app.workers import list_workers
 
 
@@ -175,6 +177,39 @@ class ValidationAndAgentTests(unittest.TestCase):
             self.assertIn("unit-test", lines[-1])
 
 
+    def test_lookahead_safe_split_and_calibration(self):
+        r = _returns(n=200)
+        holdout = r[120:]
+        with_holdout = se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=1000,
+                                            horizons=[60], tp_pct=1.0, sl_pct=0.8,
+                                            out_of_sample_returns=holdout,
+                                            sensitivity=False, audit=False)
+        without = se.evaluate_scenario(r, instrument="BTCUSD", n_simulations=1000,
+                                       horizons=[60], tp_pct=1.0, sl_pct=0.8,
+                                       sensitivity=False, audit=False)
+        self.assertTrue(with_holdout["simulation"]["lookahead_guard"]["holdout_excluded_from_simulation"])
+        self.assertEqual(with_holdout["simulation"]["input_observations"], 120)
+        self.assertNotEqual(with_holdout["simulation_id"], without["simulation_id"])
+        calibration = with_holdout["out_of_sample_validation"]["calibration"]
+        self.assertIn("tp_calibration_error", calibration)
+        self.assertIn("sl_calibration_error", calibration)
+        self.assertTrue(calibration["sample_adequate"])
+
+    def test_scenario_report_exports_metadata(self):
+        rep = se.evaluate_scenario(_returns(n=60), instrument="BTCUSD", n_simulations=1000,
+                                   horizons=[10], sensitivity=False, audit=False)
+        for fmt in ("json", "csv", "pdf"):
+            content, _, _ = build_research_report(rep, fmt=fmt)
+            self.assertGreater(len(content), 100)
+            if fmt == "json":
+                d = json.loads(content)
+                self.assertEqual(d["model_version"], se.MODEL_VERSION)
+                self.assertEqual(d["dataset"], "BTCUSD")
+                self.assertIn("SIMULATED_SCENARIO", d["data_classification"])
+            if fmt == "pdf":
+                self.assertIn(se.MODEL_VERSION.encode(), content)
+
+
 class ScenarioApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
@@ -200,6 +235,32 @@ class ScenarioApiTests(unittest.TestCase):
         payload = {"instrument": "BTCUSD", "n_simulations": 1000, "sensitivity": False, "audit": False}
         self.assertEqual(self.client.post("/api/research/scenarios/simulate", json=payload).status_code, 400)
         self.assertEqual(self.client.post("/api/research/scenarios/agent/unknown", json=payload).status_code, 400)
+
+    def test_dataset_endpoint_auto_splits_out_of_sample(self):
+        from datetime import timedelta
+        base = datetime(2026, 10, 1, tzinfo=timezone.utc)
+        bars = []
+        for i in range(80):
+            price = 100.0 + 0.3 * i
+            ts = base + timedelta(days=i)
+            bars.append({
+                "timestamp": ts.isoformat().replace("+00:00", "Z"),
+                "retrieved_at": (ts + timedelta(minutes=5)).isoformat().replace("+00:00", "Z"),
+                "open": price - 0.1, "high": price + 0.2, "low": price - 0.2,
+                "close": price, "volume": 100, "status": "HISTORICAL",
+                "source": "yahoo-us-equities", "currency": "USD", "unit": "USD per share",
+            })
+        payload = {
+            "instrument": "AAPL", "dataset": {"symbol": "AAPL", "interval": "1d", "market_group": "us"},
+            "n_simulations": 1000, "horizons": [5], "seed": 77, "sensitivity": False, "audit": False,
+        }
+        with patch("app.quant_research.data.get_bars", return_value={"bars": bars}):
+            res = self.client.post("/api/research/scenarios/simulate", json=payload)
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertTrue(body["simulation"]["lookahead_guard"]["holdout_excluded_from_simulation"])
+        self.assertIsNotNone(body["out_of_sample_validation"]["calibration"])
+        self.assertEqual(body["provenance"]["source"], "yahoo-us-equities")
 
     def test_auth_required_fails_closed_without_leaking_token(self):
         token = "m" * 48

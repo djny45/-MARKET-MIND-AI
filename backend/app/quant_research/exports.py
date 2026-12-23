@@ -24,12 +24,15 @@ def _metadata(result: dict[str, Any], dataset: dict[str, Any] | None) -> dict[st
     return {
         "report_generated_at": datetime.now(timezone.utc).isoformat(),
         "model": result.get("method") or result.get("model") or "quant_research_workflow",
-        "model_version": MODEL_VERSION,
-        "dataset": ds.get("symbol") or result.get("objective") or "caller_supplied",
+        "model_version": result.get("model_version") or MODEL_VERSION,
+        "dataset": ds.get("symbol") or result.get("instrument") or result.get("objective") or "caller_supplied",
         "provider": prov.get("provider_source") or ds.get("source") or "caller_supplied",
         "observation_period": {"start": period.get("start"), "end": period.get("end")},
         "retrieval_timestamp": ds.get("retrieval_timestamp") or result.get("generated_at"),
-        "data_classification": ds.get("data_classification") or result.get("data_status") or "CALLER_SUPPLIED",
+        "data_classification": ds.get("data_classification")
+            or result.get("data_classification")
+            or result.get("data_status")
+            or "CALLER_SUPPLIED",
         "boundary": result.get("boundary") or "educational_research_only_no_broker_no_order_execution",
         "parameters": result.get("inputs") or {},
         "results": result,

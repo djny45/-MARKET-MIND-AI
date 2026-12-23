@@ -255,6 +255,7 @@ export function QuantResearchWorkspace() {
     try {
       const payload = JSON.parse(scenarioParamsText);
       if (useVerifiedHistory && dataset && selectedSymbol) {
+        payload.instrument = selectedSymbol;
         payload.dataset = {
           symbol: selectedSymbol, interval, market_group: marketGroup,
           limit: 500, min_observations: 20, allow_provider_fetch: allowProviderFetch,

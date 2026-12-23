@@ -95,6 +95,12 @@ def _resolve_inputs(request: ScenarioRequest) -> dict[str, Any]:
 def _run(request: ScenarioRequest) -> dict[str, Any]:
     _check_size(request)
     resolved = _resolve_inputs(request)
+    holdout = request.out_of_sample_returns
+    if request.dataset and holdout is None and resolved["returns"] and len(resolved["returns"]) >= 30:
+        # Chronological 70/30 split; evaluate_scenario excludes the tail from
+        # simulation inputs, preventing lookahead in parameter estimation.
+        split = int(len(resolved["returns"]) * 0.7)
+        holdout = [float(x) for x in resolved["returns"][split:]]
     try:
         return scenario_engine.evaluate_scenario(
             resolved["returns"],
@@ -117,7 +123,7 @@ def _run(request: ScenarioRequest) -> dict[str, Any]:
             order_flow=request.order_flow,
             ohlcv=resolved["ohlcv"],
             historical_outcomes=request.historical_outcomes,
-            out_of_sample_returns=request.out_of_sample_returns,
+            out_of_sample_returns=holdout,
             sensitivity=request.sensitivity,
             audit=request.audit,
         )

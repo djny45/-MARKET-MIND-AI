@@ -59,6 +59,17 @@ class VerifiedDataTests(unittest.TestCase):
             quant_data.normalize_historical_bars(delayed, symbol="AAPL", interval="1d")
         self.assertEqual(quant_data.normalize_historical_bars(delayed, symbol="AAPL", interval="1d", attested_sources=("yahoo-us-equities",))["provenance"]["status"], "ATTESTED_DELAYED")
 
+    def test_rejects_missing_or_invalid_retrieval_timestamp(self):
+        payload = _bars(n=25)
+        del payload["bars"][0]["retrieved_at"]
+        with self.assertRaisesRegex(quant_data.QuantDataUnavailable, "missing retrieval timestamp"):
+            quant_data.normalize_historical_bars(payload, symbol="AAPL", interval="1d", min_observations=20)
+
+        payload = _bars(n=25)
+        payload["bars"][0]["retrieved_at"] = "not-a-timestamp"
+        with self.assertRaisesRegex(quant_data.QuantDataUnavailable, "invalid ISO-8601"):
+            quant_data.normalize_historical_bars(payload, symbol="AAPL", interval="1d", min_observations=20)
+
     def test_rejects_duplicates_gaps_and_metadata_mismatch(self):
         payload = _bars(n=25)
         payload["bars"].append(dict(payload["bars"][0]))

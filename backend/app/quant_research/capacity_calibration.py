@@ -198,17 +198,31 @@ def calibrate_square_root_coefficient(
     normalizer = v_arr * np.sqrt(p_arr) * 10_000.0
     k_obs = b_arr / normalizer
     coefficient = float(np.median(k_obs))
+    denom = float(np.dot(normalizer, normalizer))
+    lsq_coefficient = float(np.dot(normalizer, b_arr) / denom) if denom > 0 else None
+    estimator_ratio = (
+        lsq_coefficient / coefficient
+        if lsq_coefficient is not None and coefficient not in (0.0,) and math.isfinite(lsq_coefficient)
+        else None
+    )
+    estimator_stable = estimator_ratio is not None and 2.0 / 3.0 <= estimator_ratio <= 1.5
     rng = np.random.default_rng(seed)
-    boot = np.median(k_obs[rng.integers(0, n, size=(n_boot, n))], axis=1)
-    ci = {"lower": float(np.percentile(boot, 100 * alpha / 2)), "upper": float(np.percentile(boot, 100 * (1 - alpha / 2))), "method": "percentile_bootstrap"}
+    boot_idx = rng.integers(0, n, size=(n_boot, n))
+    boot = np.median(k_obs[boot_idx], axis=1)
+    ci = {"lower": float(np.percentile(boot, 100 * alpha / 2)), "upper": float(np.percentile(boot, 100 * (1 - alpha / 2))), "method": "percentile_bootstrap", "estimator": "median"}
+    boot_lsq = (normalizer[boot_idx] * b_arr[boot_idx]).sum(axis=1) / np.maximum((normalizer[boot_idx] ** 2).sum(axis=1), 1e-300)
+    ci_lsq = {"lower": float(np.percentile(boot_lsq, 100 * alpha / 2)), "upper": float(np.percentile(boot_lsq, 100 * (1 - alpha / 2))), "method": "percentile_bootstrap", "estimator": "least_squares_through_origin"}
     split = int(n * 0.7)
     train_k = float(np.median(k_obs[:split]))
+    train_lsq = float(np.dot(normalizer[:split], b_arr[:split]) / np.dot(normalizer[:split], normalizer[:split])) if split else coefficient
     oos_predicted = train_k * normalizer[split:]
     oos_residual = b_arr[split:] - oos_predicted
+    oos_lsq_residual = b_arr[split:] - train_lsq * normalizer[split:]
     oos_n = oos_residual.size
     rmse = float(np.sqrt(np.mean(oos_residual ** 2))) if oos_n else None
     mae = float(np.mean(np.abs(oos_residual))) if oos_n else None
     mape = float(np.mean(np.abs(oos_residual) / np.maximum(b_arr[split:], 1e-9))) if oos_n else None
+    rmse_lsq = float(np.sqrt(np.mean(oos_lsq_residual ** 2))) if oos_n else None
     rolling = [
         {"window_end": end, "rolling_coefficient": float(np.median(k_obs[max(0, end - 20):end]))}
         for end in range(20, n + 1, 5)
@@ -217,7 +231,7 @@ def calibrate_square_root_coefficient(
     lb = sv.ljung_box(residuals, lags=min(8, max(1, n // 5)))
     if oos_n < MIN_OOS_IMPACT_OBSERVATIONS:
         status = "INSUFFICIENT_DATA"
-    elif mape is not None and mape <= 0.25 and lb["p_value"] >= 0.05:
+    elif mape is not None and mape <= 0.25 and lb["p_value"] >= 0.05 and estimator_stable:
         status = "VALIDATED"
     else:
         status = "PARTIALLY_VALIDATED"
@@ -225,12 +239,21 @@ def calibrate_square_root_coefficient(
         "status": status,
         "coefficient": coefficient,
         "coefficient_classification": "ESTIMATED_COEFFICIENT",
+        "estimator_comparison": {
+            "primary_estimator": "median",
+            "median_coefficient": coefficient,
+            "least_squares_through_origin_coefficient": lsq_coefficient,
+            "least_squares_bootstrap_ci_95": ci_lsq,
+            "ratio_least_squares_to_median": estimator_ratio,
+            "stable_within_factor_1_5": estimator_stable,
+            "methodology": "median is robust to outlier prints; least-squares through origin is the efficient estimator under homoskedastic normalizer-scaled errors. Large divergence signals estimator instability, not a validated coefficient.",
+        },
         "observations": n,
         "estimation_observations": split,
         "evaluation_observations": oos_n,
         "bootstrap_ci_95": ci,
         "rolling_coefficient_stability": rolling,
-        "out_of_sample": {"rmse_bps": rmse, "mae_bps": mae, "mape": mape, "lookahead_guard": True,
+        "out_of_sample": {"rmse_bps": rmse, "mae_bps": mae, "mape": mape, "rmse_bps_least_squares": rmse_lsq, "lookahead_guard": True,
                           "chronological_split": "train_median_coefficient_only_holdout_evaluation"},
         "residual_diagnostics": {"ljung_box_statistic": lb["statistic"], "ljung_box_p_value": lb["p_value"]},
         "seed": seed,
@@ -605,6 +628,78 @@ def calibrate_instrument(
     elif volume_metrics and oos and oos["sample_adequate"]:
         model_confidence = "low_to_moderate"
 
+    sqrt_cal = impact["square_root_coefficient_calibration"] if impact else None
+    model_comparison = {
+        "basis": "models compared only where their input requirements are satisfied; unavailable inputs are never substituted",
+        "models": [
+            {
+                "model": "square_root_impact",
+                "evidence_class": (
+                    "DERIVED" if sqrt_cal and sqrt_cal["status"] in {"VALIDATED", "PARTIALLY_VALIDATED"}
+                    else "ASSUMPTION" if impact else "UNAVAILABLE"
+                ),
+                "validation_status": sqrt_cal["status"] if sqrt_cal else "UNAVAILABLE",
+                "coefficient_calibration_status": sqrt_cal["status"] if sqrt_cal else "UNAVAILABLE",
+                "sample_size": sqrt_cal.get("observations") if sqrt_cal else 0,
+                "estimation_period": (
+                    {"observations": sqrt_cal.get("estimation_observations")}
+                    if sqrt_cal and "estimation_observations" in sqrt_cal else None
+                ),
+                "evaluation_period": (
+                    {"observations": sqrt_cal.get("evaluation_observations")}
+                    if sqrt_cal and "evaluation_observations" in sqrt_cal else None
+                ),
+                "error_metrics": (
+                    {
+                        "rmse_bps": (sqrt_cal.get("out_of_sample") or {}).get("rmse_bps"),
+                        "mae_bps": (sqrt_cal.get("out_of_sample") or {}).get("mae_bps"),
+                        "mape": (sqrt_cal.get("out_of_sample") or {}).get("mape"),
+                        "rmse_bps_least_squares": (sqrt_cal.get("out_of_sample") or {}).get("rmse_bps_least_squares"),
+                    }
+                    if sqrt_cal and sqrt_cal.get("out_of_sample") else "UNAVAILABLE"
+                ),
+                "confidence_interval": sqrt_cal.get("bootstrap_ci_95") if sqrt_cal else None,
+                "estimator_comparison": sqrt_cal.get("estimator_comparison") if sqrt_cal else None,
+                "limitations": (
+                    sqrt_cal.get("limitations") or [sqrt_cal.get("reason", "no verified execution prints")]
+                    if sqrt_cal else ["requires verified positive volume and historical volatility"]
+                ),
+            },
+            {
+                "model": "almgren_chriss",
+                "evidence_class": "MODEL_ESTIMATE" if impact else "UNAVAILABLE",
+                "validation_status": "UNVALIDATED_UNCALIBRATED_COEFFICIENTS" if impact else "UNAVAILABLE",
+                "coefficient_calibration_status": "UNVALIDATED_UNCALIBRATED_COEFFICIENTS" if impact else "UNAVAILABLE",
+                "sample_size": observations if impact else 0,
+                "estimation_period": {"start": period.get("start"), "end": period.get("end")} if impact else None,
+                "evaluation_period": None,
+                "error_metrics": "UNAVAILABLE",
+                "error_reason": "no verified execution cost prints to measure prediction error",
+                "confidence_interval": None,
+                "parameter_sensitivity": (impact["almgren_chriss"].get("parameter_sensitivity") if impact else None),
+                "limitations": [
+                    "eta/gamma/risk aversion are documented assumptions in implementation units, not empirically calibrated from fills.",
+                    "Linear temporary/permanent impact is a modelling choice; measured impact is closer to square-root in size.",
+                ],
+            },
+            {
+                "model": "kyle_lambda",
+                "evidence_class": "DERIVED" if kyle else "UNAVAILABLE",
+                "validation_status": "PARTIALLY_VALIDATED" if kyle and (kyle.get("r_squared") or 0) >= 0.1 else ("UNVALIDATED" if kyle else "UNAVAILABLE"),
+                "coefficient_calibration_status": "DERIVED_FROM_SIGNED_FLOW" if kyle else "UNAVAILABLE",
+                "sample_size": len(signed_order_flow) if isinstance(signed_order_flow, (list, tuple)) else 0,
+                "estimation_period": {"observations": len(signed_order_flow) if isinstance(signed_order_flow, (list, tuple)) else 0},
+                "evaluation_period": None,
+                "error_metrics": {"r_squared": kyle.get("r_squared")} if kyle else "UNAVAILABLE",
+                "confidence_interval": None,
+                "limitations": (
+                    ["OLS slope of price changes on signed order flow; weak R-squared means weak evidence."]
+                    if kyle else ["verified signed order flow unavailable; never inferred from candle volume"]
+                ),
+            },
+        ],
+    }
+
     return {
         "instrument": symbol,
         "status": "CALIBRATED_RESEARCH_ESTIMATE",
@@ -648,6 +743,7 @@ def calibrate_instrument(
             "kyle_lambda": kyle,
         },
         "derived_estimates": {"impact": impact},
+        "model_comparison": model_comparison,
         "rolling_calibration_stability": rolling_stability,
         "out_of_sample_validation": oos,
         "walk_forward_volatility_validation": walk_forward,
@@ -872,6 +968,12 @@ def calibrate_capacity_universe(
                 "average_daily_volume": (r["observed"].get("volume") or {}).get("average_daily_volume"),
                 "average_daily_turnover": (r["observed"].get("turnover") or {}).get("average_daily_turnover"),
                 "square_root_coefficient_status": r["coefficient_calibration_status"],
+                "square_root_estimator_ratio": (
+                    (((r.get("derived_estimates") or {}).get("impact") or {}).get("square_root_coefficient_calibration") or {}).get("estimator_comparison") or {}
+                ).get("ratio_least_squares_to_median"),
+                "model_validation_statuses": {
+                    m["model"]: m["validation_status"] for m in (r.get("model_comparison") or {}).get("models", [])
+                },
                 "almgren_chriss_calibration_status": "UNVALIDATED_UNCALIBRATED_COEFFICIENTS",
                 "walk_forward_status": (r.get("walk_forward_volatility_validation") or {}).get("status"),
                 "model_confidence": r["model_confidence"],

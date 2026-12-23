@@ -234,3 +234,16 @@ capacity order-book/signed-flow/impact series are length-bounded;
 dataset specs are parsed with explicit client errors (HTTP 400) distinct from
 provider unavailability (HTTP 503); `/api/quant/run` and `/api/quant/method/*`
 are explicitly analyst-only in the sensitive-route policy.
+
+Methodology references consulted (open source, no code copied):
+`AshJha0/electronic-trading` (MIT) LEARN.md §3.9–3.10 on the square-root law
+(`cost = Y·σ·√(Q/ADV)`, `Y` of order one, not fittable without parent-order
+records) and Almgren-Chriss linear-impact conventions, and
+`joshuapjacob/almgren-chriss-optimal-execution` (MIT) on the Almgren–Chriss
+(2001) execution framework. A third candidate repository carried no license
+and was not used. Square-root calibration therefore reports both robust
+median and least-squares-through-origin coefficients with bootstrap CIs and
+blocks `VALIDATED` status when the estimators diverge by more than a factor
+of 1.5; each capacity report includes a per-model comparison (evidence class,
+validation/coefficient status, sample sizes, error metrics or explicit
+`UNAVAILABLE` reasons).

@@ -200,6 +200,43 @@ class CoefficientCalibrationTests(unittest.TestCase):
         self.assertGreaterEqual(len(a["rolling_coefficient_stability"]), 2)
         self.assertTrue(a["out_of_sample"]["lookahead_guard"])
         self.assertIn("mape", a["out_of_sample"])
+        comp = a["estimator_comparison"]
+        self.assertEqual(comp["primary_estimator"], "median")
+        self.assertAlmostEqual(comp["median_coefficient"], a["coefficient"], places=12)
+        self.assertAlmostEqual(comp["least_squares_through_origin_coefficient"], 1.7, delta=0.35)
+        self.assertTrue(comp["stable_within_factor_1_5"])
+        self.assertEqual(comp["least_squares_bootstrap_ci_95"]["estimator"], "least_squares_through_origin")
+        self.assertIn("rmse_bps_least_squares", a["out_of_sample"])
+
+    def test_estimator_divergence_blocks_validated_status(self):
+        obs = self._execution_prints(true_k=1.7)
+        for i in range(0, len(obs), 10):
+            obs[i]["realized_impact_bps"] *= 20.0
+        result = cc.calibrate_square_root_coefficient(obs, n_boot=200, seed=11)
+        self.assertFalse(result["estimator_comparison"]["stable_within_factor_1_5"])
+        self.assertGreater(result["estimator_comparison"]["ratio_least_squares_to_median"], 1.5)
+        self.assertEqual(result["status"], "PARTIALLY_VALIDATED")
+        # Median remains robust to the injected outliers.
+        self.assertAlmostEqual(result["coefficient"], 1.7, delta=0.35)
+
+    def test_model_comparison_block(self):
+        ds = _dataset()
+        result = cc.calibrate_instrument(ds, symbol="AAPL", n_boot=100)
+        models = {m["model"]: m for m in result["model_comparison"]["models"]}
+        self.assertEqual(set(models), {"square_root_impact", "almgren_chriss", "kyle_lambda"})
+        self.assertEqual(models["square_root_impact"]["validation_status"], "UNVALIDATED_UNCALIBRATED_COEFFICIENTS")
+        self.assertEqual(models["square_root_impact"]["evidence_class"], "ASSUMPTION")
+        self.assertEqual(models["almgren_chriss"]["error_metrics"], "UNAVAILABLE")
+        self.assertEqual(models["kyle_lambda"]["validation_status"], "UNAVAILABLE")
+        self.assertEqual(models["kyle_lambda"]["evidence_class"], "UNAVAILABLE")
+        calibrated = cc.calibrate_instrument(
+            ds, symbol="AAPL", impact_observations=self._execution_prints(true_k=1.7), n_boot=100,
+        )
+        sqrt_model = next(m for m in calibrated["model_comparison"]["models"] if m["model"] == "square_root_impact")
+        self.assertIn(sqrt_model["validation_status"], ("VALIDATED", "PARTIALLY_VALIDATED"))
+        self.assertIsInstance(sqrt_model["error_metrics"], dict)
+        self.assertGreater(sqrt_model["sample_size"], 0)
+        self.assertTrue(sqrt_model["estimator_comparison"]["stable_within_factor_1_5"])
 
     def test_insufficient_execution_prints_keep_coefficient_uncalibrated(self):
         few = cc.calibrate_square_root_coefficient(self._execution_prints(n=12), n_boot=100)

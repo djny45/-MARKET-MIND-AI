@@ -558,7 +558,7 @@ export function QuantResearchWorkspace() {
                           <td>{vol?.volume_coefficient_of_variation ? Number(vol.volume_coefficient_of_variation).toFixed(3) : "UNAVAILABLE"}</td>
                           <td>{turn ? turn.average_daily_turnover.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "UNAVAILABLE"}</td>
                           <td>{obs ? (Number(obs.annualized_realized_volatility) * 100).toFixed(2) + "%" : "—"}</td>
-                          <td>{coeff ? `${Number(coeff.coefficient).toFixed(3)} (${String(coeff.status)})` : "UNAVAILABLE"}</td>
+                          <td>{coeff ? `${Number(coeff.coefficient).toFixed(3)} (${String(coeff.status)})${coeff.estimator_comparison ? ` · LSQ ratio ${Number((coeff.estimator_comparison as Record<string, unknown>).ratio_least_squares_to_median ?? NaN).toFixed(2)}` : ""}` : "UNAVAILABLE"}</td>
                           <td>{p01 && p05 ? `${p01.relative_impact_bps.toFixed(2)} / ${p05.relative_impact_bps.toFixed(2)}` : "UNAVAILABLE"}</td>
                           <td>{ac ? `${Number(ac.total_estimated_cost).toExponential(2)} (${String(ac.calibration_status)})` : "UNAVAILABLE"}</td>
                           <td>{wf?.status ? `${String(wf.status)} · ${String(wf.windows)} windows · RMSE ${Number(wf.rmse_daily_volatility ?? 0).toFixed(4)}` : "UNAVAILABLE"}</td>
@@ -582,6 +582,10 @@ export function QuantResearchWorkspace() {
                       {warnings.length ? ` · WARN ${warnings.join("; ")}` : ""}
                       {fdrTests.length ? ` · FDR ${fdrTests.map((t) => `${String(t.test)} raw_p=${t.p_value === null ? "UNAVAILABLE" : Number(t.p_value).toFixed(4)} q=${t.q_value === null ? "excluded" : Number(t.q_value).toFixed(4)} [${String(t.method ?? "unspecified")}]`).join(", ")}` : ""}
                       {row.reason ? ` · EXCLUDED ${String(row.reason)}` : ""}
+                      {(() => {
+                        const models = (row.model_comparison as Record<string, unknown> | undefined)?.models as Array<Record<string, unknown>> | undefined;
+                        return models?.length ? ` · MODELS ${models.map((m) => `${String(m.model)}=${String(m.validation_status)}`).join(", ")}` : "";
+                      })()}
                     </div>
                   );
                 })}

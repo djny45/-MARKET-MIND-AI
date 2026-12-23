@@ -97,6 +97,13 @@ CAPABILITIES: dict[str, dict[str, Any]] = {
         "existing_skill": "quant-research-evaluation",
         "profile_node": "research_summary",
     },
+    "statistical_validation": {
+        "title": "Statistical Validation & Diagnostics",
+        "keywords": ("stationarity", "adf", "kpss", "ljung-box", "arch", "heteroskedastic", "residual diagnostics", "bootstrap confidence", "walk-forward", "survivorship"),
+        "methods": ("augmented_dickey_fuller", "kpss_stationarity", "ljung_box", "arch_lm_test", "bootstrap_confidence_interval", "residual_diagnostics", "survivorship_and_lookahead_check", "walk_forward_validation"),
+        "existing_skill": "quant-research-evaluation",
+        "profile_node": "research_summary",
+    },
 }
 
 METHOD_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
@@ -119,6 +126,39 @@ METHOD_DISPATCH: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "glosten_milgrom": lambda p: microstructure.glosten_milgrom(prob_informed=p["prob_informed"], low_value=p["low_value"], high_value=p["high_value"], informed_trade_prob=p.get("informed_trade_prob", 0.5)),
     "roll_model": lambda p: microstructure.roll_model(p["prices"]),
     "order_book_imbalance": lambda p: microstructure.order_book_imbalance(p["bids"], p["asks"]),
+    "augmented_dickey_fuller": lambda p: __import__(
+        "app.quant_research.statistical_validation", fromlist=["augmented_dickey_fuller"]
+    ).augmented_dickey_fuller(p.get("residuals") or p.get("returns") or p["series"], max_lags=p.get("max_lags", 4)),
+    "kpss_stationarity": lambda p: __import__(
+        "app.quant_research.statistical_validation", fromlist=["kpss_stationarity"]
+    ).kpss_stationarity(p.get("residuals") or p.get("returns") or p["series"], lags=p.get("lags")),
+    "ljung_box": lambda p: __import__(
+        "app.quant_research.statistical_validation", fromlist=["ljung_box"]
+    ).ljung_box(p.get("residuals") or p.get("returns") or p["series"], lags=p.get("lags", 10)),
+    "arch_lm_test": lambda p: __import__(
+        "app.quant_research.statistical_validation", fromlist=["arch_lm_test"]
+    ).arch_lm_test(p.get("residuals") or p.get("returns") or p["series"], lags=p.get("lags", 5)),
+    "bootstrap_confidence_interval": lambda p: __import__(
+        "app.quant_research.statistical_validation", fromlist=["bootstrap_confidence_interval"]
+    ).bootstrap_confidence_interval(p.get("values") or p.get("returns") or p["series"],
+                                    n_boot=p.get("n_boot", 1000), alpha=p.get("alpha", 0.05), seed=p.get("seed", 202712)),
+    "residual_diagnostics": lambda p: __import__(
+        "app.quant_research.statistical_validation", fromlist=["residual_diagnostics"]
+    ).residual_diagnostics(p.get("residuals") or p.get("returns") or p["series"],
+                           lags=p.get("lags", 10), arch_lags=p.get("arch_lags", 5),
+                           n_boot=p.get("n_boot", 500), seed=p.get("seed", 202712)),
+    "survivorship_and_lookahead_check": lambda p: __import__(
+        "app.quant_research.statistical_validation", fromlist=["survivorship_and_lookahead_check"]
+    ).survivorship_and_lookahead_check(p["timestamps"],
+                                       expected_interval_seconds=p.get("expected_interval_seconds"),
+                                       retrieved_at=p.get("retrieved_at")),
+    "walk_forward_validation": lambda p: __import__(
+        "app.historical_forecasting", fromlist=["evaluate_walk_forward_forecast"]
+    ).evaluate_walk_forward_forecast(
+        p.get("prices") or p.get("closes") or p["adjusted_closes"],
+        lookback=p.get("lookback", 5), min_train_samples=p.get("min_train_samples", 100),
+        test_window_size=p.get("test_window_size", 20), step_size=p.get("step_size"),
+    ),
     "monte_carlo_scenario": lambda p: __import__(
         "app.quant_research.scenario_engine", fromlist=["evaluate_scenario"]
     ).evaluate_scenario(

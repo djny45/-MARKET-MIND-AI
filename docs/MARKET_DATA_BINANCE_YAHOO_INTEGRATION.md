@@ -147,3 +147,16 @@ mode the shared bearer is downgraded to viewer by the existing policy. Reports
 are exposed inside the existing `/quant-research` workspace and exported as
 JSON/CSV/PDF with model version and provenance. No live orders, broker APIs,
 guaranteed returns or fabricated probabilities exist in this subsystem.
+
+### Statistical validation diagnostics
+
+`backend/app/quant_research/statistical_validation.py` provides pure-numpy
+ADF and KPSS stationarity tests, Ljung-Box autocorrelation (including squared
+residuals), Engle ARCH-LM heteroskedasticity, percentile bootstrap confidence
+intervals, Benjamini-Hochberg FDR across simultaneous tests, combined
+`residual_diagnostics`, and chronological survivorship/look-ahead checks.
+Walk-forward forecasting reuses `historical_forecasting.evaluate_walk_forward_forecast`;
+critical values are approximate and outputs are research diagnostics, not
+investment recommendations. These are exposed via `/api/quant/method/{method}`
+and `/api/quant/run` and in the existing `/quant-research` Statistical
+Validation tab.

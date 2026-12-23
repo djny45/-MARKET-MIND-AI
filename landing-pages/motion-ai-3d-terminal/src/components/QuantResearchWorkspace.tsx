@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
-type TabKey = "statistical_arbitrage" | "options_analytics" | "stochastic_processes" | "market_microstructure" | "quant_concepts" | "monte_carlo_scenarios";
+type TabKey = "statistical_arbitrage" | "options_analytics" | "stochastic_processes" | "market_microstructure" | "quant_concepts" | "monte_carlo_scenarios" | "statistical_validation";
 
 const TABS: Array<{ key: TabKey; label: string; objective: string; defaultParams: string }> = [
   {
@@ -48,6 +48,17 @@ const TABS: Array<{ key: TabKey; label: string; objective: string; defaultParams
   },
   { key: "quant_concepts", label: "Quant Concepts", objective: "", defaultParams: "{}" },
   { key: "monte_carlo_scenarios", label: "Monte Carlo Scenarios", objective: "", defaultParams: "{}" },
+  {
+    key: "statistical_validation",
+    label: "Statistical Validation",
+    objective: "stationarity ADF KPSS residual diagnostics Ljung-Box ARCH heteroskedasticity bootstrap confidence walk-forward survivorship",
+    defaultParams: JSON.stringify({
+      returns: Array.from({ length: 80 }, (_, i) => 0.004 * Math.sin(i / 3) + 0.003 * Math.cos(i / 7)),
+      n_boot: 200,
+      lags: 8,
+      seed: 202712,
+    }, null, 2),
+  },
 ];
 
 const DEFAULT_SCENARIO_PARAMS = JSON.stringify({
@@ -378,7 +389,72 @@ export function QuantResearchWorkspace() {
         ) : null}
       </section>
 
-      {tab === "monte_carlo_scenarios" ? (
+      {tab === "statistical_validation" ? (
+        <section className="grid grid-cols-1 gap-3 lg:grid-cols-[380px_minmax(0,1fr)]">
+          <div className="panel rounded-sm p-3 space-y-2">
+            <div className="label">Validation inputs (JSON)</div>
+            <textarea
+              value={paramsText}
+              onChange={(e) => setParamsText(e.target.value)}
+              rows={14}
+              aria-label="Statistical validation inputs JSON"
+              className="w-full rounded-sm border border-line bg-void p-2 font-mono text-[10px] text-ink outline-none focus:border-aqua"
+            />
+            <button type="button" onClick={() => void run()} disabled={loading} className="w-full rounded-sm border border-iris bg-iris/15 py-1.5 font-mono text-[10px] font-bold text-iris-bright uppercase disabled:opacity-50">
+              {loading ? "Validating…" : "Run statistical validation"}
+            </button>
+            <div className="flex gap-1">
+              {(["json", "csv", "pdf"] as const).map((fmt) => (
+                <button key={fmt} type="button" onClick={() => void download(fmt)} disabled={!result} className="flex-1 rounded-sm border border-line-bright py-1 font-mono text-[9px] text-muted uppercase disabled:opacity-40">
+                  {fmt}
+                </button>
+              ))}
+            </div>
+            <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">
+              ADF/KPSS/Ljung-Box/ARCH-LM, bootstrap CI and Benjamini-Hochberg FDR on caller-supplied or verified historical returns. Walk-forward reuse: historical_forecasting. No live trading claim.
+            </p>
+          </div>
+          <div className="space-y-3">
+            {(() => {
+              const validation = ((result as Record<string, unknown>)?.results as Record<string, Record<string, unknown>> | undefined)?.statistical_validation;
+              if (!validation) return null;
+              const methods = (validation as Record<string, Record<string, unknown>>).residual_diagnostics;
+              const diag = methods?.tests as Record<string, Record<string, unknown>> | undefined;
+              const ci = methods?.bootstrap_mean_ci as Record<string, number> | undefined;
+              return (
+                <div className="panel rounded-sm p-3 space-y-2">
+                  <div className="label">Residual diagnostics</div>
+                  <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+                    {[
+                      ["ADF stationary", diag?.adf?.stationary_at_5],
+                      ["KPSS stationary", diag?.kpss?.stationary_at_5],
+                      ["Ljung-Box p", diag?.ljung_box?.p_value],
+                      ["ARCH-LM p", diag?.arch_lm?.p_value],
+                    ].map(([label, value]) => (
+                      <div key={String(label)} className="rounded-sm border border-line/70 bg-panel/50 p-2">
+                        <div className="font-mono text-[8.5px] uppercase text-muted">{String(label)}</div>
+                        <div className="font-mono text-sm font-bold text-ink">
+                          {typeof value === "boolean" ? (value ? "YES" : "NO") : typeof value === "number" ? value.toFixed(4) : "—"}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {ci ? (
+                    <div className="font-mono text-[9px] text-muted">
+                      Bootstrap mean 95% CI: [{ci.lower?.toFixed(5)} , {ci.upper?.toFixed(5)}] · FDR q-values: {String((methods?.multiple_testing_control as Record<string, number[]>)?.q_values?.length ?? 0)} tests
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })()}
+            {chartSeries ? <LineChart values={chartSeries} title="Validation · computed series" /> : null}
+            <div className="panel rounded-sm p-3">
+              <div className="label mb-2">Computed validation output</div>
+              <pre className="max-h-[520px] overflow-auto font-mono text-[10px] text-ink">{JSON.stringify(result, null, 2)}</pre>
+            </div>
+          </div>
+        </section>
+      ) : tab === "monte_carlo_scenarios" ? (
         <section className="grid grid-cols-1 gap-3 lg:grid-cols-[380px_minmax(0,1fr)]">
           <div className="panel rounded-sm p-3 space-y-2">
             <div className="label">Scenario parameters (JSON)</div>

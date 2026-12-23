@@ -38,6 +38,9 @@ DEFAULT_RISK_AVERSION = 1_000_000.0
 MAX_UNIVERSE_INSTRUMENTS = quant_data.MAX_UNIVERSE_INSTRUMENTS
 MAX_HISTORY_LIMIT = quant_data.MAX_HISTORY_LIMIT
 SYMBOL_PATTERN = quant_data.SYMBOL_PATTERN
+MAX_ORDER_BOOK_SNAPSHOTS = 1000
+MAX_ORDER_BOOK_LEVELS = 100
+MAX_SERIES_OBSERVATIONS = 10_000
 
 
 class CapacityDataError(QuantResearchError):
@@ -716,6 +719,20 @@ def calibrate_capacity_universe(
                           ("impact_observations_by_symbol", impact_observations_by_symbol)):
         if mapping is not None and (not isinstance(mapping, dict) or len(mapping) > MAX_UNIVERSE_INSTRUMENTS):
             raise CapacityDataError(f"{name} must be a mapping with at most {MAX_UNIVERSE_INSTRUMENTS} entries")
+    for symbol, snapshots in (order_book_by_symbol or {}).items():
+        if not isinstance(snapshots, list) or len(snapshots) > MAX_ORDER_BOOK_SNAPSHOTS:
+            raise CapacityDataError(f"order_book for {symbol} must contain at most {MAX_ORDER_BOOK_SNAPSHOTS} snapshots")
+        for snapshot in snapshots:
+            if isinstance(snapshot, dict):
+                for side in ("bids", "asks"):
+                    levels = snapshot.get(side)
+                    if isinstance(levels, list) and len(levels) > MAX_ORDER_BOOK_LEVELS:
+                        raise CapacityDataError(f"order_book {side} for {symbol} must contain at most {MAX_ORDER_BOOK_LEVELS} levels")
+    for name, mapping in (("signed_flow_by_symbol", signed_flow_by_symbol),
+                          ("impact_observations_by_symbol", impact_observations_by_symbol)):
+        for symbol, series in (mapping or {}).items():
+            if not isinstance(series, list) or len(series) > MAX_SERIES_OBSERVATIONS:
+                raise CapacityDataError(f"{name} series for {symbol} must contain at most {MAX_SERIES_OBSERVATIONS} observations")
     books = order_book_by_symbol or {}
     flows = signed_flow_by_symbol or {}
     impacts = impact_observations_by_symbol or {}

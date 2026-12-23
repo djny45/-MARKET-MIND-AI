@@ -29,6 +29,8 @@ MAX_HISTORY_LIMIT = 2000
 MIN_UNIVERSE_OBSERVATIONS = 30
 SYMBOL_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,31}$")
 KNOWN_MARKET_GROUPS = ("us", "india", "forex", "crypto", "commodities")
+MAX_DATASET_LIMIT = 5000
+MAX_AGE_SECONDS_LIMIT = 315_576_000  # ~10 years
 
 
 class QuantDataUnavailable(QuantResearchError):
@@ -84,6 +86,71 @@ def available_market_symbols(markets: list[str] | None = None) -> dict[str, Any]
             })
         groups[key] = rows
     return {"market_groups": groups, "data_status": "verified_five_market_pipeline", "note": "Quote availability does not guarantee stored OHLCV history for every interval."}
+
+
+def parse_dataset_query(
+    spec: Any,
+    *,
+    default_symbol: str | None = None,
+    default_limit: int = 500,
+    default_min_observations: int = 20,
+) -> dict[str, Any]:
+    """Validate a single-dataset query spec for `load_verified_history`.
+
+    Raises ValueError with a client-facing message for malformed types or
+    out-of-bounds values so API routes can return HTTP 400 instead of 500.
+    """
+    if not isinstance(spec, dict):
+        raise ValueError("dataset must be a mapping")
+    symbol = str(spec.get("symbol") or default_symbol or "").strip()
+    if not symbol or len(symbol) > 32:
+        raise ValueError("dataset symbol must contain 1 to 32 characters")
+
+    def _bounded_int(name: str, default: int) -> int:
+        raw = spec.get(name, default)
+        if isinstance(raw, bool):
+            raise ValueError(f"dataset {name} must be an integer")
+        if isinstance(raw, float) and not raw.is_integer():
+            raise ValueError(f"dataset {name} must be an integer")
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            raise ValueError(f"dataset {name} must be an integer") from None
+        if not 2 <= value <= MAX_DATASET_LIMIT:
+            raise ValueError(f"dataset {name} must be between 2 and {MAX_DATASET_LIMIT}")
+        return value
+
+    limit = _bounded_int("limit", default_limit)
+    min_observations = _bounded_int("min_observations", default_min_observations)
+    if min_observations > limit:
+        raise ValueError("dataset min_observations must not exceed limit")
+    interval = str(spec.get("interval") or "1d")
+    if interval not in ALLOWED_INTERVAL_SECONDS:
+        raise ValueError("unsupported interval")
+    group = spec.get("market_group")
+    if group is not None and str(group).strip().lower() not in KNOWN_MARKET_GROUPS:
+        raise ValueError("invalid market_group")
+    raw_age = spec.get("max_age_seconds")
+    if raw_age is None:
+        max_age = None
+    else:
+        if isinstance(raw_age, bool):
+            raise ValueError("dataset max_age_seconds must be a number")
+        try:
+            max_age = float(raw_age)
+        except (TypeError, ValueError):
+            raise ValueError("dataset max_age_seconds must be a number") from None
+        if not math.isfinite(max_age) or not 0 <= max_age <= MAX_AGE_SECONDS_LIMIT:
+            raise ValueError(f"dataset max_age_seconds must be between 0 and {MAX_AGE_SECONDS_LIMIT}")
+    return {
+        "symbol": symbol,
+        "interval": interval,
+        "limit": limit,
+        "min_observations": min_observations,
+        "max_age_seconds": max_age,
+        "market_group": str(group).strip().lower() if group else None,
+        "allow_provider_fetch": bool(spec.get("allow_provider_fetch")),
+    }
 
 
 def normalize_instrument_spec(

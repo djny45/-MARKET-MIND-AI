@@ -227,4 +227,10 @@ simulation counts, windows, alpha or bounds return HTTP 400/422 instead of
 silent UNAVAILABLE rows), deduplicates specs, isolates provider failures and
 reports coverage, exclusions and status counts alongside eligible-only summary
 metrics. The `/quant-research` Walk-forward tab shows per-instrument raw
-p-values, FDR q-values, p-value method and exclusion reasons.
+p-values, FDR q-values, p-value method and exclusion reasons. All research
+POST routes enforce a shared 500k body cap; scenario numerics/series and
+capacity order-book/signed-flow/impact series are length-bounded;
+`student_t_df > 2` and `regime_window` are validated in the engine itself;
+dataset specs are parsed with explicit client errors (HTTP 400) distinct from
+provider unavailability (HTTP 503); `/api/quant/run` and `/api/quant/method/*`
+are explicitly analyst-only in the sensitive-route policy.

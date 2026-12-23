@@ -11,7 +11,9 @@ import numpy as np
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.quant_research import data as quant_data
 from app.quant_research import scenario_engine as se
+from app.quant_research.scenario_engine import ScenarioValidationError
 from app.quant_research.exports import build_research_report
 from app.workers import list_workers
 
@@ -275,6 +277,32 @@ class ScenarioApiTests(unittest.TestCase):
         payload = {"instrument": "BTCUSD", "n_simulations": 1000, "sensitivity": False, "audit": False}
         self.assertEqual(self.client.post("/api/research/scenarios/simulate", json=payload).status_code, 400)
         self.assertEqual(self.client.post("/api/research/scenarios/agent/unknown", json=payload).status_code, 400)
+
+    def test_simulate_request_bounds_and_dataset_errors(self):
+        base = {"instrument": "BTCUSD", "returns": _returns(n=80).tolist(),
+                "n_simulations": 1000, "horizons": [10], "seed": 42, "sensitivity": False, "audit": False}
+        for patch_fields in (
+            {"student_t_df": 1.0}, {"regime_window": 1}, {"tp_pct": 0}, {"entry_price": 0},
+            {"cost_bps": 999}, {"seed": -1}, {"horizons": [0]}, {"volatility_multiplier": 99},
+            {"block_size": 0}, {"returns": [0.01] * 10_001},
+        ):
+            payload = {**base, **patch_fields}
+            res = self.client.post("/api/research/scenarios/simulate", json=payload)
+            self.assertEqual(res.status_code, 422, msg=str(patch_fields))
+        bad_dataset = {**base, "dataset": {"symbol": "AAPL", "limit": "abc"}}
+        res = self.client.post("/api/research/scenarios/simulate", json=bad_dataset)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("limit", res.json()["detail"])
+        missing_dataset = {**base, "dataset": {"symbol": "AAPL", "interval": "1d", "limit": 30}}
+        with patch.object(quant_data, "get_bars", return_value={"bars": []}):
+            res = self.client.post("/api/research/scenarios/simulate", json=missing_dataset)
+        self.assertEqual(res.status_code, 503)
+        # Engine-level guard protects direct/orchestration callers too.
+        with self.assertRaises(ScenarioValidationError):
+            se.simulate_paths(
+                np.asarray(_returns(n=40)), model="fat_tailed", n_simulations=1000,
+                horizons=[5], seed=1, student_t_df=1.0,
+            )
 
     def test_dataset_endpoint_auto_splits_out_of_sample(self):
         from datetime import timedelta

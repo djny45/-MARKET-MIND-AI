@@ -111,6 +111,10 @@ def simulate_paths(
         raise ScenarioValidationError("volatility_multiplier must be between 0.1 and 5.0")
     if not isinstance(block_size, int) or not 1 <= block_size <= 60:
         raise ScenarioValidationError("block_size must be between 1 and 60")
+    if isinstance(student_t_df, bool) or not isinstance(student_t_df, (int, float)) or not math.isfinite(student_t_df) or not 2 < student_t_df <= 1000:
+        raise ScenarioValidationError("student_t_df must be greater than 2 and at most 1000")
+    if isinstance(regime_window, bool) or not isinstance(regime_window, int) or not 2 <= regime_window <= 5000:
+        raise ScenarioValidationError("regime_window must be an integer between 2 and 5000")
     if returns.size < 10:
         raise ScenarioValidationError("at least 10 historical returns are required for simulation")
 

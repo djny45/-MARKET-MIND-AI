@@ -68,21 +68,31 @@ def quant_concept_detail(slug: str):
 def quant_datasets(markets: str | None = None):
     try:
         groups = [part.strip().lower() for part in markets.split(",") if part.strip()] if markets else None
+        if groups is not None:
+            if len(groups) > len(quant_data.KNOWN_MARKET_GROUPS):
+                raise HTTPException(status_code=400, detail="too many market groups")
+            unknown = [g for g in groups if g not in quant_data.KNOWN_MARKET_GROUPS]
+            if unknown:
+                raise HTTPException(status_code=400, detail=f"unknown market group: {unknown[0]}")
         return quant_data.available_market_symbols(groups)
+    except HTTPException:
+        raise
     except QuantResearchError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.get("/api/quant/datasets/history", dependencies=[Depends(require_user_role("viewer"))])
 def quant_history(
-    symbol: str = Query(min_length=1, max_length=32),
-    interval: str = Query(default="1d"),
+    symbol: str = Query(min_length=1, max_length=32, pattern=quant_data.SYMBOL_PATTERN.pattern),
+    interval: str = Query(default="1d", pattern=r"^(15m|1h|4h|1d)$"),
     limit: int = Query(default=500, ge=2, le=5000),
     min_observations: int = Query(default=20, ge=2, le=5000),
-    max_age_seconds: float | None = None,
-    market_group: str | None = None,
+    max_age_seconds: float | None = Query(default=None, ge=0, le=quant_data.MAX_AGE_SECONDS_LIMIT),
+    market_group: str | None = Query(default=None, pattern=r"^(us|india|forex|crypto|commodities)$"),
     allow_provider_fetch: bool = False,
 ):
+    if min_observations > limit:
+        raise HTTPException(status_code=422, detail="min_observations must not exceed limit")
     try:
         return quant_data.load_verified_history(
             symbol=symbol, interval=interval, limit=limit,
@@ -101,16 +111,11 @@ def quant_run(request: ResearchRunRequest):
     dataset = None
     try:
         if request.dataset:
-            spec = request.dataset
-            dataset = quant_data.load_verified_history(
-                symbol=str(spec.get("symbol") or ""),
-                interval=str(spec.get("interval") or "1d"),
-                limit=int(spec.get("limit") or 500),
-                min_observations=int(spec.get("min_observations") or 20),
-                max_age_seconds=spec.get("max_age_seconds"),
-                market_group=spec.get("market_group"),
-                allow_provider_fetch=bool(spec.get("allow_provider_fetch")),
-            )
+            try:
+                query = quant_data.parse_dataset_query(request.dataset)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            dataset = quant_data.load_verified_history(**query)
             payload.update({
                 "prices": dataset["closes"],
                 "returns": dataset["returns"],

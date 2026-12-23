@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 
-const TIMEOUT_MS = 15_000;
+const TIMEOUT_MS = 120_000;
 
 function authorize(method: "GET" | "POST", segments: string[]) {
   const path = segments.join("/");

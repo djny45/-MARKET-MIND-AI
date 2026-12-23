@@ -6,10 +6,10 @@ orders, connects to brokers or fabricates observations.
 """
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from . import quant_research
 from .quant_research import data as quant_data
@@ -23,33 +23,33 @@ MAX_BODY_CHARS = 500_000
 class ScenarioRequest(BaseModel):
     instrument: str = Field(min_length=1, max_length=32)
     direction: str = "long"
-    entry_price: float = 100.0
-    tp_pct: float = 2.0
-    sl_pct: float = 1.0
-    horizons: list[int] = Field(default_factory=lambda: [20], max_length=10)
+    entry_price: float = Field(default=100.0, gt=0, le=1e12)
+    tp_pct: float = Field(default=2.0, gt=0, le=100)
+    sl_pct: float = Field(default=1.0, gt=0, le=100)
+    horizons: list[Annotated[int, Field(ge=1, le=5000)]] = Field(default_factory=lambda: [20], max_length=10)
     n_simulations: int = 1000
     model: str = "gbm"
-    seed: int = 202712
-    cost_bps: float = 5.0
-    volatility_multiplier: float = 1.0
-    block_size: int = 5
-    student_t_df: float = 4.0
-    regime_window: int = 20
+    seed: int = Field(default=202712, ge=0, lt=2**32)
+    cost_bps: float = Field(default=5.0, ge=0, le=500)
+    volatility_multiplier: float = Field(default=1.0, ge=0.1, le=5.0)
+    block_size: int = Field(default=5, ge=1, le=60)
+    student_t_df: float = Field(default=4.0, gt=2, le=1000)
+    regime_window: int = Field(default=20, ge=2, le=5000)
     garch_params: dict[str, float] | None = None
-    returns: list[float] | None = None
+    returns: list[float] | None = Field(default=None, max_length=10_000)
     dataset: dict[str, Any] | None = None
     provenance: dict[str, Any] | None = None
     order_flow: dict[str, Any] | None = None
     ohlcv: dict[str, Any] | None = None
     historical_outcomes: dict[str, Any] | None = None
-    out_of_sample_returns: list[float] | None = None
+    out_of_sample_returns: list[float] | None = Field(default=None, max_length=10_000)
     sensitivity: bool = True
     audit: bool = True
 
 
-def _check_size(request: ScenarioRequest) -> None:
+def _check_size(request: BaseModel, label: str = "scenario") -> None:
     if len(request.model_dump_json()) > MAX_BODY_CHARS:
-        raise HTTPException(status_code=413, detail="scenario payload too large")
+        raise HTTPException(status_code=413, detail=f"{label} payload too large")
 
 
 def _resolve_inputs(request: ScenarioRequest) -> dict[str, Any]:
@@ -57,16 +57,16 @@ def _resolve_inputs(request: ScenarioRequest) -> dict[str, Any]:
     provenance = request.provenance
     ohlcv = request.ohlcv
     if request.dataset:
-        spec = request.dataset
-        dataset = quant_data.load_verified_history(
-            symbol=str(spec.get("symbol") or request.instrument),
-            interval=str(spec.get("interval") or "1d"),
-            limit=int(spec.get("limit") or 500),
-            min_observations=int(spec.get("min_observations") or 20),
-            max_age_seconds=spec.get("max_age_seconds"),
-            market_group=spec.get("market_group"),
-            allow_provider_fetch=bool(spec.get("allow_provider_fetch")),
-        )
+        try:
+            query = quant_data.parse_dataset_query(
+                request.dataset, default_symbol=request.instrument,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        try:
+            dataset = quant_data.load_verified_history(**query)
+        except QuantResearchError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         returns = dataset["returns"]
         p = dataset["provenance"]
         provenance = {
@@ -165,6 +165,24 @@ class CapacityCalibrationRequest(BaseModel):
     signed_flow_by_symbol: dict[str, list[float]] | None = None
     impact_observations_by_symbol: dict[str, list[dict[str, Any]]] | None = None
 
+    @model_validator(mode="after")
+    def _bound_series(self):
+        for symbol, snapshots in (self.order_book_by_symbol or {}).items():
+            if len(snapshots) > capacity_calibration.MAX_ORDER_BOOK_SNAPSHOTS:
+                raise ValueError(f"order_book for {symbol} exceeds {capacity_calibration.MAX_ORDER_BOOK_SNAPSHOTS} snapshots")
+            for snapshot in snapshots:
+                if isinstance(snapshot, dict):
+                    for side in ("bids", "asks"):
+                        levels = snapshot.get(side)
+                        if isinstance(levels, list) and len(levels) > capacity_calibration.MAX_ORDER_BOOK_LEVELS:
+                            raise ValueError(f"order_book {side} for {symbol} exceeds {capacity_calibration.MAX_ORDER_BOOK_LEVELS} levels")
+        for name, mapping in (("signed_flow_by_symbol", self.signed_flow_by_symbol),
+                              ("impact_observations_by_symbol", self.impact_observations_by_symbol)):
+            for symbol, series in (mapping or {}).items():
+                if len(series) > capacity_calibration.MAX_SERIES_OBSERVATIONS:
+                    raise ValueError(f"{name} series for {symbol} exceeds {capacity_calibration.MAX_SERIES_OBSERVATIONS} observations")
+        return self
+
 
 @router.get("/api/research/scenarios/status")
 def scenario_status():
@@ -188,6 +206,7 @@ def simulate_scenario(request: ScenarioRequest):
 
 @router.post("/api/research/scenarios/validate")
 def validate_scenario_universe_route(request: UniverseValidationRequest):
+    _check_size(request, "scenario validation")
     discovery = None
     specs = request.instruments
     if specs is None:
@@ -213,6 +232,7 @@ def validate_scenario_universe_route(request: UniverseValidationRequest):
 
 @router.post("/api/research/capacity/calibrate")
 def capacity_calibrate_route(request: CapacityCalibrationRequest):
+    _check_size(request, "capacity calibration")
     discovery = None
     specs = request.instruments
     if specs is None:

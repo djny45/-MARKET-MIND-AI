@@ -69,6 +69,7 @@ SENSITIVE_ROUTE_POLICY: tuple[tuple[re.Pattern[str], str, str], ...] = (
         "mc_scenario_dispatch",
     ),
     (re.compile(r"^/api/research/capacity/calibrate/?$"), "analyst", "capacity_calibration"),
+    (re.compile(r"^/api/quant/(run|method/[^/]+)/?$"), "analyst", "quant_research_dispatch"),
 )
 
 

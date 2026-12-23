@@ -418,6 +418,24 @@ class CapacityApiTests(unittest.TestCase):
         bounded3 = self.client.post("/api/research/capacity/calibrate", json={"instruments": [{} for _ in range(30)]})
         self.assertEqual(bounded3.status_code, 422)
 
+    def test_capacity_series_bounds(self):
+        too_many_flow = self.client.post("/api/research/capacity/calibrate", json={
+            "instruments": [{"symbol": "AAPL", "market_group": "us"}],
+            "signed_flow_by_symbol": {"AAPL": [0.0] * (cc.MAX_SERIES_OBSERVATIONS + 1)},
+        })
+        self.assertEqual(too_many_flow.status_code, 422)
+        too_many_book = self.client.post("/api/research/capacity/calibrate", json={
+            "instruments": [{"symbol": "AAPL", "market_group": "us"}],
+            "order_book_by_symbol": {"AAPL": [{"bids": [[1, 1]], "asks": [[2, 1]]}] * (cc.MAX_ORDER_BOOK_SNAPSHOTS + 1)},
+        })
+        self.assertEqual(too_many_book.status_code, 422)
+        with self.assertRaises(cc.CapacityDataError):
+            cc.calibrate_capacity_universe(
+                [{"symbol": "AAPL", "market_group": "us", "interval": "1d"}],
+                signed_flow_by_symbol={"AAPL": [0.0] * (cc.MAX_SERIES_OBSERVATIONS + 1)},
+                n_boot=100,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

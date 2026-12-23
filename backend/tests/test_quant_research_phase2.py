@@ -221,6 +221,24 @@ class ExportAndApiTests(unittest.TestCase):
             self.assertEqual(missing.status_code, 503)
             self.assertNotIn("API_TOKEN", missing.text)
 
+    def test_history_query_bounds_and_dataset_spec_validation(self):
+        for url, expected in (
+            ("/api/quant/datasets/history?symbol=AAPL&interval=5m", 422),
+            ("/api/quant/datasets/history?symbol=BAD%20SYMBOL&interval=1d", 422),
+            ("/api/quant/datasets/history?symbol=AAPL&interval=1d&limit=30&min_observations=100", 422),
+            ("/api/quant/datasets/history?symbol=AAPL&interval=1d&max_age_seconds=-5", 422),
+            ("/api/quant/datasets/history?symbol=AAPL&interval=1d&market_group=moon", 422),
+            ("/api/quant/datasets?markets=moon", 400),
+        ):
+            res = self.client.get(url)
+            self.assertEqual(res.status_code, expected, msg=url)
+        bad_run = self.client.post("/api/quant/run", json={
+            "objective": "test dataset bounds", "payload": {},
+            "dataset": {"symbol": "AAPL", "limit": "not-a-number"},
+        })
+        self.assertEqual(bad_run.status_code, 400)
+        self.assertIn("limit", bad_run.json()["detail"])
+
     def test_api_authorization_dependency_and_no_credential_leakage(self):
         with patch("app.quant_research.orchestration.list_capabilities", return_value={"capabilities": []}):
             caps = self.client.get("/api/quant/capabilities")

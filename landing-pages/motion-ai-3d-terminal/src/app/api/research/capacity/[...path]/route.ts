@@ -1,6 +1,6 @@
 export const dynamic = "force-dynamic";
 
-const TIMEOUT_MS = 15_000;
+const TIMEOUT_MS = 120_000;
 
 export async function POST(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const path = (await context.params).path.join("/");
@@ -31,6 +31,9 @@ export async function POST(request: Request, context: { params: Promise<{ path: 
       method: "POST", headers, body, cache: "no-store", signal: controller.signal,
     });
     const payload = await upstream.json().catch(() => null);
+    if (payload && JSON.stringify(payload).length > 5_000_000) {
+      return Response.json({ detail: "Capacity response too large" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    }
     return Response.json(
       payload ?? { detail: `Capacity API returned HTTP ${upstream.status}` },
       { status: upstream.ok ? 200 : upstream.status, headers: { "Cache-Control": "no-store" } },

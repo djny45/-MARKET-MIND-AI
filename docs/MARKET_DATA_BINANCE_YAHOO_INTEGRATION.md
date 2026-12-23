@@ -199,3 +199,14 @@ Benjamini-Hochberg FDR, with p-value methods and approximation labels reported.
 Almgren-Chriss coefficients (eta/gamma/risk aversion) remain uncalibrated
 assumptions with parameter-sensitivity scenarios. Provider symbol provenance is
 preserved through normalization.
+
+Universe-wide aggregation (`discover_capacity_universe`,
+`calibrate_capacity_universe`) resolves each discovered instrument
+independently from the instrument-master/provider catalog, deduplicates by
+market and symbol, validates identifiers and bounded query parameters, and
+reports exact exclusion reasons without allowing an unavailable instrument to
+corrupt eligible results. Coverage statistics, eligible-only aggregates,
+per-instrument provenance, autocorrelation-aware block-mean bootstrap CIs,
+raw p-values and Benjamini-Hochberg q-values are returned. Only sample-adequate
+tests with valid finite p-values enter the FDR family; p-value methods and
+approximation labels are explicit.

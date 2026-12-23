@@ -39,9 +39,9 @@ def _bars(n=80, *, seed=7, symbol="AAPL", source="yahoo-us-equities", volume_mod
     return rows
 
 
-def _dataset(n=80, *, seed=7, **kwargs):
-    raw = {"bars": _bars(n, seed=seed, **kwargs)}
-    return quant_data.normalize_historical_bars(raw, symbol="AAPL", interval="1d", min_observations=30)
+def _dataset(n=80, *, seed=7, symbol="AAPL", **kwargs):
+    raw = {"bars": _bars(n, seed=seed, symbol=symbol, **kwargs)}
+    return quant_data.normalize_historical_bars(raw, symbol=symbol, interval="1d", min_observations=30)
 
 
 class CapacityCalibrationTests(unittest.TestCase):
@@ -154,9 +154,13 @@ class CapacityCalibrationTests(unittest.TestCase):
         nope = next(r for r in report["instruments"] if r["instrument"] == "NOPE")
         self.assertEqual(nope["status"], "UNAVAILABLE")
         self.assertEqual(report["multiple_testing_control"]["method"], "benjamini_hochberg")
-        ordered = sorted([t for r in report["instruments"] for t in r.get("fdr_tests", [])], key=lambda t: t["p_value"])
+        ordered = sorted([t for r in report["instruments"] for t in r.get("fdr_tests", [])
+                          if t.get("q_value") is not None], key=lambda t: t["p_value"])
         qs = [t["q_value"] for t in ordered]
         self.assertTrue(all(a <= b for a, b in zip(qs, qs[1:])))
+        self.assertEqual(report["coverage"]["instruments_eligible_for_calibration"], 2)
+        self.assertEqual(report["coverage"]["instruments_excluded"], 1)
+        self.assertEqual(report["aggregates"]["sample_size"], 2)
 
     def test_export_report_metadata(self):
         report = cc.calibrate_capacity_universe(
@@ -281,6 +285,99 @@ class CoefficientCalibrationTests(unittest.TestCase):
         self.assertTrue(fdr["p_value_methods"])
 
 
+class UniverseAggregationTests(unittest.TestCase):
+    def test_discovery_dedup_invalid_and_coverage_stats(self):
+        specs, disc = cc.discover_capacity_universe(max_symbols=25)
+        self.assertGreaterEqual(disc["total_discovered"], 15)
+        self.assertEqual(disc["duplicate_discovered"], [])
+        with patch.object(quant_data, "available_market_symbols", return_value={
+            "market_groups": {
+                "us": [{"symbol": "AAPL", "status": "HISTORICAL", "source": "yahoo-us-equities"},
+                       {"symbol": "aapl", "status": "HISTORICAL"},
+                       {"symbol": "BAD SYMBOL", "status": "HISTORICAL"}],
+                "crypto": [{"symbol": "BTCUSDT", "status": "HISTORICAL"}],
+            }, "data_status": "verified_five_market_pipeline",
+        }):
+            specs2, disc2 = cc.discover_capacity_universe()
+        self.assertEqual([s["symbol"] for s in specs2], ["AAPL", "BTCUSDT"])
+        self.assertEqual(disc2["duplicate_discovered"][0]["instrument"], "AAPL")
+        self.assertEqual(disc2["invalid_discovered"][0]["instrument"], "BAD SYMBOL")
+
+    def test_mixed_availability_duplicates_and_isolation(self):
+        datasets = {"AAPL": _dataset(seed=7), "MSFT": _dataset(seed=19, symbol="MSFT")}
+        specs = [
+            {"symbol": "AAPL", "market_group": "us", "interval": "1d"},
+            {"symbol": "AAPL", "market_group": "us", "interval": "1d"},
+            {"symbol": "MSFT", "market_group": "us", "interval": "1d"},
+            {"symbol": "EURUSD", "market_group": "forex", "interval": "1d"},
+            {"symbol": "BAD!", "market_group": "us", "interval": "1d"},
+        ]
+        with patch.object(quant_data, "get_bars", side_effect=lambda sym, *a, **k: datasets[sym] if sym in datasets else {"bars": []}), \
+             patch("app.market_store.store_batch", side_effect=AssertionError("must not write")):
+            report = cc.calibrate_capacity_universe(specs, n_boot=100, seed=42)
+        self.assertEqual(report["instruments_calibrated"], 2)
+        self.assertEqual(report["coverage"]["total_instruments_discovered"], 5)
+        self.assertEqual(report["coverage"]["instruments_eligible_for_calibration"], 2)
+        self.assertEqual(report["coverage"]["instruments_excluded"], 3)
+        self.assertEqual(report["coverage"]["instruments_insufficient_samples"], 1)
+        self.assertEqual(report["coverage"]["instruments_with_walk_forward"], 2)
+        reasons = [e["reason"] for e in report["coverage"]["excluded_instruments"]]
+        self.assertTrue(any("duplicate" in r for r in reasons))
+        self.assertTrue(any("invalid instrument identifier" in r for r in reasons))
+        self.assertEqual(report["aggregates"]["sample_size"], 2)
+        self.assertEqual(report["aggregates"]["instruments_with_verified_volume"], 2)
+        for row in report["instruments"]:
+            if row["status"] == "CALIBRATED_RESEARCH_ESTIMATE":
+                self.assertEqual(row["provenance"]["provider_symbols"], ["AAPL"] if row["instrument"] == "AAPL" else ["MSFT"])
+                self.assertIsNotNone(row["provenance"]["event_timestamp_start"])
+                self.assertIsNotNone(row["provenance"]["retrieval_timestamp"])
+                self.assertIn(row["capacity_disclaimer"], cc.CAPACITY_DISCLAIMER)
+
+    def test_fdr_ties_invalid_p_values_small_samples_and_bootstrap_seed(self):
+        tests = [
+            {"instrument": "A", "test": "t1", "p_value": 0.02, "method": "permutation", "sample_adequate": True},
+            {"instrument": "B", "test": "t1", "p_value": 0.02, "method": "permutation", "sample_adequate": True},
+            {"instrument": "C", "test": "t1", "p_value": 0.001, "method": "asymptotic", "sample_adequate": True},
+            {"instrument": "D", "test": "t1", "p_value": 0.01, "method": "asymptotic", "sample_adequate": False},
+            {"instrument": "E", "test": "t1", "p_value": None, "sample_adequate": True},
+            {"instrument": "F", "test": "t1", "p_value": 1.4, "sample_adequate": True},
+            {"instrument": "G", "test": "t1", "p_value": float("nan"), "sample_adequate": True},
+            {"instrument": "H", "test": "t1", "p_value": True, "sample_adequate": True},
+        ]
+        fdr, eligible, excluded = cc._apply_fdr_family(tests, alpha=0.05)
+        self.assertEqual(fdr["tests_entered"], 3)
+        self.assertEqual(fdr["tests_excluded"], 5)
+        self.assertEqual(fdr["tests_excluded_insufficient_sample"], 1)
+        self.assertEqual(fdr["tests_excluded_invalid_p_value"], 4)
+        qs = [t["q_value"] for t in sorted(eligible, key=lambda x: x["p_value"])]
+        self.assertEqual(qs, [0.003, 0.02, 0.02])
+        self.assertEqual(fdr["discoveries"], 3)
+        self.assertEqual(len(fdr["eligible_tests"]), 3)
+        self.assertEqual(len(fdr["excluded_tests"]), 5)
+        self.assertTrue(all(t["q_value"] is None for t in excluded))
+        ds = _dataset()
+        a = cc.calibrate_instrument(ds, symbol="AAPL", n_boot=200, seed=123)
+        b = cc.calibrate_instrument(ds, symbol="AAPL", n_boot=200, seed=123)
+        self.assertEqual(a["observed"]["volume"]["bootstrap_ci_95"], b["observed"]["volume"]["bootstrap_ci_95"])
+        self.assertEqual(a["walk_forward_volatility_validation"]["ratio_bootstrap_ci_95"],
+                         b["walk_forward_volatility_validation"]["ratio_bootstrap_ci_95"])
+
+    def test_autocorrelation_aware_ci_and_parameter_bounds(self):
+        ds = _dataset()
+        result = cc.calibrate_instrument(ds, symbol="AAPL", n_boot=100, seed=7)
+        ci = result["observed"]["volume"]["bootstrap_ci_95"]
+        self.assertTrue(ci["method"] == "iid_percentile_bootstrap" or
+                        ci["method"].startswith("percentile_bootstrap_of_non_overlapping_block_means_block_"))
+        self.assertEqual(ci["seed"], 7)
+        self.assertTrue(any("permutation" in t["method"] and "autocorrelation" in t["test"] for t in result["tests"]))
+        with self.assertRaises(cc.CapacityDataError):
+            cc.validate_universe_parameters(eta=float("inf"), gamma=1e-6, risk_aversion=1e6,
+                                            n_boot=100, seed=1, fdr_alpha=0.05)
+        with self.assertRaises(cc.CapacityDataError):
+            cc.validate_universe_parameters(eta=1e-4, gamma=1e-6, risk_aversion=1e6,
+                                            n_boot=10, seed=1, fdr_alpha=0.05)
+
+
 class CapacityApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
@@ -298,6 +395,28 @@ class CapacityApiTests(unittest.TestCase):
             denied = self.client.post("/api/research/capacity/calibrate", json=payload)
             self.assertIn(denied.status_code, (401, 403))
             self.assertNotIn(token, denied.text)
+
+    def test_universe_endpoint_discovery_and_bounded_requests(self):
+        ds = _dataset()
+        with patch.object(quant_data, "available_market_symbols", return_value={
+            "market_groups": {"us": [{"symbol": "AAPL", "status": "HISTORICAL", "source": "yahoo-us-equities"}]},
+            "data_status": "verified_five_market_pipeline",
+        }), patch.object(quant_data, "get_bars", return_value=ds):
+            res = self.client.post("/api/research/capacity/calibrate",
+                                   json={"max_symbols": 10, "allow_provider_fetch": True, "n_boot": 100})
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["coverage"]["total_instruments_discovered"], 1)
+        self.assertEqual(body["instruments_calibrated"], 1)
+        self.assertEqual(body["instruments"][0]["provenance"]["provider"], "yahoo-us-equities")
+        self.assertIn("coverage", body)
+        self.assertIn("aggregates", body)
+        bounded = self.client.post("/api/research/capacity/calibrate", json={"n_boot": 100_000})
+        self.assertEqual(bounded.status_code, 422)
+        bounded2 = self.client.post("/api/research/capacity/calibrate", json={"fdr_alpha": 0.9})
+        self.assertEqual(bounded2.status_code, 422)
+        bounded3 = self.client.post("/api/research/capacity/calibrate", json={"instruments": [{} for _ in range(30)]})
+        self.assertEqual(bounded3.status_code, 422)
 
 
 if __name__ == "__main__":

@@ -9,6 +9,7 @@ observations, and never executes orders or writes to a database.
 from __future__ import annotations
 
 import math
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -35,10 +36,164 @@ PARTICIPATION_LEVELS = (0.001, 0.01, 0.05, 0.10)
 DEFAULT_ETA = 0.0001
 DEFAULT_GAMMA = 0.000001
 DEFAULT_RISK_AVERSION = 1_000_000.0
+MAX_UNIVERSE_INSTRUMENTS = 25
+MAX_HISTORY_LIMIT = 2000
+SYMBOL_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,31}$")
 
 
 class CapacityDataError(QuantResearchError):
     """Raised when verified capacity inputs are missing or invalid."""
+
+
+def validate_universe_parameters(
+    *,
+    eta: float,
+    gamma: float,
+    risk_aversion: float,
+    n_boot: int,
+    seed: int,
+    fdr_alpha: float,
+) -> None:
+    """Validate bounded, finite calibration parameters before any computation."""
+    for name, value in (("eta", eta), ("gamma", gamma), ("risk_aversion", risk_aversion)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 < value <= 1e12:
+            raise CapacityDataError(f"{name} must be a finite positive number <= 1e12")
+    if isinstance(n_boot, bool) or not isinstance(n_boot, int) or not 50 <= n_boot <= 5000:
+        raise CapacityDataError("n_boot must be an integer between 50 and 5000")
+    if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
+        raise CapacityDataError("seed must be an integer between 0 and 2**32-1")
+    if isinstance(fdr_alpha, bool) or not isinstance(fdr_alpha, (int, float)) or not math.isfinite(fdr_alpha) or not 0.001 <= fdr_alpha <= 0.2:
+        raise CapacityDataError("fdr_alpha must be between 0.001 and 0.2")
+
+
+def discover_capacity_universe(
+    market_groups: list[str] | None = None,
+    *,
+    max_symbols: int = MAX_UNIVERSE_INSTRUMENTS,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Resolve the instrument universe from the existing instrument-master/provider catalog.
+
+    Returns independent specs and discovery diagnostics. Never substitutes a
+    symbol from another instrument or market group.
+    """
+    if isinstance(max_symbols, bool) or not isinstance(max_symbols, int) or not 1 <= max_symbols <= MAX_UNIVERSE_INSTRUMENTS:
+        raise CapacityDataError(f"max_symbols must be between 1 and {MAX_UNIVERSE_INSTRUMENTS}")
+    catalog = quant_data.available_market_symbols(market_groups)
+    specs: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    seen_symbols: set[str] = set()
+    by_market: dict[str, int] = {}
+    duplicates, invalid = [], []
+    total_discovered = 0
+    for group, rows in (catalog.get("market_groups") or {}).items():
+        for row in rows:
+            total_discovered += 1
+            symbol = str(row.get("symbol") or "").strip().upper()
+            key = (group, symbol)
+            if not SYMBOL_PATTERN.match(symbol):
+                invalid.append({"instrument": symbol or "UNKNOWN", "market_group": group,
+                                "reason": "invalid instrument identifier"})
+                continue
+            if key in seen_keys or symbol in seen_symbols:
+                duplicates.append({"instrument": symbol, "market_group": group,
+                                   "reason": "duplicate instrument in discovered universe"})
+                continue
+            seen_keys.add(key)
+            seen_symbols.add(symbol)
+            by_market[group] = by_market.get(group, 0) + 1
+            if len(specs) < max_symbols:
+                specs.append({
+                    "symbol": symbol, "market_group": group, "interval": "1d",
+                    "limit": 300, "source": row.get("source"), "currency": row.get("currency"),
+                    "catalog_status": row.get("status"),
+                })
+    return specs, {
+        "total_discovered": total_discovered,
+        "unique_discovered": len(seen_keys),
+        "duplicate_discovered": duplicates,
+        "invalid_discovered": invalid,
+        "by_market": by_market,
+        "selected": len(specs),
+        "truncated_by_max_symbols": total_discovered - len(duplicates) - len(invalid) - len(specs),
+        "data_status": catalog.get("data_status"),
+        "note": catalog.get("note"),
+    }
+
+
+def _normalize_universe_spec(spec: Any) -> tuple[dict[str, Any], str | None]:
+    """Validate one instrument spec without mutating caller data."""
+    if not isinstance(spec, dict):
+        return {}, "instrument spec must be a mapping"
+    symbol = str(spec.get("symbol") or "").strip().upper()
+    if not SYMBOL_PATTERN.match(symbol):
+        return {"instrument": symbol or "UNKNOWN"}, "invalid instrument identifier"
+    group = spec.get("market_group")
+    if group is not None and str(group).strip().lower() not in {"us", "india", "forex", "crypto", "commodities"}:
+        return {"instrument": symbol}, "invalid market_group"
+    interval = str(spec.get("interval") or "1d")
+    if interval not in quant_data.ALLOWED_INTERVAL_SECONDS:
+        return {"instrument": symbol}, "unsupported interval"
+    try:
+        limit = int(spec.get("limit") or 300)
+    except (TypeError, ValueError):
+        return {"instrument": symbol}, "invalid limit"
+    if not MIN_OBSERVATIONS <= limit <= MAX_HISTORY_LIMIT:
+        return {"instrument": symbol}, f"limit must be between {MIN_OBSERVATIONS} and {MAX_HISTORY_LIMIT}"
+    return {
+        "symbol": symbol,
+        "market_group": str(group).strip().lower() if group else None,
+        "interval": interval,
+        "limit": limit,
+        "source": spec.get("source"),
+        "currency": spec.get("currency"),
+        "catalog_status": spec.get("catalog_status"),
+        "allow_provider_fetch": bool(spec.get("allow_provider_fetch")),
+    }, None
+
+
+def _apply_fdr_family(tests: list[dict[str, Any]], *, alpha: float) -> dict[str, Any]:
+    """Apply existing Benjamini-Hochberg FDR to sample-adequate, valid p-values only."""
+    eligible, excluded = [], []
+    for test in tests:
+        value = test.get("p_value")
+        if test.get("sample_adequate", True) is False:
+            excluded.append({**test, "q_value": None, "significant_after_fdr": False,
+                             "exclusion_reason": "insufficient_sample"})
+        elif isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 1:
+            excluded.append({**test, "q_value": None, "significant_after_fdr": False,
+                             "exclusion_reason": "invalid_or_unavailable_p_value"})
+        else:
+            eligible.append({**test, "p_value": float(value)})
+    if eligible:
+        fdr = stat_arb.benjamini_hochberg_fdr([t["p_value"] for t in eligible], alpha=alpha)
+    else:
+        fdr = {"q_values": [], "discoveries": 0, "alpha": alpha, "method": "benjamini_hochberg",
+               "limitations": ["No sample-adequate tests were available for multiple-testing correction."]}
+    fdr["tests_entered"] = len(eligible)
+    fdr["tests_excluded"] = len(excluded)
+    fdr["tests_excluded_insufficient_sample"] = sum(1 for t in excluded if t["exclusion_reason"] == "insufficient_sample")
+    fdr["tests_excluded_invalid_p_value"] = sum(1 for t in excluded if t["exclusion_reason"] == "invalid_or_unavailable_p_value")
+    fdr["p_value_methods"] = sorted({t.get("method", "unspecified") for t in eligible})
+    fdr["exactness"] = "approximate_asymptotic_and_monte_carlo_permutation"
+    fdr["eligible_tests"] = [
+        {"instrument": t["instrument"], "test": t["test"], "raw_p_value": t["p_value"],
+         "q_value": fdr["q_values"][i], "method": t.get("method"),
+         "approximation": t.get("approximation", "ASYMPTOTIC_APPROXIMATE"),
+         "significant_after_fdr": fdr["q_values"][i] <= alpha}
+        for i, t in enumerate(eligible)
+    ]
+    for i, t in enumerate(eligible):
+        t["q_value"] = fdr["q_values"][i]
+        t["significant_after_fdr"] = t["q_value"] <= alpha
+    for t in excluded:
+        t["q_value"] = None
+        t["significant_after_fdr"] = False
+    fdr["excluded_tests"] = [
+        {"instrument": t["instrument"], "test": t["test"], "raw_p_value": None,
+         "q_value": None, "reason": t["exclusion_reason"]}
+        for t in excluded
+    ]
+    return fdr, eligible, excluded
 
 
 def _require_positive_volumes(bars: list[dict[str, Any]]) -> tuple[np.ndarray, dict[str, Any]]:
@@ -371,9 +526,18 @@ def calibrate_instrument(
         adv = float(np.mean(volumes))
         vol_std = float(np.std(volumes, ddof=1))
         vol_cv = vol_std / adv if adv > 0 else None
-        vol_bootstrap = sv.bootstrap_confidence_interval(volumes, n_boot=n_boot, alpha=alpha, seed=seed)
         volume_autocorr = sv.ljung_box(np.log(volumes), lags=min(8, max(1, volumes.size // 5)))
         volume_perm = _permutation_autocorr_p(np.log(volumes), n_perm=999, seed=seed)
+        autocorr_p = volume_perm["p_value"] if volume_perm["p_value"] is not None else volume_autocorr["p_value"]
+        autocorr_detected = autocorr_p is not None and autocorr_p < alpha
+        if autocorr_detected and volumes.size >= 40:
+            block = max(5, min(20, volumes.size // 10))
+            block_means = np.array([np.mean(volumes[i:i + block]) for i in range(0, volumes.size - block + 1, block)])
+            vol_bootstrap = sv.bootstrap_confidence_interval(block_means, n_boot=n_boot, alpha=alpha, seed=seed)
+            ci_method = f"percentile_bootstrap_of_non_overlapping_block_means_block_{block}"
+        else:
+            vol_bootstrap = sv.bootstrap_confidence_interval(volumes, n_boot=n_boot, alpha=alpha, seed=seed)
+            ci_method = "iid_percentile_bootstrap"
         volume_metrics = {
             "classification": "OBSERVED",
             "average_daily_volume": adv,
@@ -381,13 +545,15 @@ def calibrate_instrument(
             "volume_std": vol_std,
             "volume_coefficient_of_variation": vol_cv,
             "bootstrap_ci_95": {"lower": vol_bootstrap["lower"], "upper": vol_bootstrap["upper"],
-                                "method": "percentile_bootstrap"},
+                                "method": ci_method, "autocorrelation_aware": autocorr_detected,
+                                "seed": seed, "bootstrap_samples": n_boot},
             "volume_autocorrelation": {
                 "statistic": volume_autocorr["statistic"],
-                "p_value": volume_perm["p_value"] if volume_perm["p_value"] is not None else volume_autocorr["p_value"],
+                "p_value": autocorr_p,
                 "p_value_method": volume_perm["method"],
                 "parametric_ljung_box_p_value": volume_autocorr["p_value"],
                 "p_value_approximation": volume_perm["approximation"],
+                "autocorrelation_detected_at_alpha": autocorr_detected,
             },
             "quality": volume_diag,
         }
@@ -556,6 +722,24 @@ def calibrate_instrument(
         "historical_period": {"start": period.get("start"), "end": period.get("end")},
         "retrieval_timestamp": dataset.get("retrieval_timestamp"),
         "currency": currency, "units": units,
+        "provenance": {
+            "instrument": symbol,
+            "provider": source,
+            "provider_symbols": prov.get("provider_symbols") or [],
+            "source": prov.get("provider_source"),
+            "event_timestamp_start": period.get("start"),
+            "event_timestamp_end": period.get("end"),
+            "retrieval_timestamp": dataset.get("retrieval_timestamp"),
+            "interval": dataset.get("interval"),
+            "frequency": dataset.get("interval"),
+            "currency": currency,
+            "units": units,
+            "status": status,
+            "data_origin": dataset.get("data_origin"),
+            "observation_count": observations,
+            "missing_intervals": (dataset.get("diagnostics") or {}).get("missing_candles"),
+            "duplicate_observations": (dataset.get("diagnostics") or {}).get("multi_source_timestamps"),
+        },
         "data_quality_warnings": warnings,
         "unavailable_measurements": unavailable,
         "observed": {
@@ -625,30 +809,55 @@ def calibrate_capacity_universe(
     seed: int = 202712,
     fdr_alpha: float = 0.05,
     allow_provider_fetch: bool = False,
+    discovery: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Cross-instrument capacity calibration with FDR and provenance."""
-    if not isinstance(instruments, list) or not 1 <= len(instruments) <= 25:
-        raise CapacityDataError("instruments must contain between 1 and 25 specs")
-    if not isinstance(fdr_alpha, (int, float)) or not 0.001 <= fdr_alpha <= 0.2:
-        raise CapacityDataError("fdr_alpha must be between 0.001 and 0.2")
+    """Universe-wide capacity calibration with per-instrument isolation and FDR.
+
+    Each instrument is resolved independently from its own verified history.
+    Duplicates, invalid specs and provider failures are excluded with explicit
+    reasons and never corrupt eligible instruments or the aggregate summary.
+    """
+    if not isinstance(instruments, list) or not 1 <= len(instruments) <= MAX_UNIVERSE_INSTRUMENTS:
+        raise CapacityDataError(f"instruments must contain between 1 and {MAX_UNIVERSE_INSTRUMENTS} specs")
+    validate_universe_parameters(eta=eta, gamma=gamma, risk_aversion=risk_aversion,
+                                 n_boot=n_boot, seed=seed, fdr_alpha=fdr_alpha)
+    for name, mapping in (("order_book_by_symbol", order_book_by_symbol),
+                          ("signed_flow_by_symbol", signed_flow_by_symbol),
+                          ("impact_observations_by_symbol", impact_observations_by_symbol)):
+        if mapping is not None and (not isinstance(mapping, dict) or len(mapping) > MAX_UNIVERSE_INSTRUMENTS):
+            raise CapacityDataError(f"{name} must be a mapping with at most {MAX_UNIVERSE_INSTRUMENTS} entries")
     books = order_book_by_symbol or {}
     flows = signed_flow_by_symbol or {}
     impacts = impact_observations_by_symbol or {}
-    rows, tests = [], []
-    for spec in instruments:
-        symbol = str(spec.get("symbol") or "").strip().upper()
-        if not symbol or len(symbol) > 32:
-            rows.append({"instrument": symbol or "UNKNOWN", "status": "UNAVAILABLE",
-                         "reason": "invalid symbol", "tests": []})
+    rows, tests, excluded = [], [], []
+    seen: set[tuple[str, str]] = set()
+    for raw_spec in instruments:
+        spec, error = _normalize_universe_spec(raw_spec)
+        symbol = str(spec.get("symbol") or spec.get("instrument") or "UNKNOWN")
+        group = spec.get("market_group") or ""
+        key = (group, symbol)
+        if error or key in seen:
+            reason = error or "duplicate instrument in calibration universe"
+            reason_row = {
+                "instrument": symbol, "status": "UNAVAILABLE", "reason": reason,
+                "market_group": group or None, "provider": None, "observation_count": 0,
+                "unavailable_measurements": ["all_capacity_metrics"], "tests": [],
+                "validation_status": "UNAVAILABLE",
+                "metric_classifications": {k: "UNAVAILABLE" for k in METRIC_CLASSIFICATIONS},
+                "capacity_disclaimer": CAPACITY_DISCLAIMER,
+            }
+            rows.append(reason_row)
+            excluded.append({"instrument": symbol, "market_group": group or None, "reason": reason})
             continue
+        seen.add(key)
         try:
             dataset = quant_data.load_verified_history(
                 symbol=symbol,
-                interval=str(spec.get("interval") or "1d"),
-                limit=max(MIN_OBSERVATIONS, min(2000, int(spec.get("limit") or 500))),
+                interval=spec["interval"],
+                limit=spec["limit"],
                 min_observations=MIN_OBSERVATIONS,
-                market_group=spec.get("market_group"),
-                allow_provider_fetch=allow_provider_fetch or bool(spec.get("allow_provider_fetch")),
+                market_group=spec["market_group"],
+                allow_provider_fetch=allow_provider_fetch or spec["allow_provider_fetch"],
             )
             row = calibrate_instrument(
                 dataset, symbol=symbol, order_book=books.get(symbol),
@@ -656,38 +865,89 @@ def calibrate_capacity_universe(
                 eta=eta, gamma=gamma,
                 risk_aversion=risk_aversion, n_boot=n_boot, seed=seed, alpha=fdr_alpha,
             )
+            row["market_group"] = spec["market_group"]
+            row["catalog_source"] = spec.get("source")
         except QuantResearchError as exc:
             row = {
                 "instrument": symbol, "status": "UNAVAILABLE", "reason": str(exc),
-                "provider": None, "observation_count": 0,
+                "market_group": spec["market_group"], "provider": None, "observation_count": 0,
                 "unavailable_measurements": ["all_capacity_metrics"], "tests": [],
+                "validation_status": "UNAVAILABLE",
+                "metric_classifications": {k: "UNAVAILABLE" for k in METRIC_CLASSIFICATIONS},
+                "capacity_disclaimer": CAPACITY_DISCLAIMER,
             }
+        if row["status"] != "CALIBRATED_RESEARCH_ESTIMATE":
+            excluded.append({"instrument": symbol, "market_group": spec["market_group"],
+                             "reason": row.get("reason", "insufficient verified observations")})
         rows.append(row)
         tests.extend(row.get("tests", []))
 
-    eligible_tests = [t for t in tests if t.get("sample_adequate", True) and t.get("p_value") is not None]
-    excluded_tests = [t for t in tests if t not in eligible_tests]
-    fdr = stat_arb.benjamini_hochberg_fdr([t["p_value"] for t in eligible_tests], alpha=fdr_alpha) if eligible_tests else {
-        "q_values": [], "discoveries": 0, "alpha": fdr_alpha, "method": "benjamini_hochberg",
-        "limitations": ["No sample-adequate tests were available for multiple-testing correction."],
-    }
-    fdr["tests_entered"] = len(eligible_tests)
-    fdr["tests_excluded_insufficient_sample"] = len(excluded_tests)
-    fdr["p_value_methods"] = sorted({t.get("method", "unspecified") for t in eligible_tests})
-    for index, test in enumerate(eligible_tests):
-        test["q_value"] = fdr["q_values"][index]
-        test["significant_after_fdr"] = test["q_value"] <= fdr_alpha
-        for row in rows:
-            if row["instrument"] == test["instrument"]:
-                row.setdefault("fdr_tests", []).append(test)
-    for test in excluded_tests:
-        test["q_value"] = None
-        test["significant_after_fdr"] = False
+    fdr, eligible_tests, excluded_tests = _apply_fdr_family(tests, alpha=fdr_alpha)
+    for test in eligible_tests + excluded_tests:
         for row in rows:
             if row["instrument"] == test["instrument"]:
                 row.setdefault("fdr_tests", []).append(test)
     calibrated = [r for r in rows if r["status"] == "CALIBRATED_RESEARCH_ESTIMATE"]
+    disc = discovery or {}
+    coverage = {
+        "total_instruments_discovered": disc.get("total_discovered", len(instruments)),
+        "instruments_with_verified_observations": sum(1 for r in calibrated if r["observation_count"] >= MIN_OBSERVATIONS),
+        "instruments_eligible_for_calibration": len(calibrated),
+        "instruments_excluded": len(excluded),
+        "instruments_insufficient_samples": sum(
+            1 for r in rows if r["status"] == "UNAVAILABLE"
+            and any(term in r.get("reason", "").lower() for term in ("insufficient", "sample", "no verified bars"))
+        ),
+        "instruments_missing_volume": sum(
+            1 for r in calibrated if r["metric_classifications"]["volume"] == "UNAVAILABLE"
+        ) + sum(1 for r in rows if r["status"] == "UNAVAILABLE"),
+        "instruments_missing_spread": sum(
+            1 for r in calibrated if r["metric_classifications"]["spread"] == "UNAVAILABLE"
+        ) + sum(1 for r in rows if r["status"] == "UNAVAILABLE"),
+        "instruments_missing_depth": sum(
+            1 for r in calibrated if r["metric_classifications"]["order_book_depth"] == "UNAVAILABLE"
+        ) + sum(1 for r in rows if r["status"] == "UNAVAILABLE"),
+        "instruments_successful_oos": sum(
+            1 for r in calibrated if (r.get("out_of_sample_validation") or {}).get("sample_adequate")
+        ),
+        "instruments_with_walk_forward": sum(
+            1 for r in calibrated if (r.get("walk_forward_volatility_validation") or {}).get("status") == "PARTIALLY_VALIDATED"
+        ),
+        "excluded_instruments": excluded,
+        "discovery": disc,
+        "by_market": disc.get("by_market") or {
+            group: sum(1 for r in rows if (r.get("market_group") or "unspecified") == group)
+            for group in sorted({str(r.get("market_group") or "unspecified") for r in rows})
+        },
+    }
+    volumes = [(r["observed"].get("volume") or {}).get("average_daily_volume") for r in calibrated]
+    turnovers = [(r["observed"].get("turnover") or {}).get("average_daily_turnover") for r in calibrated]
+    ann_vols = [r["observed"]["annualized_realized_volatility"] for r in calibrated]
+    aggregates = {
+        "basis": "eligible_instruments_only",
+        "sample_size": len(calibrated),
+        "mean_average_daily_volume": float(np.mean(volumes)) if any(v is not None for v in volumes) else None,
+        "mean_annualized_realized_volatility": float(np.mean(ann_vols)) if ann_vols else None,
+        "total_average_daily_turnover": float(np.sum(turnovers)) if any(t is not None for t in turnovers) else None,
+        "instruments_with_verified_volume": sum(1 for v in volumes if v is not None),
+        "instruments_with_verified_turnover": sum(1 for t in turnovers if t is not None),
+        "instruments_with_verified_spread": sum(1 for r in calibrated if r["metric_classifications"]["spread"] == "OBSERVED"),
+        "instruments_with_verified_depth": sum(1 for r in calibrated if r["metric_classifications"]["order_book_depth"] == "OBSERVED"),
+        "status_counts": {
+            s: sum(1 for r in rows if r["status"] == s or r.get("validation_status") == s)
+            for s in CALIBRATION_STATUSES
+        },
+        "fdr_discoveries": fdr["discoveries"],
+    }
     return result_envelope("capacity_impact_calibration", {
+        "calibration_version": CALIBRATION_VERSION,
+        "instrument": (rows[0]["instrument"] if len(rows) == 1 else "multi_instrument_universe"),
+        "instruments_requested": len(instruments),
+        "instruments_calibrated": len(calibrated),
+        "instruments_unavailable": len(rows) - len(calibrated),
+        "coverage": coverage,
+        "aggregates": aggregates,
+        "instruments": rows,
         "calibration_version": CALIBRATION_VERSION,
         "instrument": (rows[0]["instrument"] if len(rows) == 1 else "multi_instrument_universe"),
         "instruments_requested": len(instruments),

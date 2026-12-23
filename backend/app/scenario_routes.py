@@ -149,15 +149,16 @@ class UniverseValidationRequest(BaseModel):
 
 
 class CapacityCalibrationRequest(BaseModel):
-    instruments: list[dict[str, Any]] | None = None
-    market_groups: list[str] | None = None
-    max_symbols: int = Field(default=5, ge=1, le=25)
-    eta: float = capacity_calibration.DEFAULT_ETA
-    gamma: float = capacity_calibration.DEFAULT_GAMMA
-    risk_aversion: float = capacity_calibration.DEFAULT_RISK_AVERSION
+    instruments: list[dict[str, Any]] | None = Field(default=None, max_length=capacity_calibration.MAX_UNIVERSE_INSTRUMENTS)
+    market_groups: list[str] | None = Field(default=None, max_length=5)
+    max_symbols: int = Field(default=capacity_calibration.MAX_UNIVERSE_INSTRUMENTS, ge=1, le=capacity_calibration.MAX_UNIVERSE_INSTRUMENTS)
+    limit: int = Field(default=300, ge=capacity_calibration.MIN_OBSERVATIONS, le=capacity_calibration.MAX_HISTORY_LIMIT)
+    eta: float = Field(default=capacity_calibration.DEFAULT_ETA, gt=0, le=1e12)
+    gamma: float = Field(default=capacity_calibration.DEFAULT_GAMMA, gt=0, le=1e12)
+    risk_aversion: float = Field(default=capacity_calibration.DEFAULT_RISK_AVERSION, gt=0, le=1e12)
     n_boot: int = Field(default=500, ge=50, le=5000)
-    seed: int = 202712
-    fdr_alpha: float = 0.05
+    seed: int = Field(default=202712, ge=0, lt=2**32)
+    fdr_alpha: float = Field(default=0.05, ge=0.001, le=0.2)
     allow_provider_fetch: bool = False
     order_book_by_symbol: dict[str, list[dict[str, Any]]] | None = None
     signed_flow_by_symbol: dict[str, list[float]] | None = None
@@ -215,20 +216,16 @@ def validate_scenario_universe_route(request: UniverseValidationRequest):
 
 @router.post("/api/research/capacity/calibrate")
 def capacity_calibrate_route(request: CapacityCalibrationRequest):
+    discovery = None
     specs = request.instruments
     if specs is None:
         try:
-            catalog = quant_data.available_market_symbols(request.market_groups)
+            specs, discovery = capacity_calibration.discover_capacity_universe(
+                request.market_groups, max_symbols=request.max_symbols,
+            )
         except QuantResearchError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        specs = []
-        groups = catalog.get("market_groups", {})
-        per_group = max(1, request.max_symbols // max(1, len(groups)))
-        for group, rows in groups.items():
-            for row in rows[:per_group]:
-                specs.append({"symbol": row["symbol"], "market_group": group,
-                              "interval": "1d", "allow_provider_fetch": request.allow_provider_fetch})
-        specs = specs[:request.max_symbols]
+    specs = [{"limit": request.limit, "allow_provider_fetch": request.allow_provider_fetch, **spec} for spec in specs]
     try:
         return capacity_calibration.calibrate_capacity_universe(
             specs,
@@ -237,7 +234,7 @@ def capacity_calibrate_route(request: CapacityCalibrationRequest):
             impact_observations_by_symbol=request.impact_observations_by_symbol,
             eta=request.eta, gamma=request.gamma, risk_aversion=request.risk_aversion,
             n_boot=request.n_boot, seed=request.seed, fdr_alpha=request.fdr_alpha,
-            allow_provider_fetch=request.allow_provider_fetch,
+            allow_provider_fetch=request.allow_provider_fetch, discovery=discovery,
         )
     except QuantResearchError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

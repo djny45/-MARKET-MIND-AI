@@ -185,3 +185,17 @@ Commodities remain unavailable without verified historical OHLCV. Exposed via
 `POST /api/research/capacity/calibrate` (analyst role under user-auth mode) and
 the existing `/quant-research` Capacity & Impact tab. No database writes,
 executable capacity limits, broker or order functionality are introduced.
+
+Square-root coefficient estimation accepts only caller-supplied verified
+execution/impact observations (participation, daily volatility, realized impact
+in bps), with median coefficient, percentile-bootstrap CI, rolling coefficient
+stability, chronological 70/30 holdout RMSE/MAE/MAPE and residual Ljung-Box
+diagnostics. Without execution prints, the coefficient remains the unit
+assumption with status `UNVALIDATED_UNCALIBRATED_COEFFICIENTS`. Volatility
+scaling uses expanding-window walk-forward validation with lookahead guard and
+bootstrap ratio CIs; volume autocorrelation uses Monte Carlo permutation
+p-values alongside parametric Ljung-Box. Small-sample tests are excluded from
+Benjamini-Hochberg FDR, with p-value methods and approximation labels reported.
+Almgren-Chriss coefficients (eta/gamma/risk aversion) remain uncalibrated
+assumptions with parameter-sensitivity scenarios. Provider symbol provenance is
+preserved through normalization.

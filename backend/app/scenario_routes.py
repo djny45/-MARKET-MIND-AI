@@ -161,6 +161,7 @@ class CapacityCalibrationRequest(BaseModel):
     allow_provider_fetch: bool = False
     order_book_by_symbol: dict[str, list[dict[str, Any]]] | None = None
     signed_flow_by_symbol: dict[str, list[float]] | None = None
+    impact_observations_by_symbol: dict[str, list[dict[str, Any]]] | None = None
 
 
 @router.get("/api/research/scenarios/status")
@@ -233,6 +234,7 @@ def capacity_calibrate_route(request: CapacityCalibrationRequest):
             specs,
             order_book_by_symbol=request.order_book_by_symbol,
             signed_flow_by_symbol=request.signed_flow_by_symbol,
+            impact_observations_by_symbol=request.impact_observations_by_symbol,
             eta=request.eta, gamma=request.gamma, risk_aversion=request.risk_aversion,
             n_boot=request.n_boot, seed=request.seed, fdr_alpha=request.fdr_alpha,
             allow_provider_fetch=request.allow_provider_fetch,

@@ -525,35 +525,58 @@ export function QuantResearchWorkspace() {
           {capacityResult ? (
             <>
               <div className="font-mono text-[9px] text-muted">
-                calibrated {String(capacityResult.instruments_calibrated)} / requested {String(capacityResult.instruments_requested)} · unavailable {String(capacityResult.instruments_unavailable)} · FDR discoveries {String((capacityResult.multiple_testing_control as Record<string, number>)?.discoveries ?? 0)} · {String(capacityResult.calibration_version)}
+                calibrated {String(capacityResult.instruments_calibrated)} / requested {String(capacityResult.instruments_requested)} · unavailable {String(capacityResult.instruments_unavailable)} · FDR discoveries {String((capacityResult.multiple_testing_control as Record<string, unknown>)?.discoveries ?? 0)} · {String(capacityResult.calibration_version)} · {String(capacityResult.capacity_disclaimer)}
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full font-mono text-[9px]">
-                  <thead><tr className="text-left text-muted uppercase"><th className="py-1">Instrument</th><th>Provider</th><th>Obs</th><th>Period</th><th>ADV</th><th>Turnover</th><th>Ann Vol</th><th>Impact 5% bps</th><th>Confidence</th><th>Validation</th></tr></thead>
+                  <thead><tr className="text-left text-muted uppercase"><th className="py-1">Instrument</th><th>Provider / Symbol</th><th>Obs / Period</th><th>ADV + 95% CI</th><th>Turnover</th><th>Ann Vol</th><th>Sqrt k</th><th>AC 1% / 5% bps</th><th>AC cost</th><th>Validation</th></tr></thead>
                   <tbody>
                     {((capacityResult.instruments as Array<Record<string, unknown>>) ?? []).map((row) => {
                       const obs = row.observed as Record<string, unknown> | undefined;
-                      const vol = obs?.volume as Record<string, number> | undefined;
+                      const vol = obs?.volume as Record<string, number | Record<string, number>> | undefined;
+                      const ci = vol?.bootstrap_ci_95 as Record<string, number> | undefined;
                       const turn = obs?.turnover as Record<string, number> | undefined;
-                      const impact = (row.derived_estimates as Record<string, unknown> | undefined)?.impact as Record<string, Array<Record<string, number>>> | undefined;
-                      const p5 = impact?.square_root_impact?.find((item) => Math.abs(item.participation_rate - 0.05) < 1e-9);
+                      const impact = ((row.derived_estimates as Record<string, unknown> | undefined)?.impact) as Record<string, unknown> | undefined;
+                      const coeff = impact?.square_root_coefficient_calibration as Record<string, unknown> | undefined;
+                      const sqrtRows = impact?.square_root_impact as Array<Record<string, number>> | undefined;
+                      const p01 = sqrtRows?.find((item) => Math.abs(item.participation_rate - 0.001) < 1e-9);
+                      const p05 = sqrtRows?.find((item) => Math.abs(item.participation_rate - 0.05) < 1e-9);
+                      const ac = impact?.almgren_chriss as Record<string, unknown> | undefined;
+                      const period = row.historical_period as Record<string, unknown> | undefined;
+                      const wf = row.walk_forward_volatility_validation as Record<string, unknown> | undefined;
                       return (
                         <tr key={String(row.instrument)} className="border-t border-line/60">
                           <td className="py-1 text-ink">{String(row.instrument)}</td>
-                          <td className="text-muted">{String(row.provider ?? row.reason ?? "—")}</td>
-                          <td>{String(row.observation_count ?? "—")}</td>
-                          <td className="text-muted">{String((row.historical_period as Record<string, unknown>)?.start ?? "—")} → {String((row.historical_period as Record<string, unknown>)?.end ?? "—")}</td>
-                          <td>{vol ? vol.average_daily_volume.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "UNAVAILABLE"}</td>
+                          <td className="text-muted">{String(row.provider ?? row.reason ?? "—")}{row.provider_symbol ? ` / ${String(row.provider_symbol)}` : ""}</td>
+                          <td className="text-muted">{String(row.observation_count ?? "—")} · {String(period?.start ?? "—")?.slice(0, 10)} → {String(period?.end ?? "—")?.slice(0, 10)}</td>
+                          <td>{vol ? `${Number(vol.average_daily_volume).toLocaleString(undefined, { maximumFractionDigits: 0 })} [${ci ? Number(ci.lower).toLocaleString(undefined, { maximumFractionDigits: 0 }) : "—"}, ${ci ? Number(ci.upper).toLocaleString(undefined, { maximumFractionDigits: 0 }) : "—"}]` : "UNAVAILABLE"}</td>
                           <td>{turn ? turn.average_daily_turnover.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "UNAVAILABLE"}</td>
                           <td>{obs ? (Number(obs.annualized_realized_volatility) * 100).toFixed(2) + "%" : "—"}</td>
-                          <td>{p5 ? p5.relative_impact_bps.toFixed(2) : "UNAVAILABLE"}</td>
-                          <td>{String(row.model_confidence ?? "—")}</td>
-                          <td className="text-amber">{String(row.validation_status ?? row.status ?? "—")}</td>
+                          <td>{coeff ? `${Number(coeff.coefficient).toFixed(3)} (${String(coeff.status)})` : "UNAVAILABLE"}</td>
+                          <td>{p01 && p05 ? `${p01.relative_impact_bps.toFixed(2)} / ${p05.relative_impact_bps.toFixed(2)}` : "UNAVAILABLE"}</td>
+                          <td>{ac ? `${Number(ac.total_estimated_cost).toExponential(2)} (${String(ac.calibration_status)})` : "UNAVAILABLE"}</td>
+                          <td className="text-amber">{String(row.validation_status ?? row.status ?? "—")}{wf?.status ? ` · WF ${String(wf.status)}` : ""}</td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
+              </div>
+              <div className="space-y-1 font-mono text-[9px] text-muted">
+                {((capacityResult.instruments as Array<Record<string, unknown>>) ?? []).map((row) => {
+                  const missing = (row.unavailable_measurements as Array<Record<string, string>> | undefined) ?? [];
+                  const warnings = (row.data_quality_warnings as string[] | undefined) ?? [];
+                  const fdrTests = (row.fdr_tests as Array<Record<string, unknown>> | undefined) ?? [];
+                  if (!missing.length && !warnings.length && !fdrTests.length) return null;
+                  return (
+                    <div key={`${String(row.instrument)}-diag`}>
+                      <span className="text-ink">{String(row.instrument)}</span>
+                      {missing.map((m) => ` · UNAVAILABLE ${m.measurement}: ${m.reason}`).join("")}
+                      {warnings.length ? ` · WARN ${warnings.join("; ")}` : ""}
+                      {fdrTests.length ? ` · FDR ${fdrTests.map((t) => `${String(t.test)} p=${Number(t.p_value ?? 0).toFixed(4)} q=${t.q_value === null ? "excluded" : Number(t.q_value).toFixed(4)}`).join(", ")}` : ""}
+                    </div>
+                  );
+                })}
               </div>
             </>
           ) : null}

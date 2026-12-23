@@ -155,6 +155,7 @@ def normalize_historical_bars(
             "low": low, "close": close, "volume": volume, "source": source,
             "status": status, "retrieved_at": retrieved.isoformat() if retrieved else None,
             "currency": currency or None, "unit": unit or None,
+            "provider_symbol": str(row.get("provider_symbol") or "").strip() or None,
         })
 
     if duplicate_source_keys:
@@ -214,6 +215,7 @@ def normalize_historical_bars(
             "currency": sorted(currencies)[0] if len(currencies) == 1 else None,
             "units": sorted(units)[0] if len(units) == 1 else None,
             "provider_source": sorted(sources)[0] if len(sources) == 1 else "mixed",
+            "provider_symbols": sorted({item["provider_symbol"] for item in series if item.get("provider_symbol")}),
             "status": "HISTORICAL" if status_labels <= ALLOWED_HISTORICAL_STATUSES else "ATTESTED_DELAYED",
         },
         "diagnostics": {
@@ -283,7 +285,7 @@ def fetch_provider_history(
         "open": bar.open, "high": bar.high, "low": bar.low,
         "close": bar.close, "volume": bar.volume,
         "status": batch.status.value.upper(), "source": batch.source,
-        "currency": currency, "unit": units,
+        "currency": currency, "unit": units, "provider_symbol": batch.symbol,
     } for bar in batch.bars]
     return {"symbol": batch.symbol, "interval": batch.interval, "count": len(rows), "bars": rows}
 

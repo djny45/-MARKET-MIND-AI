@@ -38,10 +38,16 @@ def almgren_chriss(
     dt = horizon_days / slices
     # Exponential Almgren-Chriss trajectory: remaining inventory decays as sinh(kappa(T-t))/sinh(kappa T)
     times = np.linspace(0.0, horizon_days, slices + 1)
-    if kappa * horizon_days > 1e-8:
-        remaining = shares * np.sinh(kappa * (horizon_days - times)) / np.sinh(kappa * horizon_days)
-    else:
-        remaining = shares * (horizon_days - times) / horizon_days
+    def _remaining(k: float) -> np.ndarray:
+        """sinh(k(T-t))/sinh(kT) in log-ratio form to avoid overflow at large kT."""
+        kt = k * horizon_days
+        if kt <= 1e-8:
+            return shares * (horizon_days - times) / horizon_days
+        left = k * (horizon_days - times)
+        factor = np.exp(left - kt) * (1.0 - np.exp(-2.0 * left)) / (1.0 - np.exp(-2.0 * kt))
+        return shares * np.minimum(1.0, np.maximum(0.0, factor))
+
+    remaining = _remaining(kappa)
     executed = shares - remaining
     slices_qty = np.diff(executed)
     rates = slices_qty / dt
@@ -51,8 +57,7 @@ def almgren_chriss(
     risk_sensitivity = []
     for av in sorted({risk_aversion / 2.0, risk_aversion, risk_aversion * 2.0, risk_aversion * 4.0}):
         k = math.sqrt(gamma * av / eta) if eta > 0 and gamma > 0 else 0.0
-        rem = (shares * np.sinh(k * (horizon_days - times)) / np.sinh(k * horizon_days)
-               if k * horizon_days > 1e-8 else shares * (horizon_days - times) / horizon_days)
+        rem = _remaining(k)
         q = np.diff(shares - rem)
         risk_pen = 0.5 * av * volatility ** 2 * float(np.sum(rem[:-1] * (dt / 252.0)))
         risk_sensitivity.append({"risk_aversion": av, "kappa": k, "timing_risk_penalty": risk_pen, "temporary_impact_cost": float(eta * np.sum(q ** 2 / dt) / 252.0)})

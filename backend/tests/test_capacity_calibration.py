@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.quant_research import capacity_calibration as cc
 from app.quant_research import data as quant_data
+from app.quant_research import microstructure
 from app.quant_research.exports import build_research_report
 
 
@@ -60,7 +61,14 @@ class CapacityCalibrationTests(unittest.TestCase):
                                result["observed"]["historical_daily_volatility"] * math.sqrt(0.001) * 10_000, places=6)
         self.assertEqual(impact["almgren_chriss"]["calibration_status"], "UNVALIDATED_UNCALIBRATED_COEFFICIENTS")
         self.assertTrue(result["out_of_sample_validation"]["lookahead_guard"])
-        self.assertEqual(result["validation_status"], "VOLATILITY_OOS_CHECK_ONLY_IMPACT_UNVALIDATED")
+        self.assertEqual(result["validation_status"], "UNVALIDATED_UNCALIBRATED_COEFFICIENTS")
+        self.assertEqual(result["coefficient_calibration_status"], "UNVALIDATED_UNCALIBRATED_COEFFICIENTS")
+        self.assertEqual(result["capacity_disclaimer"], cc.CAPACITY_DISCLAIMER)
+        self.assertIn("UNAVAILABLE", result["metric_classifications"].values())
+        self.assertEqual(result["derived_estimates"]["impact"]["almgren_chriss"]["calibration_status"],
+                         "UNVALIDATED_UNCALIBRATED_COEFFICIENTS")
+        self.assertGreaterEqual(len(result["derived_estimates"]["impact"]["almgren_chriss"]["parameter_sensitivity"]["scenarios"]), 5)
+        self.assertEqual(result["walk_forward_volatility_validation"]["lookahead_guard"], True)
         self.assertIn("not executable", result["limitations"][0])
 
     def test_bootstrap_reproducibility(self):
@@ -128,7 +136,7 @@ class CapacityCalibrationTests(unittest.TestCase):
         result = cc.calibrate_instrument(ds, symbol="AAPL", order_book=book,
                                          signed_order_flow=signed_flow, n_boot=100)
         self.assertTrue(result["observed"]["order_book"]["available"])
-        self.assertEqual(result["observed"]["order_book"]["classification"], "OBSERVED_VERIFIED_L2_SNAPSHOTS")
+        self.assertEqual(result["observed"]["order_book"]["classification"], "OBSERVED")
         self.assertIsNotNone(result["observed"]["kyle_lambda"])
 
     def test_universe_fdr_and_provider_failure_no_db_write(self):
@@ -163,6 +171,114 @@ class CapacityCalibrationTests(unittest.TestCase):
         pdf, media, _ = build_research_report(report, fmt="pdf")
         self.assertEqual(media, "application/pdf")
         self.assertTrue(pdf.startswith(b"%PDF-1.4"))
+
+
+class CoefficientCalibrationTests(unittest.TestCase):
+    def _execution_prints(self, *, true_k=1.7, n=60, seed=3):
+        rng = np.random.default_rng(seed)
+        p = rng.uniform(0.001, 0.10, n)
+        v = rng.uniform(0.01, 0.05, n)
+        baseline = v * np.sqrt(p) * 10_000
+        bps = true_k * baseline * (1 + rng.normal(0, 0.04, n))
+        return [{"participation_rate": float(p[i]), "daily_volatility": float(v[i]),
+                 "realized_impact_bps": float(bps[i])} for i in range(n)]
+
+    def test_square_root_coefficient_calibration_and_stability(self):
+        obs = self._execution_prints(true_k=1.7)
+        a = cc.calibrate_square_root_coefficient(obs, n_boot=200, seed=11)
+        b = cc.calibrate_square_root_coefficient(obs, n_boot=200, seed=11)
+        self.assertIn(a["status"], ("VALIDATED", "PARTIALLY_VALIDATED"))
+        self.assertEqual(a["coefficient_classification"], "ESTIMATED_COEFFICIENT")
+        self.assertAlmostEqual(a["coefficient"], 1.7, delta=0.35)
+        self.assertEqual(a["bootstrap_ci_95"], b["bootstrap_ci_95"])
+        self.assertLess(a["bootstrap_ci_95"]["lower"], a["coefficient"])
+        self.assertGreater(a["bootstrap_ci_95"]["upper"], a["coefficient"])
+        self.assertGreaterEqual(len(a["rolling_coefficient_stability"]), 2)
+        self.assertTrue(a["out_of_sample"]["lookahead_guard"])
+        self.assertIn("mape", a["out_of_sample"])
+
+    def test_insufficient_execution_prints_keep_coefficient_uncalibrated(self):
+        few = cc.calibrate_square_root_coefficient(self._execution_prints(n=12), n_boot=100)
+        self.assertEqual(few["status"], "INSUFFICIENT_DATA")
+        self.assertEqual(few["coefficient_classification"], "ASSUMPTION")
+        none = cc.calibrate_square_root_coefficient(None, n_boot=100)
+        self.assertEqual(none["status"], "UNVALIDATED_UNCALIBRATED_COEFFICIENTS")
+        ds = _dataset()
+        a = cc.calibrate_instrument(ds, symbol="AAPL", impact_observations=self._execution_prints(true_k=1.2), n_boot=100)
+        b = cc.calibrate_instrument(ds, symbol="AAPL", impact_observations=self._execution_prints(true_k=2.6), n_boot=100)
+        self.assertNotAlmostEqual(
+            a["derived_estimates"]["impact"]["square_root_impact"][2]["relative_impact_bps"],
+            b["derived_estimates"]["impact"]["square_root_impact"][2]["relative_impact_bps"], places=4,
+        )
+        self.assertEqual(a["derived_estimates"]["impact"]["almgren_chriss"]["calibration_status"],
+                         "UNVALIDATED_UNCALIBRATED_COEFFICIENTS")
+
+    def test_participation_sensitivity_and_residual_diagnostics(self):
+        ds = _dataset()
+        result = cc.calibrate_instrument(ds, symbol="AAPL", impact_observations=self._execution_prints(), n_boot=100)
+        rows = result["derived_estimates"]["impact"]["square_root_impact"]
+        self.assertEqual([r["participation_rate"] for r in rows], list(cc.PARTICIPATION_LEVELS))
+        bps = [r["relative_impact_bps"] for r in rows]
+        self.assertTrue(all(x < y for x, y in zip(bps, bps[1:])))
+        self.assertIn("residual_diagnostics", result["derived_estimates"]["impact"]["square_root_coefficient_calibration"])
+        self.assertTrue(all(r["classification"] == "MODEL_ESTIMATE" for r in rows))
+
+    def test_almgren_chriss_parameter_sensitivity(self):
+        ds = _dataset()
+        result = cc.calibrate_instrument(ds, symbol="AAPL", n_boot=100)
+        sens = result["derived_estimates"]["impact"]["almgren_chriss"]["parameter_sensitivity"]
+        names = {s["scenario"] for s in sens["scenarios"]}
+        self.assertTrue({"baseline", "low_eta", "high_eta", "short_horizon", "long_horizon"} <= names)
+        self.assertGreater(sens["max_total_cost"], sens["min_total_cost"])
+        self.assertGreaterEqual(sens["stability_ratio"], 1.0)
+        self.assertTrue(all(math.isfinite(s["total_estimated_cost"]) for s in sens["scenarios"]))
+        high_ra = microstructure.almgren_chriss(
+            shares=2_000_000, daily_volume=10_000_000, volatility=0.02,
+            eta=0.0001, gamma=0.000001, risk_aversion=1e7, horizon_days=5.0, slices=10,
+        )
+        self.assertTrue(all(math.isfinite(v) for v in high_ra["schedule_shares"]))
+        self.assertTrue(math.isfinite(high_ra["total_estimated_cost"]))
+
+    def test_kyle_lambda_input_eligibility(self):
+        ds = _dataset()
+        result = cc.calibrate_instrument(ds, symbol="AAPL", n_boot=100)
+        self.assertIsNone(result["observed"]["kyle_lambda"])
+        self.assertTrue(any("signed order flow" in u["reason"] for u in result["unavailable_measurements"]))
+        rng = np.random.default_rng(9)
+        flow = rng.normal(0, 500, len(ds["returns"])).tolist()
+        eligible = cc.calibrate_instrument(ds, symbol="AAPL", signed_order_flow=flow, n_boot=100)
+        self.assertIsNotNone(eligible["observed"]["kyle_lambda"])
+
+    def test_walk_forward_leakage_prevention_and_small_holdout(self):
+        ds = _dataset(n=100)
+        returns = np.asarray(ds["returns"], dtype=float)
+        wf = cc.walk_forward_volatility_validation(returns, min_train=30, step=5, n_boot=100, seed=7)
+        self.assertGreaterEqual(wf["windows"], 3)
+        self.assertTrue(wf["lookahead_guard"])
+        # A deterministic future-only shift must not affect earlier windows' predictions.
+        original = wf["details"][0]["predicted_daily_volatility"]
+        mutated = returns.copy()
+        mutated[-5:] = 5.0
+        wf2 = cc.walk_forward_volatility_validation(mutated, min_train=30, step=5, n_boot=100, seed=7)
+        self.assertAlmostEqual(original, wf2["details"][0]["predicted_daily_volatility"], places=12)
+        small = cc.walk_forward_volatility_validation(returns[:35], min_train=30, step=5)
+        self.assertEqual(small["status"], "INSUFFICIENT_DATA")
+
+    def test_approximate_fdr_excludes_small_samples(self):
+        ds = _dataset(n=40)
+        report = cc.calibrate_capacity_universe(
+            [{"symbol": "AAPL", "market_group": "us", "interval": "1d", "limit": 40}], n_boot=100,
+        )
+        row = report["instruments"][0]
+        self.assertEqual(row["status"], "UNAVAILABLE")
+        with patch.object(quant_data, "get_bars", return_value=_dataset()):
+            big = cc.calibrate_capacity_universe(
+                [{"symbol": "AAPL", "market_group": "us", "interval": "1d"}], n_boot=100,
+            )
+        fdr = big["multiple_testing_control"]
+        self.assertEqual(fdr["method"], "benjamini_hochberg")
+        self.assertEqual(fdr["tests_entered"], len(big["instruments"][0]["fdr_tests"]))
+        self.assertTrue(fdr["p_value_methods"])
 
 
 class CapacityApiTests(unittest.TestCase):

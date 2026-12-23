@@ -22,6 +22,14 @@ CALIBRATION_VERSION = "capacity-impact-calibration-1.0.0"
 MIN_OBSERVATIONS = 30
 MIN_VOLUME_OBSERVATIONS = 30
 MIN_BOOK_OBSERVATIONS = 20
+MIN_IMPACT_OBSERVATIONS = 30
+MIN_OOS_IMPACT_OBSERVATIONS = 10
+CALIBRATION_STATUSES = (
+    "VALIDATED", "PARTIALLY_VALIDATED", "UNVALIDATED",
+    "UNVALIDATED_UNCALIBRATED_COEFFICIENTS", "INSUFFICIENT_DATA", "UNAVAILABLE", "FAILED",
+)
+METRIC_CLASSIFICATIONS = ("OBSERVED", "DERIVED", "MODEL_ESTIMATE", "ASSUMPTION", "UNAVAILABLE")
+CAPACITY_DISCLAIMER = "Research estimates only — not executable trading limits."
 PARTICIPATION_LEVELS = (0.001, 0.01, 0.05, 0.10)
 # Documented uncalibrated research coefficients (price units per share^2 etc.).
 DEFAULT_ETA = 0.0001
@@ -90,8 +98,220 @@ def _observed_book_metrics(order_book: list[dict[str, Any]] | None) -> dict[str,
         "mean_spread": float(np.mean(spreads)),
         "mean_depth": float(np.mean(depths)),
         "mean_imbalance": float(np.mean(imbalances)),
-        "classification": "OBSERVED_VERIFIED_L2_SNAPSHOTS",
+        "classification": "OBSERVED",
         "limitations": ["Point-in-time displayed depth; hidden liquidity and queue position are unobservable."],
+    }
+
+
+def calibrate_square_root_coefficient(
+    observations: list[dict[str, Any]] | None,
+    *,
+    n_boot: int = 500,
+    seed: int = 202712,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """Estimate and out-of-sample check the square-root coefficient k.
+
+    Requires genuine verified execution/impact observations with participation,
+    daily volatility and realized impact in basis points. OHLCV bars are never
+    used to infer execution slippage.
+    """
+    if not isinstance(observations, list) or not observations:
+        return {
+            "status": "UNVALIDATED_UNCALIBRATED_COEFFICIENTS",
+            "coefficient": 1.0,
+            "coefficient_classification": "ASSUMPTION",
+            "reason": "no verified execution/impact observations; coefficient remains the uncalibrated unit assumption",
+        }
+    participation, daily_vol, realized_bps = [], [], []
+    for row in observations:
+        if not isinstance(row, dict):
+            continue
+        try:
+            p, v, bps = float(row["participation_rate"]), float(row["daily_volatility"]), float(row["realized_impact_bps"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (math.isfinite(p) and math.isfinite(v) and math.isfinite(bps)) or not (0 < p <= 1) or v <= 0 or bps < 0:
+            continue
+        participation.append(p)
+        daily_vol.append(v)
+        realized_bps.append(bps)
+    n = len(participation)
+    if n < MIN_IMPACT_OBSERVATIONS:
+        return {
+            "status": "INSUFFICIENT_DATA",
+            "coefficient": 1.0,
+            "coefficient_classification": "ASSUMPTION",
+            "observations": n,
+            "minimum_required": MIN_IMPACT_OBSERVATIONS,
+            "reason": "insufficient verified execution/impact observations for coefficient estimation",
+        }
+    p_arr, v_arr, b_arr = (np.asarray(a, dtype=float) for a in (participation, daily_vol, realized_bps))
+    normalizer = v_arr * np.sqrt(p_arr) * 10_000.0
+    k_obs = b_arr / normalizer
+    coefficient = float(np.median(k_obs))
+    rng = np.random.default_rng(seed)
+    boot = np.median(k_obs[rng.integers(0, n, size=(n_boot, n))], axis=1)
+    ci = {"lower": float(np.percentile(boot, 100 * alpha / 2)), "upper": float(np.percentile(boot, 100 * (1 - alpha / 2))), "method": "percentile_bootstrap"}
+    split = int(n * 0.7)
+    train_k = float(np.median(k_obs[:split]))
+    oos_predicted = train_k * normalizer[split:]
+    oos_residual = b_arr[split:] - oos_predicted
+    oos_n = oos_residual.size
+    rmse = float(np.sqrt(np.mean(oos_residual ** 2))) if oos_n else None
+    mae = float(np.mean(np.abs(oos_residual))) if oos_n else None
+    mape = float(np.mean(np.abs(oos_residual) / np.maximum(b_arr[split:], 1e-9))) if oos_n else None
+    rolling = [
+        {"window_end": end, "rolling_coefficient": float(np.median(k_obs[max(0, end - 20):end]))}
+        for end in range(20, n + 1, 5)
+    ]
+    residuals = b_arr - coefficient * normalizer
+    lb = sv.ljung_box(residuals, lags=min(8, max(1, n // 5)))
+    if oos_n < MIN_OOS_IMPACT_OBSERVATIONS:
+        status = "INSUFFICIENT_DATA"
+    elif mape is not None and mape <= 0.25 and lb["p_value"] >= 0.05:
+        status = "VALIDATED"
+    else:
+        status = "PARTIALLY_VALIDATED"
+    return {
+        "status": status,
+        "coefficient": coefficient,
+        "coefficient_classification": "ESTIMATED_COEFFICIENT",
+        "observations": n,
+        "estimation_observations": split,
+        "evaluation_observations": oos_n,
+        "bootstrap_ci_95": ci,
+        "rolling_coefficient_stability": rolling,
+        "out_of_sample": {"rmse_bps": rmse, "mae_bps": mae, "mape": mape, "lookahead_guard": True,
+                          "chronological_split": "train_median_coefficient_only_holdout_evaluation"},
+        "residual_diagnostics": {"ljung_box_statistic": lb["statistic"], "ljung_box_p_value": lb["p_value"]},
+        "seed": seed,
+        "limitations": ["Coefficient estimated only from caller-supplied verified execution prints; never inferred from OHLCV."],
+    }
+
+
+def _almgren_chriss_sensitivity(*, shares: float, adv: float, volatility: float,
+                                eta: float, gamma: float, risk_aversion: float) -> dict[str, Any]:
+    rows = []
+    for label, mult_eta, mult_risk, horizon in (
+        ("baseline", 1.0, 1.0, 1.0), ("low_eta", 0.5, 1.0, 1.0), ("high_eta", 2.0, 1.0, 1.0),
+        ("low_risk_aversion", 1.0, 0.5, 1.0), ("high_risk_aversion", 1.0, 2.0, 1.0),
+        ("short_horizon", 1.0, 1.0, 0.25), ("long_horizon", 1.0, 1.0, 5.0),
+    ):
+        out = microstructure.almgren_chriss(
+            shares=shares, daily_volume=adv, volatility=volatility,
+            eta=eta * mult_eta, gamma=gamma, risk_aversion=risk_aversion * mult_risk,
+            horizon_days=horizon, slices=10,
+        )
+        rows.append({
+            "scenario": label, "eta_multiplier": mult_eta, "risk_aversion_multiplier": mult_risk,
+            "horizon_days": horizon,
+            "temporary_impact_cost": out["temporary_impact_cost"],
+            "permanent_impact_cost": out["permanent_impact_cost"],
+            "timing_risk_penalty": out["timing_risk_penalty"],
+            "total_estimated_cost": out["total_estimated_cost"],
+            "classification": "MODEL_ESTIMATE",
+        })
+    totals = [r["total_estimated_cost"] for r in rows]
+    return {"scenarios": rows, "min_total_cost": min(totals), "max_total_cost": max(totals),
+            "stability_ratio": max(totals) / max(min(totals), 1e-12)}
+
+
+def _permutation_autocorr_p(values: np.ndarray, *, n_perm: int = 999, seed: int = 202712) -> dict[str, Any]:
+    """Monte Carlo permutation p-value for lag-1 autocorrelation of log volume."""
+    n = values.size
+    if n < 30:
+        return {"p_value": None, "method": "INSUFFICIENT_DATA", "observations": n}
+    centered = values - np.mean(values)
+    denom = float(np.dot(centered, centered))
+    if denom <= 0:
+        return {"p_value": None, "method": "DEGENERATE_SERIES", "observations": n}
+    observed = abs(float(np.dot(centered[:-1], centered[1:]) / denom))
+    rng = np.random.default_rng(seed)
+    count = 0
+    for _ in range(n_perm):
+        shuffled = rng.permutation(values)
+        c = shuffled - np.mean(shuffled)
+        d = float(np.dot(c, c))
+        if d <= 0:
+            continue
+        if abs(float(np.dot(c[:-1], c[1:]) / d)) >= observed - 1e-12:
+            count += 1
+    return {
+        "lag1_autocorrelation": observed,
+        "p_value": float((count + 1) / (n_perm + 1)),
+        "method": f"monte_carlo_permutation_b_{n_perm}_seed_{seed}",
+        "approximation": "APPROXIMATE_MONTE_CARLO_P_VALUE",
+        "observations": n,
+    }
+
+
+def walk_forward_volatility_validation(
+    returns: np.ndarray,
+    *,
+    min_train: int = 30,
+    step: int = 5,
+    n_boot: int = 500,
+    seed: int = 202712,
+) -> dict[str, Any]:
+    """Expanding-window realized-volatility walk-forward with no future leakage.
+
+    Each forecast uses only returns strictly before the evaluation window.
+    """
+    n = returns.size
+    if n < min_train + step:
+        return {
+            "status": "INSUFFICIENT_DATA", "windows": 0, "lookahead_guard": True,
+            "minimum_required": min_train + step, "observations": n,
+        }
+    predicted, realized = [], []
+    windows = []
+    for end in range(min_train + step, n + 1, step):
+        train = returns[:end - step]
+        holdout = returns[end - step:end]
+        if holdout.size < step or train.size < min_train:
+            continue
+        p = float(np.std(train, ddof=1))
+        r = float(np.std(holdout, ddof=1))
+        if p <= 0:
+            continue
+        predicted.append(p)
+        realized.append(r)
+        windows.append({"train_end_exclusive": end - step, "evaluation_end_exclusive": end,
+                        "predicted_daily_volatility": p, "realized_daily_volatility": r})
+    if len(windows) < 3:
+        return {"status": "INSUFFICIENT_DATA", "windows": len(windows), "lookahead_guard": True,
+                "reason": "fewer than 3 non-overlapping walk-forward windows", "minimum_required": 3}
+    p_arr, r_arr = np.asarray(predicted), np.asarray(realized)
+    errors = r_arr - p_arr
+    ratio_boot = sv.bootstrap_confidence_interval(r_arr / p_arr, n_boot=n_boot, alpha=0.05, seed=seed)
+    resid = (
+        sv.residual_diagnostics(errors, lags=min(5, max(1, len(errors) // 3)),
+                                arch_lags=min(3, max(1, len(errors) // 5)),
+                                n_boot=n_boot, seed=seed)
+        if errors.size >= 30 else {
+            "status": "INSUFFICIENT_DATA",
+            "reason": f"residual diagnostics require >=30 walk-forward windows; {errors.size} available",
+        }
+    )
+    rmse = float(np.sqrt(np.mean(errors ** 2)))
+    mae = float(np.mean(np.abs(errors)))
+    status = "PARTIALLY_VALIDATED" if len(windows) >= 6 else "INSUFFICIENT_DATA"
+    return {
+        "status": status,
+        "windows": len(windows),
+        "lookahead_guard": True,
+        "chronological_split": "expanding_train_only_prior_to_each_evaluation_window",
+        "minimum_train": min_train,
+        "evaluation_window": step,
+        "rmse_daily_volatility": rmse,
+        "mae_daily_volatility": mae,
+        "mean_realized_to_predicted_ratio": float(np.mean(r_arr / p_arr)),
+        "ratio_bootstrap_ci_95": {"lower": ratio_boot["lower"], "upper": ratio_boot["upper"],
+                                  "method": "percentile_bootstrap"},
+        "residual_diagnostics": resid,
+        "details": windows,
+        "limitations": ["Volatility scaling diagnostic only; does not validate execution impact coefficients."],
     }
 
 
@@ -101,6 +321,7 @@ def calibrate_instrument(
     symbol: str,
     order_book: list[dict[str, Any]] | None = None,
     signed_order_flow: list[float] | None = None,
+    impact_observations: list[dict[str, Any]] | None = None,
     eta: float = DEFAULT_ETA,
     gamma: float = DEFAULT_GAMMA,
     risk_aversion: float = DEFAULT_RISK_AVERSION,
@@ -152,14 +373,22 @@ def calibrate_instrument(
         vol_cv = vol_std / adv if adv > 0 else None
         vol_bootstrap = sv.bootstrap_confidence_interval(volumes, n_boot=n_boot, alpha=alpha, seed=seed)
         volume_autocorr = sv.ljung_box(np.log(volumes), lags=min(8, max(1, volumes.size // 5)))
+        volume_perm = _permutation_autocorr_p(np.log(volumes), n_perm=999, seed=seed)
         volume_metrics = {
-            "classification": "OBSERVED_VERIFIED_VOLUME",
+            "classification": "OBSERVED",
             "average_daily_volume": adv,
             "rolling_20_average_volume": float(np.mean(volumes[-20:])),
             "volume_std": vol_std,
             "volume_coefficient_of_variation": vol_cv,
-            "bootstrap_ci_95": {"lower": vol_bootstrap["lower"], "upper": vol_bootstrap["upper"]},
-            "volume_autocorrelation": {"statistic": volume_autocorr["statistic"], "p_value": volume_autocorr["p_value"]},
+            "bootstrap_ci_95": {"lower": vol_bootstrap["lower"], "upper": vol_bootstrap["upper"],
+                                "method": "percentile_bootstrap"},
+            "volume_autocorrelation": {
+                "statistic": volume_autocorr["statistic"],
+                "p_value": volume_perm["p_value"] if volume_perm["p_value"] is not None else volume_autocorr["p_value"],
+                "p_value_method": volume_perm["method"],
+                "parametric_ljung_box_p_value": volume_autocorr["p_value"],
+                "p_value_approximation": volume_perm["approximation"],
+            },
             "quality": volume_diag,
         }
 
@@ -167,7 +396,7 @@ def calibrate_instrument(
     if volume_metrics and currency and units and ("per share" in units.lower() or "per unit" in units.lower()):
         turnovers = closes[-volumes.size:] * volumes
         turnover_metrics = {
-            "classification": "DERIVED_FROM_VERIFIED_PRICE_AND_VOLUME",
+            "classification": "DERIVED",
             "currency": currency, "price_unit": units,
             "average_daily_turnover": float(np.mean(turnovers)),
             "rolling_20_turnover": float(np.mean(turnovers[-20:])),
@@ -197,33 +426,48 @@ def calibrate_instrument(
     impact = None
     if volume_metrics:
         adv = volume_metrics["average_daily_volume"]
-        sqrt_impact = [
-            {
+        sqrt_coeff = calibrate_square_root_coefficient(
+            impact_observations, n_boot=n_boot, seed=seed, alpha=alpha,
+        )
+        coefficient = float(sqrt_coeff["coefficient"])
+        sqrt_impact = []
+        for p in PARTICIPATION_LEVELS:
+            base = microstructure.square_root_impact(
+                order_shares=adv * p, average_daily_volume=adv,
+                daily_volatility=daily_vol, price=float(closes[-1]), coefficient=coefficient,
+            )
+            sqrt_impact.append({
                 "participation_rate": p,
                 "order_shares": adv * p,
-                **microstructure.square_root_impact(
-                    order_shares=adv * p, average_daily_volume=adv,
-                    daily_volatility=daily_vol, price=float(closes[-1]),
-                ),
-            }
-            for p in PARTICIPATION_LEVELS
-        ]
+                **base,
+                "classification": "MODEL_ESTIMATE",
+                "participation_interpretation": "simulation assumption, not a recommended trading rate",
+            })
         ac = microstructure.almgren_chriss(
             shares=adv * 0.05, daily_volume=adv, volatility=daily_vol,
             eta=eta, gamma=gamma, risk_aversion=risk_aversion, horizon_days=1.0, slices=10,
         )
+        ac_sensitivity = _almgren_chriss_sensitivity(
+            shares=adv * 0.05, adv=adv, volatility=daily_vol,
+            eta=eta, gamma=gamma, risk_aversion=risk_aversion,
+        )
         impact = {
-            "classification": "DERIVED_MODEL_ESTIMATE_NOT_EXECUTABLE_LIMIT",
+            "classification": "MODEL_ESTIMATE",
             "volatility_source": "OBSERVED_HISTORICAL_RETURNS",
+            "square_root_coefficient_calibration": sqrt_coeff,
             "square_root_impact": sqrt_impact,
             "almgren_chriss": {
+                "classification": "MODEL_ESTIMATE",
                 "temporary_impact_cost": ac["temporary_impact_cost"],
                 "permanent_impact_cost": ac["permanent_impact_cost"],
                 "timing_risk_penalty": ac["timing_risk_penalty"],
                 "total_estimated_cost": ac["total_estimated_cost"],
                 "assumed_eta": eta, "assumed_gamma": gamma,
                 "assumed_risk_aversion": risk_aversion,
+                "coefficient_classification": "ASSUMPTION",
                 "calibration_status": "UNVALIDATED_UNCALIBRATED_COEFFICIENTS",
+                "parameter_sensitivity": ac_sensitivity,
+                "reason": "no verified execution cost prints to calibrate eta/gamma",
             },
         }
     else:
@@ -240,21 +484,61 @@ def calibrate_instrument(
         insample_vol = float(np.std(in_sample, ddof=1))
         holdout_vol = float(np.std(holdout, ddof=1))
         arch = sv.arch_lm_test(in_sample, lags=min(5, max(1, len(in_sample) // 10)))
+        vol_split_volumes = volumes[:volumes.size - len(holdout)] if volumes.size >= len(holdout) else volumes
+        holdout_volumes = volumes[-len(holdout):] if volumes.size >= len(holdout) else np.asarray([])
+        in_sample_adv = float(np.mean(vol_split_volumes)) if vol_split_volumes.size else None
+        holdout_adv = float(np.mean(holdout_volumes)) if holdout_volumes.size else None
         oos = {
             "chronological_split": "in_sample_volatility_only_holdout_evaluation",
             "lookahead_guard": True,
             "in_sample_daily_volatility": insample_vol,
             "holdout_daily_volatility": holdout_vol,
             "volatility_ratio": holdout_vol / insample_vol if insample_vol > 0 else None,
+            "in_sample_average_daily_volume": in_sample_adv,
+            "holdout_average_daily_volume": holdout_adv,
+            "adv_ratio": holdout_adv / in_sample_adv if in_sample_adv and holdout_adv is not None else None,
             "in_sample_arch_lm": {"statistic": arch["statistic"], "p_value": arch["p_value"]},
             "sample_adequate": len(in_sample) >= 30 and len(holdout) >= 20,
+            "status": "PARTIALLY_VALIDATED" if len(in_sample) >= 30 and len(holdout) >= 20 else "INSUFFICIENT_DATA",
         }
+    rolling_stability = None
+    if volumes.size >= 60 and returns.size >= 60:
+        window = min(60, volumes.size // 3)
+        blocks = []
+        for start in range(0, volumes.size - window + 1, window):
+            end = start + window
+            blocks.append({
+                "start": start, "end": end,
+                "average_daily_volume": float(np.mean(volumes[start:end])),
+                "daily_volatility": float(np.std(returns[start:end], ddof=1)),
+            })
+        if len(blocks) >= 2:
+            advs = [b["average_daily_volume"] for b in blocks if b["average_daily_volume"] > 0]
+            vols = [b["daily_volatility"] for b in blocks if b["daily_volatility"] > 0]
+            rolling_stability = {
+                "classification": "DERIVED",
+                "windows": blocks,
+                "adv_coefficient_of_variation": float(np.std(advs, ddof=1) / np.mean(advs)) if len(advs) > 1 else None,
+                "volatility_coefficient_of_variation": float(np.std(vols, ddof=1) / np.mean(vols)) if len(vols) > 1 else None,
+                "status": "PARTIALLY_VALIDATED" if len(blocks) >= 3 else "UNVALIDATED",
+            }
 
+    walk_forward = walk_forward_volatility_validation(returns, n_boot=n_boot, seed=seed)
     tests = []
-    if volume_metrics:
-        tests.append({"instrument": symbol, "test": "volume_autocorrelation", "p_value": volume_metrics["volume_autocorrelation"]["p_value"]})
+    if volume_metrics and volume_metrics["volume_autocorrelation"]["p_value"] is not None:
+        tests.append({
+            "instrument": symbol, "test": "volume_lag1_autocorrelation_permutation",
+            "p_value": volume_metrics["volume_autocorrelation"]["p_value"],
+            "method": volume_metrics["volume_autocorrelation"]["p_value_method"],
+            "observations": volumes.size, "sample_adequate": volumes.size >= MIN_VOLUME_OBSERVATIONS,
+        })
     if oos and oos["sample_adequate"]:
-        tests.append({"instrument": symbol, "test": "in_sample_arch_lm", "p_value": oos["in_sample_arch_lm"]["p_value"]})
+        tests.append({
+            "instrument": symbol, "test": "in_sample_arch_lm",
+            "p_value": oos["in_sample_arch_lm"]["p_value"],
+            "method": "asymptotic_chi2_approximate",
+            "observations": int(len(returns) * 0.7), "sample_adequate": True,
+        })
 
     model_confidence = "low"
     if volume_metrics and oos and oos["sample_adequate"] and book["available"] and kyle:
@@ -266,6 +550,7 @@ def calibrate_instrument(
         "instrument": symbol,
         "status": "CALIBRATED_RESEARCH_ESTIMATE",
         "provider": source,
+        "provider_symbol": (prov.get("provider_symbols") or [None])[0],
         "data_status": status,
         "observation_count": observations,
         "historical_period": {"start": period.get("start"), "end": period.get("end")},
@@ -274,7 +559,7 @@ def calibrate_instrument(
         "data_quality_warnings": warnings,
         "unavailable_measurements": unavailable,
         "observed": {
-            "classification": "OBSERVED_VERIFIED_HISTORICAL",
+            "classification": "OBSERVED",
             "last_close": float(closes[-1]),
             "historical_daily_volatility": daily_vol,
             "annualized_realized_volatility": annualized_vol,
@@ -286,10 +571,38 @@ def calibrate_instrument(
             "kyle_lambda": kyle,
         },
         "derived_estimates": {"impact": impact},
+        "rolling_calibration_stability": rolling_stability,
         "out_of_sample_validation": oos,
+        "walk_forward_volatility_validation": walk_forward,
         "model_confidence": model_confidence,
-        "validation_status": "VOLATILITY_OOS_CHECK_ONLY_IMPACT_UNVALIDATED"
-            if impact else "INSUFFICIENT_VERIFIED_VOLUME",
+        "coefficient_calibration_status": (
+            impact["square_root_coefficient_calibration"]["status"]
+            if impact else "UNVALIDATED_UNCALIBRATED_COEFFICIENTS"
+        ),
+        "validation_status": (
+            "UNVALIDATED_UNCALIBRATED_COEFFICIENTS"
+            if impact and impact["square_root_coefficient_calibration"]["status"] in {
+                "UNVALIDATED_UNCALIBRATED_COEFFICIENTS", "INSUFFICIENT_DATA",
+            } else ("PARTIALLY_VALIDATED" if impact else "INSUFFICIENT_DATA")
+        ),
+        "metric_classifications": {
+            "last_close": "OBSERVED", "historical_daily_volatility": "DERIVED",
+            "annualized_realized_volatility": "DERIVED", "volume": "OBSERVED" if volume_metrics else "UNAVAILABLE",
+            "turnover": "DERIVED" if turnover_metrics else "UNAVAILABLE",
+            "spread": "OBSERVED" if book["available"] else "UNAVAILABLE",
+            "order_book_depth": "OBSERVED" if book["available"] else "UNAVAILABLE",
+            "kyle_lambda": "DERIVED" if kyle else "UNAVAILABLE",
+            "square_root_coefficient": (
+                "DERIVED" if impact and impact["square_root_coefficient_calibration"]["status"] in {"VALIDATED", "PARTIALLY_VALIDATED"}
+                else "ASSUMPTION" if impact else "UNAVAILABLE"
+            ),
+            "square_root_impact": "MODEL_ESTIMATE" if impact else "UNAVAILABLE",
+            "almgren_chriss_temporary_impact": "MODEL_ESTIMATE" if impact else "UNAVAILABLE",
+            "almgren_chriss_permanent_impact": "MODEL_ESTIMATE" if impact else "UNAVAILABLE",
+            "eta_gamma_risk_aversion": "ASSUMPTION" if impact else "UNAVAILABLE",
+            "execution_impact_coefficients": "UNAVAILABLE",
+        },
+        "capacity_disclaimer": CAPACITY_DISCLAIMER,
         "tests": tests,
         "limitations": [
             "Research estimates only; not executable capacity or trading limits.",
@@ -304,6 +617,7 @@ def calibrate_capacity_universe(
     *,
     order_book_by_symbol: dict[str, list[dict[str, Any]]] | None = None,
     signed_flow_by_symbol: dict[str, list[float]] | None = None,
+    impact_observations_by_symbol: dict[str, list[dict[str, Any]]] | None = None,
     eta: float = DEFAULT_ETA,
     gamma: float = DEFAULT_GAMMA,
     risk_aversion: float = DEFAULT_RISK_AVERSION,
@@ -319,6 +633,7 @@ def calibrate_capacity_universe(
         raise CapacityDataError("fdr_alpha must be between 0.001 and 0.2")
     books = order_book_by_symbol or {}
     flows = signed_flow_by_symbol or {}
+    impacts = impact_observations_by_symbol or {}
     rows, tests = [], []
     for spec in instruments:
         symbol = str(spec.get("symbol") or "").strip().upper()
@@ -330,14 +645,15 @@ def calibrate_capacity_universe(
             dataset = quant_data.load_verified_history(
                 symbol=symbol,
                 interval=str(spec.get("interval") or "1d"),
-                limit=int(spec.get("limit") or 500),
+                limit=max(MIN_OBSERVATIONS, min(2000, int(spec.get("limit") or 500))),
                 min_observations=MIN_OBSERVATIONS,
                 market_group=spec.get("market_group"),
                 allow_provider_fetch=allow_provider_fetch or bool(spec.get("allow_provider_fetch")),
             )
             row = calibrate_instrument(
                 dataset, symbol=symbol, order_book=books.get(symbol),
-                signed_order_flow=flows.get(symbol), eta=eta, gamma=gamma,
+                signed_order_flow=flows.get(symbol), impact_observations=impacts.get(symbol),
+                eta=eta, gamma=gamma,
                 risk_aversion=risk_aversion, n_boot=n_boot, seed=seed, alpha=fdr_alpha,
             )
         except QuantResearchError as exc:
@@ -349,12 +665,24 @@ def calibrate_capacity_universe(
         rows.append(row)
         tests.extend(row.get("tests", []))
 
-    fdr = stat_arb.benjamini_hochberg_fdr([t["p_value"] for t in tests], alpha=fdr_alpha) if tests else {
+    eligible_tests = [t for t in tests if t.get("sample_adequate", True) and t.get("p_value") is not None]
+    excluded_tests = [t for t in tests if t not in eligible_tests]
+    fdr = stat_arb.benjamini_hochberg_fdr([t["p_value"] for t in eligible_tests], alpha=fdr_alpha) if eligible_tests else {
         "q_values": [], "discoveries": 0, "alpha": fdr_alpha, "method": "benjamini_hochberg",
+        "limitations": ["No sample-adequate tests were available for multiple-testing correction."],
     }
-    for index, test in enumerate(tests):
+    fdr["tests_entered"] = len(eligible_tests)
+    fdr["tests_excluded_insufficient_sample"] = len(excluded_tests)
+    fdr["p_value_methods"] = sorted({t.get("method", "unspecified") for t in eligible_tests})
+    for index, test in enumerate(eligible_tests):
         test["q_value"] = fdr["q_values"][index]
         test["significant_after_fdr"] = test["q_value"] <= fdr_alpha
+        for row in rows:
+            if row["instrument"] == test["instrument"]:
+                row.setdefault("fdr_tests", []).append(test)
+    for test in excluded_tests:
+        test["q_value"] = None
+        test["significant_after_fdr"] = False
         for row in rows:
             if row["instrument"] == test["instrument"]:
                 row.setdefault("fdr_tests", []).append(test)
@@ -371,14 +699,21 @@ def calibrate_capacity_universe(
             {
                 "instrument": r["instrument"],
                 "provider": r["provider"],
+                "provider_symbol": r.get("provider_symbol"),
+                "observation_count": r["observation_count"],
                 "annualized_volatility": r["observed"]["annualized_realized_volatility"],
                 "average_daily_volume": (r["observed"].get("volume") or {}).get("average_daily_volume"),
                 "average_daily_turnover": (r["observed"].get("turnover") or {}).get("average_daily_turnover"),
+                "square_root_coefficient_status": r["coefficient_calibration_status"],
+                "almgren_chriss_calibration_status": "UNVALIDATED_UNCALIBRATED_COEFFICIENTS",
+                "walk_forward_status": (r.get("walk_forward_volatility_validation") or {}).get("status"),
                 "model_confidence": r["model_confidence"],
                 "validation_status": r["validation_status"],
+                "metric_classifications": r["metric_classifications"],
             }
             for r in calibrated
         ],
+        "capacity_disclaimer": CAPACITY_DISCLAIMER,
         "data_classification": "HISTORICAL_VERIFIED_PROVIDER_RESEARCH_ESTIMATE",
         "boundary": "research_only_no_broker_no_order_execution_no_executable_capacity_limits",
         "assumptions": [

@@ -160,3 +160,14 @@ critical values are approximate and outputs are research diagnostics, not
 investment recommendations. These are exposed via `/api/quant/method/{method}`
 and `/api/quant/run` and in the existing `/quant-research` Statistical
 Validation tab.
+
+### Walk-forward scenario universe validation
+
+`backend/app/quant_research/scenario_validation.py` runs chronological
+walk-forward folds across multiple verified instruments, comparing simulated
+TP/SL probabilities against realized first-touch outcomes, applying
+Benjamini-Hochberg FDR to binomial calibration tests, and computing
+turnover/capacity diagnostics. Missing providers are returned as explicit
+`UNAVAILABLE` rows and excluded from FDR; no probability or price is
+fabricated. Exposed via `POST /api/research/scenarios/validate` (analyst
+role under user-auth mode) and the existing Monte Carlo workspace tab.

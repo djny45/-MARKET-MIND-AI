@@ -4,7 +4,7 @@ const TIMEOUT_MS = 15_000;
 
 function authorize(method: "GET" | "POST", path: string) {
   const getOk = method === "GET" && path === "status";
-  const postOk = method === "POST" && (path === "simulate" || /^agent\/[a-z0-9_]+$/.test(path));
+  const postOk = method === "POST" && (path === "simulate" || path === "validate" || /^agent\/[a-z0-9_]+$/.test(path));
   if (!getOk && !postOk) return null;
   const base = process.env.MARKET_MIND_API_URL?.replace(/\/$/, "");
   return base ? `${base}/api/research/scenarios/${path}` : "MARKET_MIND_API_URL is not configured";

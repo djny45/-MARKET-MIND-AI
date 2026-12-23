@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from . import quant_research
 from .quant_research import data as quant_data
-from .quant_research import scenario_engine
+from .quant_research import scenario_engine, scenario_validation
 from .quant_research.foundation import QuantResearchError
 router = APIRouter()
 
@@ -131,10 +131,28 @@ def _run(request: ScenarioRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+class UniverseValidationRequest(BaseModel):
+    instruments: list[dict[str, Any]] | None = None
+    market_groups: list[str] | None = None
+    max_symbols: int = Field(default=8, ge=1, le=25)
+    horizon: int = Field(default=20, ge=1, le=500)
+    tp_pct: float = 2.0
+    sl_pct: float = 1.0
+    n_simulations: int = 1000
+    model: str = "gbm"
+    seed: int = 202712
+    cost_bps: float = 5.0
+    capacity_usd: float = 1_000_000.0
+    windows: int = 3
+    allow_provider_fetch: bool = False
+    fdr_alpha: float = 0.05
+
+
 @router.get("/api/research/scenarios/status")
 def scenario_status():
     return {
         "model_version": scenario_engine.MODEL_VERSION,
+        "validation_version": scenario_validation.VALIDATION_VERSION,
         "allowed_models": list(scenario_engine.ALLOWED_MODELS),
         "allowed_scenario_counts": list(scenario_engine.ALLOWED_SCENARIO_COUNTS),
         "registered_worker_templates": len(__import__("app.workers", fromlist=["list_workers"]).list_workers()),
@@ -147,6 +165,35 @@ def scenario_status():
 @router.post("/api/research/scenarios/simulate")
 def simulate_scenario(request: ScenarioRequest):
     return _run(request)
+
+
+@router.post("/api/research/scenarios/validate")
+def validate_scenario_universe_route(request: UniverseValidationRequest):
+    specs = request.instruments
+    if specs is None:
+        try:
+            catalog = quant_data.available_market_symbols(request.market_groups)
+        except QuantResearchError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        specs = []
+        for group, rows in catalog.get("market_groups", {}).items():
+            for row in rows[:max(1, request.max_symbols // max(1, len(catalog["market_groups"])))]:
+                specs.append({
+                    "symbol": row["symbol"], "market_group": group,
+                    "interval": "1d", "allow_provider_fetch": request.allow_provider_fetch,
+                })
+        specs = specs[:request.max_symbols]
+    try:
+        return scenario_validation.validate_scenario_universe(
+            specs,
+            horizon=request.horizon, tp_pct=request.tp_pct, sl_pct=request.sl_pct,
+            n_simulations=request.n_simulations, model=request.model, seed=request.seed,
+            cost_bps=request.cost_bps, capacity_usd=request.capacity_usd,
+            windows=request.windows, allow_provider_fetch=request.allow_provider_fetch,
+            fdr_alpha=request.fdr_alpha,
+        )
+    except QuantResearchError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/api/research/scenarios/agent/{worker_id}")

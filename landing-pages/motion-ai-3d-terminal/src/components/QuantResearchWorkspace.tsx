@@ -161,6 +161,8 @@ export function QuantResearchWorkspace() {
   const [scenarioParamsText, setScenarioParamsText] = useState(DEFAULT_SCENARIO_PARAMS);
   const [scenarioResult, setScenarioResult] = useState<Record<string, unknown> | null>(null);
   const [scenarioLoading, setScenarioLoading] = useState(false);
+  const [universeResult, setUniverseResult] = useState<Record<string, unknown> | null>(null);
+  const [universeLoading, setUniverseLoading] = useState(false);
 
   const active = TABS.find((item) => item.key === tab)!;
 
@@ -308,6 +310,61 @@ export function QuantResearchWorkspace() {
       const a = document.createElement("a");
       a.href = url;
       a.download = `monte-carlo-scenario.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Export failed");
+    }
+  };
+
+  const runUniverseValidation = useCallback(async () => {
+    setUniverseLoading(true);
+    setError(null);
+    setUniverseResult(null);
+    try {
+      const response = await fetch("/api/research/scenarios/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          market_groups: [marketGroup],
+          max_symbols: 5,
+          horizon: 10,
+          n_simulations: 1000,
+          windows: 2,
+          seed: 202712,
+          allow_provider_fetch: allowProviderFetch,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.detail ?? `Validation failed (HTTP ${response.status})`);
+      setUniverseResult(data);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Validation failed");
+    } finally {
+      setUniverseLoading(false);
+    }
+  }, [allowProviderFetch, marketGroup]);
+
+  const exportUniverse = async (format: "json" | "csv" | "pdf") => {
+    if (!universeResult) return;
+    setError(null);
+    try {
+      const response = await fetch("/api/quant/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ result: universeResult, format }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.detail ?? `Export failed (HTTP ${response.status})`);
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `walk-forward-validation.${format}`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (cause) {
@@ -557,6 +614,58 @@ export function QuantResearchWorkspace() {
             ) : (
               <p className="font-mono text-[10px] text-muted">Configure a trade setup and run the Monte Carlo scenario engine. No fabricated probabilities are shown before simulation.</p>
             )}
+          </div>
+
+          <div className="panel rounded-sm p-3 space-y-2 lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="label">Walk-forward universe calibration · {marketGroup.toUpperCase()}</div>
+                <p className="m-0 mt-1 font-mono text-[9px] text-muted">
+                  Chronological folds compare simulated TP/SL probabilities with realized first-touch outcomes; Benjamini-Hochberg FDR across instruments. Unavailable providers stay UNAVAILABLE.
+                </p>
+              </div>
+              <div className="flex gap-1">
+                <button type="button" onClick={() => void runUniverseValidation()} disabled={universeLoading} className="rounded-sm border border-aqua/50 bg-aqua/10 px-3 py-1.5 font-mono text-[10px] text-aqua uppercase disabled:opacity-50">
+                  {universeLoading ? "Validating…" : "Validate verified instruments"}
+                </button>
+                {(["json", "csv", "pdf"] as const).map((fmt) => (
+                  <button key={fmt} type="button" onClick={() => void exportUniverse(fmt)} disabled={!universeResult} className="rounded-sm border border-line-bright px-2 py-1.5 font-mono text-[9px] text-muted uppercase disabled:opacity-40">
+                    {fmt}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {universeResult ? (
+              <>
+                <div className="font-mono text-[9px] text-muted">
+                  validated {String(universeResult.instruments_validated)} / requested {String(universeResult.instruments_requested)} · unavailable {String(universeResult.instruments_unavailable)} · FDR discoveries {String((universeResult.multiple_testing_control as Record<string, number>)?.discoveries ?? 0)}
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full font-mono text-[9px]">
+                    <thead><tr className="text-left text-muted uppercase"><th className="py-1">Symbol</th><th>Status</th><th>Sim TP</th><th>Real TP</th><th>Sim SL</th><th>Real SL</th><th>Turnover</th><th>Cost USD</th><th>Provider</th></tr></thead>
+                    <tbody>
+                      {((universeResult.instruments as Array<Record<string, unknown>>) ?? []).map((row) => {
+                        const cap = row.turnover_capacity as Record<string, number> | undefined;
+                        const prov = row.provenance as Record<string, unknown> | undefined;
+                        return (
+                          <tr key={String(row.symbol)} className="border-t border-line/60">
+                            <td className="py-1 text-ink">{String(row.symbol)}</td>
+                            <td className={row.status === "VALIDATED" ? "text-mint" : "text-amber"}>{String(row.status)}</td>
+                            <td>{row.simulated_tp_probability !== undefined ? Number(row.simulated_tp_probability).toFixed(3) : "—"}</td>
+                            <td>{row.realized_tp_rate !== undefined ? Number(row.realized_tp_rate).toFixed(3) : "—"}</td>
+                            <td>{row.simulated_sl_probability !== undefined ? Number(row.simulated_sl_probability).toFixed(3) : "—"}</td>
+                            <td>{row.realized_sl_rate !== undefined ? Number(row.realized_sl_rate).toFixed(3) : "—"}</td>
+                            <td>{cap ? cap.turnover.toFixed(2) : "—"}</td>
+                            <td>{cap ? cap.transaction_cost_usd.toFixed(2) : "—"}</td>
+                            <td className="text-muted">{String(prov?.provider ?? row.reason ?? "—")}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : null}
           </div>
         </section>
       ) : tab === "quant_concepts" ? (

@@ -235,6 +235,41 @@ def walk_forward_instrument_validation(
     }
 
 
+def validate_scenario_parameters(
+    *,
+    horizon: int,
+    tp_pct: float,
+    sl_pct: float,
+    n_simulations: int,
+    model: str,
+    seed: int,
+    cost_bps: float,
+    capacity_usd: float,
+    windows: int,
+    fdr_alpha: float,
+) -> None:
+    """Validate all scenario parameters before touching instruments or data."""
+    if isinstance(horizon, bool) or not isinstance(horizon, int) or not 1 <= horizon <= 500:
+        raise QuantResearchError("horizon must be an integer between 1 and 500")
+    for name, value in (("tp_pct", tp_pct), ("sl_pct", sl_pct)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 < value <= 100:
+            raise QuantResearchError(f"{name} must be between 0 and 100")
+    if model not in se.ALLOWED_MODELS:
+        raise QuantResearchError(f"unsupported simulation model: {model}")
+    if isinstance(n_simulations, bool) or n_simulations not in se.ALLOWED_SCENARIO_COUNTS:
+        raise QuantResearchError("n_simulations must be 1000, 5000 or 10000")
+    if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
+        raise QuantResearchError("seed must be an integer between 0 and 2**32-1")
+    if isinstance(cost_bps, bool) or not isinstance(cost_bps, (int, float)) or not math.isfinite(cost_bps) or not 0 <= cost_bps <= 500:
+        raise QuantResearchError("cost_bps must be between 0 and 500")
+    if isinstance(capacity_usd, bool) or not isinstance(capacity_usd, (int, float)) or not math.isfinite(capacity_usd) or not 0 < capacity_usd <= 1e12:
+        raise QuantResearchError("capacity_usd must be a finite positive number <= 1e12")
+    if isinstance(windows, bool) or not isinstance(windows, int) or not 1 <= windows <= 10:
+        raise QuantResearchError("windows must be between 1 and 10")
+    if isinstance(fdr_alpha, bool) or not isinstance(fdr_alpha, (int, float)) or not math.isfinite(fdr_alpha) or not 0.001 <= fdr_alpha <= 0.2:
+        raise QuantResearchError("fdr_alpha must be between 0.001 and 0.2")
+
+
 def validate_scenario_universe(
     instruments: list[dict[str, Any]],
     *,
@@ -249,41 +284,64 @@ def validate_scenario_universe(
     windows: int = 3,
     allow_provider_fetch: bool = False,
     fdr_alpha: float = 0.05,
+    discovery: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Validate scenarios across multiple verified instruments with FDR control."""
-    if not isinstance(instruments, list) or not instruments or len(instruments) > 25:
-        raise QuantResearchError("instruments must contain between 1 and 25 specifications")
-    if not isinstance(fdr_alpha, (int, float)) or not 0.001 <= fdr_alpha <= 0.2:
-        raise QuantResearchError("fdr_alpha must be between 0.001 and 0.2")
+    """Validate scenarios across multiple verified instruments with FDR control.
+
+    Each instrument is resolved independently; duplicate or invalid specs are
+    excluded with explicit reasons and never corrupt eligible rows.
+    """
+    if not isinstance(instruments, list) or not 1 <= len(instruments) <= quant_data.MAX_UNIVERSE_INSTRUMENTS:
+        raise QuantResearchError(f"instruments must contain between 1 and {quant_data.MAX_UNIVERSE_INSTRUMENTS} specifications")
+    validate_scenario_parameters(
+        horizon=horizon, tp_pct=tp_pct, sl_pct=sl_pct, n_simulations=n_simulations,
+        model=model, seed=seed, cost_bps=cost_bps, capacity_usd=capacity_usd,
+        windows=windows, fdr_alpha=fdr_alpha,
+    )
     rows = []
+    excluded: list[dict[str, Any]] = []
     all_tests: list[dict[str, Any]] = []
-    for spec in instruments:
-        symbol = str(spec.get("symbol") or "").strip().upper()
-        if not symbol or len(symbol) > 32:
+    seen: set[tuple[str, str]] = set()
+    for raw_spec in instruments:
+        spec, error = quant_data.normalize_instrument_spec(raw_spec, default_limit=500)
+        symbol = str(spec.get("symbol") or spec.get("instrument") or "UNKNOWN")
+        group = spec.get("market_group") or ""
+        key = (group, symbol)
+        if error or key in seen:
+            reason = error or "duplicate instrument in validation universe"
             rows.append({
-                "symbol": symbol or "UNKNOWN", "status": "UNAVAILABLE",
-                "reason": "invalid symbol", "tests": [],
+                "symbol": symbol, "market_group": group or None, "status": "UNAVAILABLE",
+                "validation_status": "UNAVAILABLE", "reason": reason,
+                "provenance": None, "tests": [],
             })
+            excluded.append({"instrument": symbol, "market_group": group or None, "reason": reason})
             continue
+        seen.add(key)
         try:
             dataset = quant_data.load_verified_history(
                 symbol=symbol,
-                interval=str(spec.get("interval") or "1d"),
-                limit=int(spec.get("limit") or 500),
-                min_observations=30,
-                market_group=spec.get("market_group"),
-                allow_provider_fetch=allow_provider_fetch or bool(spec.get("allow_provider_fetch")),
+                interval=spec["interval"],
+                limit=spec["limit"],
+                min_observations=quant_data.MIN_UNIVERSE_OBSERVATIONS,
+                market_group=spec["market_group"],
+                allow_provider_fetch=allow_provider_fetch or spec["allow_provider_fetch"],
             )
             row = walk_forward_instrument_validation(
                 dataset, symbol=symbol, horizon=horizon, tp_pct=tp_pct, sl_pct=sl_pct,
                 n_simulations=n_simulations, model=model, seed=seed, cost_bps=cost_bps,
                 capacity_usd=capacity_usd, windows=windows,
             )
+            row["market_group"] = spec["market_group"]
+            row["catalog_source"] = spec.get("source")
         except QuantResearchError as exc:
             row = {
-                "symbol": symbol, "status": "UNAVAILABLE", "reason": str(exc),
+                "symbol": symbol, "market_group": spec["market_group"], "status": "UNAVAILABLE",
+                "validation_status": "UNAVAILABLE", "reason": str(exc),
                 "provenance": None, "tests": [],
             }
+        if row["status"] == "UNAVAILABLE":
+            excluded.append({"instrument": symbol, "market_group": spec["market_group"],
+                             "reason": row.get("reason", "unavailable")})
         rows.append(row)
         all_tests.extend(row.get("tests", []))
 
@@ -309,6 +367,25 @@ def validate_scenario_universe(
             row["validation_status"] = row["status"]
             row["calibration_status"] = row["status"]
     validated = [r for r in rows if r["status"] in {"VALIDATED", "PARTIALLY_VALIDATED"}]
+    disc = discovery or {}
+    coverage = {
+        "total_instruments_discovered": disc.get("total_discovered", len(instruments)),
+        "instruments_with_verified_observations": sum(1 for r in rows if r["status"] != "UNAVAILABLE"),
+        "instruments_validated_or_partial": len(validated),
+        "instruments_unvalidated": sum(1 for r in rows if r["status"] == "UNVALIDATED"),
+        "instruments_insufficient_data": sum(1 for r in rows if r["status"] == "INSUFFICIENT_DATA"),
+        "instruments_unavailable": sum(1 for r in rows if r["status"] == "UNAVAILABLE"),
+        "instruments_excluded": len(excluded),
+        "instruments_successful_oos": sum(
+            1 for r in rows if (r.get("holdout_observations") or 0) >= 20 and r["status"] != "UNAVAILABLE"
+        ),
+        "excluded_instruments": excluded,
+        "discovery": disc,
+        "by_market": disc.get("by_market") or {
+            group: sum(1 for r in rows if (r.get("market_group") or "unspecified") == group)
+            for group in sorted({str(r.get("market_group") or "unspecified") for r in rows})
+        },
+    }
     return result_envelope("walk_forward_scenario_validation", {
         "validation_version": VALIDATION_VERSION,
         "model_version": se.MODEL_VERSION,
@@ -319,6 +396,11 @@ def validate_scenario_universe(
         "instruments_validated": len(validated),
         "instruments_unvalidated": sum(1 for r in rows if r["status"] == "UNVALIDATED"),
         "instruments_unavailable": sum(1 for r in rows if r["status"] == "UNAVAILABLE"),
+        "coverage": coverage,
+        "validation_status_counts": {
+            s: sum(1 for r in rows if r["status"] == s)
+            for s in ("VALIDATED", "PARTIALLY_VALIDATED", "UNVALIDATED", "INSUFFICIENT_DATA", "UNAVAILABLE")
+        },
         "instruments": rows,
         "multiple_testing_control": fdr,
         "summary": {

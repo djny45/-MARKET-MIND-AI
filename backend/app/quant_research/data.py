@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import os
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -23,6 +24,11 @@ from .foundation import QuantResearchError, result_envelope
 ALLOWED_INTERVAL_SECONDS = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
 ALLOWED_HISTORICAL_STATUSES = {"HISTORICAL"}
 ALLOWED_DELAYED_STATUSES = {"DELAYED"}
+MAX_UNIVERSE_INSTRUMENTS = 25
+MAX_HISTORY_LIMIT = 2000
+MIN_UNIVERSE_OBSERVATIONS = 30
+SYMBOL_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,31}$")
+KNOWN_MARKET_GROUPS = ("us", "india", "forex", "crypto", "commodities")
 
 
 class QuantDataUnavailable(QuantResearchError):
@@ -78,6 +84,100 @@ def available_market_symbols(markets: list[str] | None = None) -> dict[str, Any]
             })
         groups[key] = rows
     return {"market_groups": groups, "data_status": "verified_five_market_pipeline", "note": "Quote availability does not guarantee stored OHLCV history for every interval."}
+
+
+def normalize_instrument_spec(
+    spec: Any,
+    *,
+    default_limit: int = 300,
+) -> tuple[dict[str, Any], str | None]:
+    """Validate one universe instrument spec without mutating caller data.
+
+    Shared by capacity calibration and walk-forward scenario validation so both
+    enforce identical identifier, market-group, interval and query-bound rules.
+    """
+    if not isinstance(spec, dict):
+        return {}, "instrument spec must be a mapping"
+    symbol = str(spec.get("symbol") or "").strip().upper()
+    if not SYMBOL_PATTERN.match(symbol):
+        return {"instrument": symbol or "UNKNOWN"}, "invalid instrument identifier"
+    group = spec.get("market_group")
+    if group is not None and str(group).strip().lower() not in KNOWN_MARKET_GROUPS:
+        return {"instrument": symbol}, "invalid market_group"
+    interval = str(spec.get("interval") or "1d")
+    if interval not in ALLOWED_INTERVAL_SECONDS:
+        return {"instrument": symbol}, "unsupported interval"
+    try:
+        limit = int(spec.get("limit") or default_limit)
+    except (TypeError, ValueError):
+        return {"instrument": symbol}, "invalid limit"
+    if not MIN_UNIVERSE_OBSERVATIONS <= limit <= MAX_HISTORY_LIMIT:
+        return {"instrument": symbol}, f"limit must be between {MIN_UNIVERSE_OBSERVATIONS} and {MAX_HISTORY_LIMIT}"
+    return {
+        "symbol": symbol,
+        "market_group": str(group).strip().lower() if group else None,
+        "interval": interval,
+        "limit": limit,
+        "source": spec.get("source"),
+        "currency": spec.get("currency"),
+        "catalog_status": spec.get("catalog_status"),
+        "allow_provider_fetch": bool(spec.get("allow_provider_fetch")),
+    }, None
+
+
+def discover_instrument_universe(
+    market_groups: list[str] | None = None,
+    *,
+    max_symbols: int = MAX_UNIVERSE_INSTRUMENTS,
+    limit: int = 300,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Resolve the instrument universe from the instrument-master/provider catalog.
+
+    Returns independent specs and discovery diagnostics. Deduplicates by market
+    and symbol without substituting another instrument or provider.
+    """
+    if isinstance(max_symbols, bool) or not isinstance(max_symbols, int) or not 1 <= max_symbols <= MAX_UNIVERSE_INSTRUMENTS:
+        raise QuantDataUnavailable(f"max_symbols must be between 1 and {MAX_UNIVERSE_INSTRUMENTS}")
+    catalog = available_market_symbols(market_groups)
+    specs: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    seen_symbols: set[str] = set()
+    by_market: dict[str, int] = {}
+    duplicates, invalid = [], []
+    total_discovered = 0
+    for group, rows in (catalog.get("market_groups") or {}).items():
+        for row in rows:
+            total_discovered += 1
+            symbol = str(row.get("symbol") or "").strip().upper()
+            key = (group, symbol)
+            if not SYMBOL_PATTERN.match(symbol):
+                invalid.append({"instrument": symbol or "UNKNOWN", "market_group": group,
+                                "reason": "invalid instrument identifier"})
+                continue
+            if key in seen_keys or symbol in seen_symbols:
+                duplicates.append({"instrument": symbol, "market_group": group,
+                                   "reason": "duplicate instrument in discovered universe"})
+                continue
+            seen_keys.add(key)
+            seen_symbols.add(symbol)
+            by_market[group] = by_market.get(group, 0) + 1
+            if len(specs) < max_symbols:
+                specs.append({
+                    "symbol": symbol, "market_group": group, "interval": "1d",
+                    "limit": limit, "source": row.get("source"), "currency": row.get("currency"),
+                    "catalog_status": row.get("status"),
+                })
+    return specs, {
+        "total_discovered": total_discovered,
+        "unique_discovered": len(seen_keys),
+        "duplicate_discovered": duplicates,
+        "invalid_discovered": invalid,
+        "by_market": by_market,
+        "selected": len(specs),
+        "truncated_by_max_symbols": total_discovered - len(duplicates) - len(invalid) - len(specs),
+        "data_status": catalog.get("data_status"),
+        "note": catalog.get("note"),
+    }
 
 
 def normalize_historical_bars(

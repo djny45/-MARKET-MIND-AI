@@ -12,6 +12,7 @@ from app.main import app
 from app.quant_research import data as quant_data
 from app.quant_research import scenario_validation as wfv
 from app.quant_research.exports import build_research_report
+from app.quant_research.foundation import QuantResearchError
 
 
 def _dataset(seed=7, n=180, sigma=0.012, drift=0.0004, source="yahoo-us-equities"):
@@ -176,6 +177,71 @@ class ExactBinomialAndEvidenceStatusTests(unittest.TestCase):
         )
         self.assertEqual(result["status"], "INSUFFICIENT_DATA")
         self.assertEqual(result["validation_status"], "INSUFFICIENT_DATA")
+
+    def test_invalid_parameters_fail_fast_not_unavailable_rows(self):
+        specs = [{"symbol": "AAPL", "market_group": "us"}]
+        for kwargs in (
+            {"model": "not_a_model"}, {"n_simulations": 2000}, {"windows": 99},
+            {"fdr_alpha": 0.9}, {"horizon": 0}, {"tp_pct": 0}, {"cost_bps": -1},
+            {"seed": -1}, {"capacity_usd": 0},
+        ):
+            with self.assertRaises(QuantResearchError, msg=str(kwargs)):
+                wfv.validate_scenario_universe(specs, **kwargs)
+
+    def test_universe_dedup_invalid_specs_and_coverage(self):
+        datasets = {"AAPL": _dataset(seed=7), "MSFT": _dataset(seed=19)}
+        specs = [
+            {"symbol": "AAPL", "market_group": "us", "interval": "1d"},
+            {"symbol": "aapl", "market_group": "us", "interval": "1d"},
+            {"symbol": "MSFT", "market_group": "us", "interval": "1d"},
+            {"symbol": "EURUSD", "market_group": "forex", "interval": "1d"},
+            {"symbol": "BAD SYMBOL", "market_group": "us"},
+            {"symbol": "AAPL", "market_group": "us", "interval": "5m"},
+        ]
+        with patch.object(quant_data, "get_bars", side_effect=lambda sym, *a, **k: datasets[sym] if sym in datasets else {"bars": []}):
+            report = wfv.validate_scenario_universe(specs, horizon=10, n_simulations=1000, windows=2, seed=42)
+        self.assertEqual(report["instruments_requested"], 6)
+        cov = report["coverage"]
+        self.assertEqual(cov["instruments_with_verified_observations"], 2)
+        self.assertEqual(cov["instruments_unavailable"], 4)
+        self.assertEqual(cov["instruments_excluded"], 4)
+        reasons = [e["reason"] for e in cov["excluded_instruments"]]
+        self.assertIn("duplicate instrument in validation universe", reasons)
+        self.assertIn("invalid instrument identifier", reasons)
+        self.assertIn("unsupported interval", reasons)
+        self.assertEqual(report["instruments_unavailable"], 4)
+        self.assertEqual(sum(report["validation_status_counts"].values()), 6)
+        msft = next(r for r in report["instruments"] if r["symbol"] == "MSFT")
+        self.assertEqual(msft["market_group"], "us")
+        self.assertIn("holdout_observations", msft)
+
+    def test_route_bounds_and_discovery_coverage(self):
+        ds = _dataset()
+        client = TestClient(app)
+        with patch.object(quant_data, "available_market_symbols", return_value={
+            "market_groups": {"us": [{"symbol": "AAPL", "status": "HISTORICAL", "source": "yahoo-us-equities"}]},
+            "data_status": "verified_five_market_pipeline",
+        }), patch.object(quant_data, "get_bars", return_value=ds):
+            res = client.post("/api/research/scenarios/validate", json={
+                "max_symbols": 5, "horizon": 10, "windows": 2, "n_simulations": 1000, "seed": 42,
+            })
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["coverage"]["total_instruments_discovered"], 1)
+        self.assertEqual(body["coverage"]["instruments_with_verified_observations"], 1)
+        for payload in (
+            {"fdr_alpha": 0.9}, {"windows": 50}, {"seed": -1}, {"horizon": 0},
+            {"tp_pct": 0}, {"cost_bps": -1}, {"instruments": [{} for _ in range(30)]},
+        ):
+            bad = client.post("/api/research/scenarios/validate", json=payload)
+            self.assertEqual(bad.status_code, 422, msg=str(payload))
+        for payload in (
+            {"model": "bogus", "instruments": [{"symbol": "AAPL"}]},
+            {"n_simulations": 2000, "instruments": [{"symbol": "AAPL"}]},
+        ):
+            bad = client.post("/api/research/scenarios/validate", json=payload)
+            self.assertEqual(bad.status_code, 400, msg=str(payload))
+            self.assertIn("detail", bad.json())
 
 
 class WalkForwardApiTests(unittest.TestCase):

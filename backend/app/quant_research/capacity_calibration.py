@@ -9,7 +9,6 @@ observations, and never executes orders or writes to a database.
 from __future__ import annotations
 
 import math
-import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -20,7 +19,7 @@ from ..quant_research import microstructure, options, statistical_validation as 
 from ..quant_research.foundation import QuantResearchError, as_1d_array, result_envelope
 
 CALIBRATION_VERSION = "capacity-impact-calibration-1.0.0"
-MIN_OBSERVATIONS = 30
+MIN_OBSERVATIONS = quant_data.MIN_UNIVERSE_OBSERVATIONS
 MIN_VOLUME_OBSERVATIONS = 30
 MIN_BOOK_OBSERVATIONS = 20
 MIN_IMPACT_OBSERVATIONS = 30
@@ -36,9 +35,9 @@ PARTICIPATION_LEVELS = (0.001, 0.01, 0.05, 0.10)
 DEFAULT_ETA = 0.0001
 DEFAULT_GAMMA = 0.000001
 DEFAULT_RISK_AVERSION = 1_000_000.0
-MAX_UNIVERSE_INSTRUMENTS = 25
-MAX_HISTORY_LIMIT = 2000
-SYMBOL_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9._-]{0,31}$")
+MAX_UNIVERSE_INSTRUMENTS = quant_data.MAX_UNIVERSE_INSTRUMENTS
+MAX_HISTORY_LIMIT = quant_data.MAX_HISTORY_LIMIT
+SYMBOL_PATTERN = quant_data.SYMBOL_PATTERN
 
 
 class CapacityDataError(QuantResearchError):
@@ -71,84 +70,13 @@ def discover_capacity_universe(
     *,
     max_symbols: int = MAX_UNIVERSE_INSTRUMENTS,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Resolve the instrument universe from the existing instrument-master/provider catalog.
-
-    Returns independent specs and discovery diagnostics. Never substitutes a
-    symbol from another instrument or market group.
-    """
-    if isinstance(max_symbols, bool) or not isinstance(max_symbols, int) or not 1 <= max_symbols <= MAX_UNIVERSE_INSTRUMENTS:
-        raise CapacityDataError(f"max_symbols must be between 1 and {MAX_UNIVERSE_INSTRUMENTS}")
-    catalog = quant_data.available_market_symbols(market_groups)
-    specs: list[dict[str, Any]] = []
-    seen_keys: set[tuple[str, str]] = set()
-    seen_symbols: set[str] = set()
-    by_market: dict[str, int] = {}
-    duplicates, invalid = [], []
-    total_discovered = 0
-    for group, rows in (catalog.get("market_groups") or {}).items():
-        for row in rows:
-            total_discovered += 1
-            symbol = str(row.get("symbol") or "").strip().upper()
-            key = (group, symbol)
-            if not SYMBOL_PATTERN.match(symbol):
-                invalid.append({"instrument": symbol or "UNKNOWN", "market_group": group,
-                                "reason": "invalid instrument identifier"})
-                continue
-            if key in seen_keys or symbol in seen_symbols:
-                duplicates.append({"instrument": symbol, "market_group": group,
-                                   "reason": "duplicate instrument in discovered universe"})
-                continue
-            seen_keys.add(key)
-            seen_symbols.add(symbol)
-            by_market[group] = by_market.get(group, 0) + 1
-            if len(specs) < max_symbols:
-                specs.append({
-                    "symbol": symbol, "market_group": group, "interval": "1d",
-                    "limit": 300, "source": row.get("source"), "currency": row.get("currency"),
-                    "catalog_status": row.get("status"),
-                })
-    return specs, {
-        "total_discovered": total_discovered,
-        "unique_discovered": len(seen_keys),
-        "duplicate_discovered": duplicates,
-        "invalid_discovered": invalid,
-        "by_market": by_market,
-        "selected": len(specs),
-        "truncated_by_max_symbols": total_discovered - len(duplicates) - len(invalid) - len(specs),
-        "data_status": catalog.get("data_status"),
-        "note": catalog.get("note"),
-    }
+    """Resolve the instrument universe from the shared catalog discovery."""
+    return quant_data.discover_instrument_universe(market_groups, max_symbols=max_symbols, limit=300)
 
 
 def _normalize_universe_spec(spec: Any) -> tuple[dict[str, Any], str | None]:
-    """Validate one instrument spec without mutating caller data."""
-    if not isinstance(spec, dict):
-        return {}, "instrument spec must be a mapping"
-    symbol = str(spec.get("symbol") or "").strip().upper()
-    if not SYMBOL_PATTERN.match(symbol):
-        return {"instrument": symbol or "UNKNOWN"}, "invalid instrument identifier"
-    group = spec.get("market_group")
-    if group is not None and str(group).strip().lower() not in {"us", "india", "forex", "crypto", "commodities"}:
-        return {"instrument": symbol}, "invalid market_group"
-    interval = str(spec.get("interval") or "1d")
-    if interval not in quant_data.ALLOWED_INTERVAL_SECONDS:
-        return {"instrument": symbol}, "unsupported interval"
-    try:
-        limit = int(spec.get("limit") or 300)
-    except (TypeError, ValueError):
-        return {"instrument": symbol}, "invalid limit"
-    if not MIN_OBSERVATIONS <= limit <= MAX_HISTORY_LIMIT:
-        return {"instrument": symbol}, f"limit must be between {MIN_OBSERVATIONS} and {MAX_HISTORY_LIMIT}"
-    return {
-        "symbol": symbol,
-        "market_group": str(group).strip().lower() if group else None,
-        "interval": interval,
-        "limit": limit,
-        "source": spec.get("source"),
-        "currency": spec.get("currency"),
-        "catalog_status": spec.get("catalog_status"),
-        "allow_provider_fetch": bool(spec.get("allow_provider_fetch")),
-    }, None
+    """Validate one instrument spec using the shared universe rules."""
+    return quant_data.normalize_instrument_spec(spec, default_limit=300)
 
 
 def _apply_fdr_family(tests: list[dict[str, Any]], *, alpha: float) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:

@@ -216,3 +216,15 @@ two-sided binomial p-values (up to 2000 holdout observations, normal
 approximation with continuity correction beyond that); a model is only
 `VALIDATED`/`PARTIALLY_VALIDATED` when holdout and test evidence support it,
 and becomes `UNVALIDATED` on FDR-significant miscalibration.
+
+Instrument discovery and spec normalization are shared in
+`quant_research/data.py` (`discover_instrument_universe`,
+`normalize_instrument_spec`) and used by both capacity calibration and
+walk-forward scenario validation, enforcing identical identifier, market-group,
+interval and query-bound rules with duplicate exclusion. Scenario universe
+validation validates all parameters before any data access (invalid models,
+simulation counts, windows, alpha or bounds return HTTP 400/422 instead of
+silent UNAVAILABLE rows), deduplicates specs, isolates provider failures and
+reports coverage, exclusions and status counts alongside eligible-only summary
+metrics. The `/quant-research` Walk-forward tab shows per-instrument raw
+p-values, FDR q-values, p-value method and exclusion reasons.

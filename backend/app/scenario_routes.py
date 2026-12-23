@@ -132,20 +132,21 @@ def _run(request: ScenarioRequest) -> dict[str, Any]:
 
 
 class UniverseValidationRequest(BaseModel):
-    instruments: list[dict[str, Any]] | None = None
-    market_groups: list[str] | None = None
-    max_symbols: int = Field(default=8, ge=1, le=25)
+    instruments: list[dict[str, Any]] | None = Field(default=None, max_length=quant_data.MAX_UNIVERSE_INSTRUMENTS)
+    market_groups: list[str] | None = Field(default=None, max_length=5)
+    max_symbols: int = Field(default=8, ge=1, le=quant_data.MAX_UNIVERSE_INSTRUMENTS)
+    limit: int = Field(default=500, ge=quant_data.MIN_UNIVERSE_OBSERVATIONS, le=quant_data.MAX_HISTORY_LIMIT)
     horizon: int = Field(default=20, ge=1, le=500)
-    tp_pct: float = 2.0
-    sl_pct: float = 1.0
-    n_simulations: int = 1000
+    tp_pct: float = Field(default=2.0, gt=0, le=100)
+    sl_pct: float = Field(default=1.0, gt=0, le=100)
+    n_simulations: int = Field(default=1000)
     model: str = "gbm"
-    seed: int = 202712
-    cost_bps: float = 5.0
-    capacity_usd: float = 1_000_000.0
-    windows: int = 3
+    seed: int = Field(default=202712, ge=0, lt=2**32)
+    cost_bps: float = Field(default=5.0, ge=0, le=500)
+    capacity_usd: float = Field(default=1_000_000.0, gt=0, le=1e12)
+    windows: int = Field(default=3, ge=1, le=10)
     allow_provider_fetch: bool = False
-    fdr_alpha: float = 0.05
+    fdr_alpha: float = Field(default=0.05, ge=0.001, le=0.2)
 
 
 class CapacityCalibrationRequest(BaseModel):
@@ -187,20 +188,16 @@ def simulate_scenario(request: ScenarioRequest):
 
 @router.post("/api/research/scenarios/validate")
 def validate_scenario_universe_route(request: UniverseValidationRequest):
+    discovery = None
     specs = request.instruments
     if specs is None:
         try:
-            catalog = quant_data.available_market_symbols(request.market_groups)
+            specs, discovery = quant_data.discover_instrument_universe(
+                request.market_groups, max_symbols=request.max_symbols, limit=request.limit,
+            )
         except QuantResearchError as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
-        specs = []
-        for group, rows in catalog.get("market_groups", {}).items():
-            for row in rows[:max(1, request.max_symbols // max(1, len(catalog["market_groups"])))]:
-                specs.append({
-                    "symbol": row["symbol"], "market_group": group,
-                    "interval": "1d", "allow_provider_fetch": request.allow_provider_fetch,
-                })
-        specs = specs[:request.max_symbols]
+    specs = [{"limit": request.limit, "allow_provider_fetch": request.allow_provider_fetch, **spec} for spec in specs]
     try:
         return scenario_validation.validate_scenario_universe(
             specs,
@@ -208,7 +205,7 @@ def validate_scenario_universe_route(request: UniverseValidationRequest):
             n_simulations=request.n_simulations, model=request.model, seed=request.seed,
             cost_bps=request.cost_bps, capacity_usd=request.capacity_usd,
             windows=request.windows, allow_provider_fetch=request.allow_provider_fetch,
-            fdr_alpha=request.fdr_alpha,
+            fdr_alpha=request.fdr_alpha, discovery=discovery,
         )
     except QuantResearchError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

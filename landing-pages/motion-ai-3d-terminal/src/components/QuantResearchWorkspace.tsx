@@ -781,19 +781,25 @@ export function QuantResearchWorkspace() {
             {universeResult ? (
               <>
                 <div className="font-mono text-[9px] text-muted">
-                  validated {String(universeResult.instruments_validated)} / requested {String(universeResult.instruments_requested)} · unvalidated {String(universeResult.instruments_unvalidated ?? 0)} · unavailable {String(universeResult.instruments_unavailable)} · FDR discoveries {String((universeResult.multiple_testing_control as Record<string, unknown>)?.discoveries ?? 0)} ({String((universeResult.multiple_testing_control as Record<string, unknown>)?.tests_entered ?? 0)} in / {String((universeResult.multiple_testing_control as Record<string, unknown>)?.tests_excluded ?? 0)} excluded) · {(universeResult.multiple_testing_control as Record<string, unknown>)?.p_value_methods ? `methods ${String(((universeResult.multiple_testing_control as Record<string, unknown>).p_value_methods as string[]).join(", "))}` : ""}
+                  validated {String(universeResult.instruments_validated)} / requested {String(universeResult.instruments_requested)} · unvalidated {String(universeResult.instruments_unvalidated ?? 0)} · unavailable {String(universeResult.instruments_unavailable)} · FDR discoveries {String((universeResult.multiple_testing_control as Record<string, unknown>)?.discoveries ?? 0)} ({String((universeResult.multiple_testing_control as Record<string, unknown>)?.tests_entered ?? 0)} in / {String((universeResult.multiple_testing_control as Record<string, unknown>)?.tests_excluded ?? 0)} excluded) · {universeResult.multiple_testing_control && Array.isArray((universeResult.multiple_testing_control as Record<string, unknown>).p_value_methods) ? `methods ${((universeResult.multiple_testing_control as Record<string, unknown>).p_value_methods as string[]).join(", ")}` : ""}
+                  {universeResult.coverage ? ` · excluded ${String((universeResult.coverage as Record<string, unknown>).instruments_excluded ?? 0)} · insufficient ${String((universeResult.coverage as Record<string, unknown>).instruments_insufficient_data ?? 0)} · OOS ${String((universeResult.coverage as Record<string, unknown>).instruments_successful_oos ?? 0)}` : ""}
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full font-mono text-[9px]">
                     <thead><tr className="text-left text-muted uppercase"><th className="py-1">Symbol</th><th>Status</th><th>Sim TP</th><th>Real TP</th><th>Sim SL</th><th>Real SL</th><th>Turnover</th><th>Cost USD</th><th>Provider</th></tr></thead>
                     <tbody>
-                      {((universeResult.instruments as Array<Record<string, unknown>>) ?? []).map((row) => {
+                      {((universeResult.instruments as Array<Record<string, unknown>>) ?? []).map((row, index) => {
                         const cap = row.turnover_capacity as Record<string, number> | undefined;
                         const prov = row.provenance as Record<string, unknown> | undefined;
+                        const fdrTests = (row.fdr_tests as Array<Record<string, unknown>> | undefined) ?? [];
+                        const method = fdrTests.find((t) => t.method)?.method;
                         return (
-                          <tr key={String(row.symbol)} className="border-t border-line/60">
+                          <tr key={`${String(row.symbol)}-${index}`} className="border-t border-line/60">
                             <td className="py-1 text-ink">{String(row.symbol)}</td>
-                            <td className={row.status === "VALIDATED" ? "text-mint" : "text-amber"}>{String(row.status)}</td>
+                            <td className={row.status === "VALIDATED" ? "text-mint" : "text-amber"}>
+                              {String(row.status)}{row.reason ? ` · ${String(row.reason)}` : ""}
+                              {fdrTests.length ? ` · p=${fdrTests.map((t) => (t.p_value === null || t.p_value === undefined ? "UNAVAILABLE" : Number(t.p_value).toFixed(4))).join("/")} q=${fdrTests.map((t) => (t.q_value === null || t.q_value === undefined ? "excluded" : Number(t.q_value).toFixed(4))).join("/")}${method ? ` [${String(method)}]` : ""}` : ""}
+                            </td>
                             <td>{row.simulated_tp_probability !== undefined ? Number(row.simulated_tp_probability).toFixed(3) : "—"}</td>
                             <td>{row.realized_tp_rate !== undefined ? Number(row.realized_tp_rate).toFixed(3) : "—"}</td>
                             <td>{row.simulated_sl_probability !== undefined ? Number(row.simulated_sl_probability).toFixed(3) : "—"}</td>

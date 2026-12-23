@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from . import quant_research
 from .quant_research import data as quant_data
-from .quant_research import scenario_engine, scenario_validation
+from .quant_research import capacity_calibration, scenario_engine, scenario_validation
 from .quant_research.foundation import QuantResearchError
 router = APIRouter()
 
@@ -148,11 +148,27 @@ class UniverseValidationRequest(BaseModel):
     fdr_alpha: float = 0.05
 
 
+class CapacityCalibrationRequest(BaseModel):
+    instruments: list[dict[str, Any]] | None = None
+    market_groups: list[str] | None = None
+    max_symbols: int = Field(default=5, ge=1, le=25)
+    eta: float = capacity_calibration.DEFAULT_ETA
+    gamma: float = capacity_calibration.DEFAULT_GAMMA
+    risk_aversion: float = capacity_calibration.DEFAULT_RISK_AVERSION
+    n_boot: int = Field(default=500, ge=50, le=5000)
+    seed: int = 202712
+    fdr_alpha: float = 0.05
+    allow_provider_fetch: bool = False
+    order_book_by_symbol: dict[str, list[dict[str, Any]]] | None = None
+    signed_flow_by_symbol: dict[str, list[float]] | None = None
+
+
 @router.get("/api/research/scenarios/status")
 def scenario_status():
     return {
         "model_version": scenario_engine.MODEL_VERSION,
         "validation_version": scenario_validation.VALIDATION_VERSION,
+        "capacity_calibration_version": capacity_calibration.CALIBRATION_VERSION,
         "allowed_models": list(scenario_engine.ALLOWED_MODELS),
         "allowed_scenario_counts": list(scenario_engine.ALLOWED_SCENARIO_COUNTS),
         "registered_worker_templates": len(__import__("app.workers", fromlist=["list_workers"]).list_workers()),
@@ -191,6 +207,35 @@ def validate_scenario_universe_route(request: UniverseValidationRequest):
             cost_bps=request.cost_bps, capacity_usd=request.capacity_usd,
             windows=request.windows, allow_provider_fetch=request.allow_provider_fetch,
             fdr_alpha=request.fdr_alpha,
+        )
+    except QuantResearchError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/research/capacity/calibrate")
+def capacity_calibrate_route(request: CapacityCalibrationRequest):
+    specs = request.instruments
+    if specs is None:
+        try:
+            catalog = quant_data.available_market_symbols(request.market_groups)
+        except QuantResearchError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        specs = []
+        groups = catalog.get("market_groups", {})
+        per_group = max(1, request.max_symbols // max(1, len(groups)))
+        for group, rows in groups.items():
+            for row in rows[:per_group]:
+                specs.append({"symbol": row["symbol"], "market_group": group,
+                              "interval": "1d", "allow_provider_fetch": request.allow_provider_fetch})
+        specs = specs[:request.max_symbols]
+    try:
+        return capacity_calibration.calibrate_capacity_universe(
+            specs,
+            order_book_by_symbol=request.order_book_by_symbol,
+            signed_flow_by_symbol=request.signed_flow_by_symbol,
+            eta=request.eta, gamma=request.gamma, risk_aversion=request.risk_aversion,
+            n_boot=request.n_boot, seed=request.seed, fdr_alpha=request.fdr_alpha,
+            allow_provider_fetch=request.allow_provider_fetch,
         )
     except QuantResearchError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

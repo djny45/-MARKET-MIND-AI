@@ -171,3 +171,17 @@ turnover/capacity diagnostics. Missing providers are returned as explicit
 `UNAVAILABLE` rows and excluded from FDR; no probability or price is
 fabricated. Exposed via `POST /api/research/scenarios/validate` (analyst
 role under user-auth mode) and the existing Monte Carlo workspace tab.
+
+### Provider-backed capacity and market-impact calibration
+
+`backend/app/quant_research/capacity_calibration.py` computes observed
+historical volume (ADV, rolling ADV, variability, bootstrap CI), turnover where
+price/volume currency and units are declared, realized volatility, and genuine
+L2 spread/depth only when verified snapshots exist. Square-root and
+Almgren-Chriss impact are derived research estimates with documented
+uncalibrated coefficients; volatility out-of-sample checks and FDR-adjusted
+volume/ARCH tests are reported alongside explicit `UNAVAILABLE` reasons.
+Commodities remain unavailable without verified historical OHLCV. Exposed via
+`POST /api/research/capacity/calibrate` (analyst role under user-auth mode) and
+the existing `/quant-research` Capacity & Impact tab. No database writes,
+executable capacity limits, broker or order functionality are introduced.

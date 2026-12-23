@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
-type TabKey = "statistical_arbitrage" | "options_analytics" | "stochastic_processes" | "market_microstructure" | "quant_concepts" | "monte_carlo_scenarios" | "statistical_validation";
+type TabKey = "statistical_arbitrage" | "options_analytics" | "stochastic_processes" | "market_microstructure" | "quant_concepts" | "monte_carlo_scenarios" | "statistical_validation" | "capacity_calibration";
 
 const TABS: Array<{ key: TabKey; label: string; objective: string; defaultParams: string }> = [
   {
@@ -59,6 +59,7 @@ const TABS: Array<{ key: TabKey; label: string; objective: string; defaultParams
       seed: 202712,
     }, null, 2),
   },
+  { key: "capacity_calibration", label: "Capacity & Impact", objective: "", defaultParams: "{}" },
 ];
 
 const DEFAULT_SCENARIO_PARAMS = JSON.stringify({
@@ -163,6 +164,8 @@ export function QuantResearchWorkspace() {
   const [scenarioLoading, setScenarioLoading] = useState(false);
   const [universeResult, setUniverseResult] = useState<Record<string, unknown> | null>(null);
   const [universeLoading, setUniverseLoading] = useState(false);
+  const [capacityResult, setCapacityResult] = useState<Record<string, unknown> | null>(null);
+  const [capacityLoading, setCapacityLoading] = useState(false);
 
   const active = TABS.find((item) => item.key === tab)!;
 
@@ -372,6 +375,59 @@ export function QuantResearchWorkspace() {
     }
   };
 
+  const runCapacityCalibration = useCallback(async () => {
+    setCapacityLoading(true);
+    setError(null);
+    setCapacityResult(null);
+    try {
+      const response = await fetch("/api/research/capacity/calibrate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          market_groups: [marketGroup],
+          max_symbols: 5,
+          n_boot: 200,
+          seed: 202712,
+          allow_provider_fetch: allowProviderFetch,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.detail ?? `Calibration failed (HTTP ${response.status})`);
+      setCapacityResult(data);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Calibration failed");
+    } finally {
+      setCapacityLoading(false);
+    }
+  }, [allowProviderFetch, marketGroup]);
+
+  const exportCapacity = async (format: "json" | "csv" | "pdf") => {
+    if (!capacityResult) return;
+    setError(null);
+    try {
+      const response = await fetch("/api/quant/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ result: capacityResult, format }),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.detail ?? `Export failed (HTTP ${response.status})`);
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `capacity-calibration.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Export failed");
+    }
+  };
+
   const chartSeries = result ? findChartSeries(result) : null;
   const conceptChart = concept ? findChartSeries(concept) : null;
 
@@ -446,7 +502,63 @@ export function QuantResearchWorkspace() {
         ) : null}
       </section>
 
-      {tab === "statistical_validation" ? (
+      {tab === "capacity_calibration" ? (
+        <section className="panel rounded-sm p-3 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="label">Provider-backed capacity &amp; impact research · {marketGroup.toUpperCase()}</div>
+              <p className="m-0 mt-1 font-mono text-[9px] text-muted">
+                Verified historical volume, turnover and realized volatility; square-root and Almgren-Chriss estimates with documented uncalibrated coefficients. Not executable trading limits.
+              </p>
+            </div>
+            <div className="flex gap-1">
+              <button type="button" onClick={() => void runCapacityCalibration()} disabled={capacityLoading} className="rounded-sm border border-aqua/50 bg-aqua/10 px-3 py-1.5 font-mono text-[10px] text-aqua uppercase disabled:opacity-50">
+                {capacityLoading ? "Calibrating…" : "Calibrate verified instruments"}
+              </button>
+              {(["json", "csv", "pdf"] as const).map((fmt) => (
+                <button key={fmt} type="button" onClick={() => void exportCapacity(fmt)} disabled={!capacityResult} className="rounded-sm border border-line-bright px-2 py-1.5 font-mono text-[9px] text-muted uppercase disabled:opacity-40">
+                  {fmt}
+                </button>
+              ))}
+            </div>
+          </div>
+          {capacityResult ? (
+            <>
+              <div className="font-mono text-[9px] text-muted">
+                calibrated {String(capacityResult.instruments_calibrated)} / requested {String(capacityResult.instruments_requested)} · unavailable {String(capacityResult.instruments_unavailable)} · FDR discoveries {String((capacityResult.multiple_testing_control as Record<string, number>)?.discoveries ?? 0)} · {String(capacityResult.calibration_version)}
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full font-mono text-[9px]">
+                  <thead><tr className="text-left text-muted uppercase"><th className="py-1">Instrument</th><th>Provider</th><th>Obs</th><th>Period</th><th>ADV</th><th>Turnover</th><th>Ann Vol</th><th>Impact 5% bps</th><th>Confidence</th><th>Validation</th></tr></thead>
+                  <tbody>
+                    {((capacityResult.instruments as Array<Record<string, unknown>>) ?? []).map((row) => {
+                      const obs = row.observed as Record<string, unknown> | undefined;
+                      const vol = obs?.volume as Record<string, number> | undefined;
+                      const turn = obs?.turnover as Record<string, number> | undefined;
+                      const impact = (row.derived_estimates as Record<string, unknown> | undefined)?.impact as Record<string, Array<Record<string, number>>> | undefined;
+                      const p5 = impact?.square_root_impact?.find((item) => Math.abs(item.participation_rate - 0.05) < 1e-9);
+                      return (
+                        <tr key={String(row.instrument)} className="border-t border-line/60">
+                          <td className="py-1 text-ink">{String(row.instrument)}</td>
+                          <td className="text-muted">{String(row.provider ?? row.reason ?? "—")}</td>
+                          <td>{String(row.observation_count ?? "—")}</td>
+                          <td className="text-muted">{String((row.historical_period as Record<string, unknown>)?.start ?? "—")} → {String((row.historical_period as Record<string, unknown>)?.end ?? "—")}</td>
+                          <td>{vol ? vol.average_daily_volume.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "UNAVAILABLE"}</td>
+                          <td>{turn ? turn.average_daily_turnover.toLocaleString(undefined, { maximumFractionDigits: 0 }) : "UNAVAILABLE"}</td>
+                          <td>{obs ? (Number(obs.annualized_realized_volatility) * 100).toFixed(2) + "%" : "—"}</td>
+                          <td>{p5 ? p5.relative_impact_bps.toFixed(2) : "UNAVAILABLE"}</td>
+                          <td>{String(row.model_confidence ?? "—")}</td>
+                          <td className="text-amber">{String(row.validation_status ?? row.status ?? "—")}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : null}
+        </section>
+      ) : tab === "statistical_validation" ? (
         <section className="grid grid-cols-1 gap-3 lg:grid-cols-[380px_minmax(0,1fr)]">
           <div className="panel rounded-sm p-3 space-y-2">
             <div className="label">Validation inputs (JSON)</div>

@@ -99,6 +99,9 @@ class AuthorizationPrimitivesTests(unittest.TestCase):
             required_role_for_path("/api/research/scenarios/agent/worker_001", "POST")[0], "analyst"
         )
         self.assertEqual(
+            required_role_for_path("/api/research/capacity/calibrate", "POST")[0], "analyst"
+        )
+        self.assertEqual(
             required_role_for_path("/api/research/quant-sources/plan", "POST")[0], "analyst"
         )
         self.assertIsNone(required_role_for_path("/api/markets"))

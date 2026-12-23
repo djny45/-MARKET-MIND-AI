@@ -24,7 +24,7 @@ def _metadata(result: dict[str, Any], dataset: dict[str, Any] | None) -> dict[st
     return {
         "report_generated_at": datetime.now(timezone.utc).isoformat(),
         "model": result.get("method") or result.get("model") or "quant_research_workflow",
-        "model_version": result.get("model_version") or MODEL_VERSION,
+        "model_version": result.get("model_version") or result.get("calibration_version") or MODEL_VERSION,
         "dataset": ds.get("symbol") or result.get("instrument") or result.get("objective") or "caller_supplied",
         "provider": prov.get("provider_source") or ds.get("source") or "caller_supplied",
         "observation_period": {"start": period.get("start"), "end": period.get("end")},

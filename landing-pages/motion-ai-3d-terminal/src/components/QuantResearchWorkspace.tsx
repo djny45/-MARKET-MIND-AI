@@ -781,7 +781,7 @@ export function QuantResearchWorkspace() {
             {universeResult ? (
               <>
                 <div className="font-mono text-[9px] text-muted">
-                  validated {String(universeResult.instruments_validated)} / requested {String(universeResult.instruments_requested)} · unavailable {String(universeResult.instruments_unavailable)} · FDR discoveries {String((universeResult.multiple_testing_control as Record<string, number>)?.discoveries ?? 0)}
+                  validated {String(universeResult.instruments_validated)} / requested {String(universeResult.instruments_requested)} · unvalidated {String(universeResult.instruments_unvalidated ?? 0)} · unavailable {String(universeResult.instruments_unavailable)} · FDR discoveries {String((universeResult.multiple_testing_control as Record<string, unknown>)?.discoveries ?? 0)} ({String((universeResult.multiple_testing_control as Record<string, unknown>)?.tests_entered ?? 0)} in / {String((universeResult.multiple_testing_control as Record<string, unknown>)?.tests_excluded ?? 0)} excluded) · {(universeResult.multiple_testing_control as Record<string, unknown>)?.p_value_methods ? `methods ${String(((universeResult.multiple_testing_control as Record<string, unknown>).p_value_methods as string[]).join(", "))}` : ""}
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full font-mono text-[9px]">

@@ -209,4 +209,10 @@ corrupt eligible results. Coverage statistics, eligible-only aggregates,
 per-instrument provenance, autocorrelation-aware block-mean bootstrap CIs,
 raw p-values and Benjamini-Hochberg q-values are returned. Only sample-adequate
 tests with valid finite p-values enter the FDR family; p-value methods and
-approximation labels are explicit.
+approximation labels are explicit. The shared FDR eligibility filter lives in
+`statistical_validation.apply_fdr_family` and is used by both capacity and
+Monte Carlo walk-forward validation. Scenario TP/SL calibration uses exact
+two-sided binomial p-values (up to 2000 holdout observations, normal
+approximation with continuity correction beyond that); a model is only
+`VALIDATED`/`PARTIALLY_VALIDATED` when holdout and test evidence support it,
+and becomes `UNVALIDATED` on FDR-significant miscalibration.

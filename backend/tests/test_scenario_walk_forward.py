@@ -47,7 +47,11 @@ class WalkForwardValidationTests(unittest.TestCase):
         b = wfv.walk_forward_instrument_validation(ds, symbol="AAPL", n_simulations=1000,
                                                      horizon=10, windows=2, seed=42)
         self.assertEqual(a["folds"], b["folds"])
-        self.assertEqual(a["status"], "VALIDATED")
+        self.assertIn(a["status"], ("VALIDATED", "PARTIALLY_VALIDATED"))
+        self.assertEqual(a["validation_status"], a["status"])
+        if a["calibration_p_values"]["tp_calibration"] is not None:
+            self.assertTrue(all(t["exact"] for t in a["tests"]))
+            self.assertEqual([t["method"] for t in a["tests"]], ["exact_binomial_two_sided"] * 2)
         self.assertTrue(all(f["lookahead_guard"]["disjoint_holdout"] for f in a["folds"]))
         self.assertIn("tp_calibration_error", a)
         self.assertIn("sl_calibration_error", a)
@@ -72,17 +76,28 @@ class WalkForwardValidationTests(unittest.TestCase):
         ]
         with patch.object(quant_data, "get_bars", side_effect=lambda sym, *a, **k: datasets[sym] if sym in datasets else {"bars": []}):
             report = wfv.validate_scenario_universe(specs, horizon=10, n_simulations=1000, windows=2, seed=42)
-        self.assertEqual(report["instruments_validated"], 2)
+        self.assertEqual(report["instruments_validated"], 0)
         self.assertEqual(report["instruments_unavailable"], 1)
+        self.assertEqual(report["summary"]["discoveries_after_fdr"], 4)
+        for row in report["instruments"]:
+            if row["status"] != "UNAVAILABLE":
+                self.assertEqual(row["status"], "UNVALIDATED")
+                self.assertGreater(row["fdr_discoveries"], 0)
         nope = next(r for r in report["instruments"] if r["symbol"] == "NOPE")
         self.assertEqual(nope["status"], "UNAVAILABLE")
         self.assertNotIn("simulated_tp_probability", nope)
         fdr = report["multiple_testing_control"]
         self.assertEqual(fdr["method"], "benjamini_hochberg")
-        ordered = sorted([t for r in report["instruments"] for t in r.get("fdr_tests", [])], key=lambda t: t["p_value"])
+        eligible = [t for r in report["instruments"] for t in r.get("fdr_tests", []) if t.get("q_value") is not None]
+        ordered = sorted(eligible, key=lambda t: t["p_value"])
         qs = [t["q_value"] for t in ordered]
         self.assertTrue(all(a <= b for a, b in zip(qs, qs[1:])))
-        self.assertEqual(len(qs), sum(len(r.get("fdr_tests", [])) for r in report["instruments"]))
+        self.assertEqual(len(qs), fdr["tests_entered"])
+        self.assertEqual(fdr["tests_entered"] + fdr["tests_excluded"],
+                         sum(len(r.get("fdr_tests", [])) for r in report["instruments"]))
+        self.assertIn("exact_binomial_two_sided", fdr["p_value_methods"])
+        self.assertIn("EXACT_DISCRETE_TEST", fdr["p_value_exactness"])
+        self.assertIn(report["instruments"][0]["validation_status"], ("VALIDATED", "PARTIALLY_VALIDATED", "UNVALIDATED"))
 
     def test_export_contains_provenance_and_version(self):
         ds = _dataset()
@@ -99,6 +114,70 @@ class WalkForwardValidationTests(unittest.TestCase):
         self.assertTrue(pdf.startswith(b"%PDF-1.4"))
 
 
+class ExactBinomialAndEvidenceStatusTests(unittest.TestCase):
+    def test_exact_binomial_vs_normal_approximation(self):
+        exact = wfv._binomial_p_value(18, 20, 0.5)
+        self.assertTrue(exact["exact"])
+        self.assertEqual(exact["method"], "exact_binomial_two_sided")
+        self.assertAlmostEqual(exact["p_value"], 0.0004024506, places=8)
+        approx = wfv._binomial_p_value(1000, 2100, 0.5)
+        self.assertFalse(approx["exact"])
+        self.assertEqual(approx["method"], "normal_approximation_with_continuity_correction")
+        self.assertIsNone(wfv._binomial_p_value(1, 4, 0.5)["p_value"])
+
+    def test_fdr_excludes_small_samples_and_invalid_p_values(self):
+        tests = [
+            {"symbol": "A", "test": "tp_calibration", "p_value": 0.02, "method": "exact_binomial_two_sided", "sample_adequate": True},
+            {"symbol": "B", "test": "tp_calibration", "p_value": 0.01, "method": "exact_binomial_two_sided", "sample_adequate": False},
+            {"symbol": "C", "test": "tp_calibration", "p_value": None, "sample_adequate": True},
+            {"symbol": "D", "test": "tp_calibration", "p_value": -0.1, "sample_adequate": True},
+        ]
+        fdr, eligible, excluded = wfv.sv.apply_fdr_family(tests, alpha=0.05, symbol_key="symbol")
+        self.assertEqual(fdr["tests_entered"], 1)
+        self.assertEqual(fdr["tests_excluded"], 3)
+        self.assertEqual(fdr["tests_excluded_insufficient_sample"], 1)
+        self.assertEqual(fdr["tests_excluded_invalid_p_value"], 2)
+        self.assertEqual(eligible[0]["q_value"], 0.02)
+        self.assertTrue(all(t["q_value"] is None for t in excluded))
+
+    def test_status_requires_evidence_not_completion(self):
+        def _row(symbol, p):
+            return {
+                "symbol": symbol, "status": "VALIDATED", "holdout_observations": 40,
+                "tp_calibration_error": 0.01, "sl_calibration_error": 0.01,
+                "turnover_capacity": None,
+                "provenance": {"provider": "yahoo-us-equities"},
+                "tests": [
+                    {"symbol": symbol, "test": "tp_calibration", "p_value": p,
+                     "method": "exact_binomial_two_sided", "sample_adequate": True},
+                ],
+            }
+        ds = _dataset()
+        with patch.object(quant_data, "get_bars", return_value=ds), \
+             patch.object(wfv, "walk_forward_instrument_validation",
+                          side_effect=lambda dataset, symbol, **k: _row(symbol, 0.8 if symbol == "AAPL" else 0.001)):
+            report = wfv.validate_scenario_universe(
+                [{"symbol": "AAPL", "market_group": "us"}, {"symbol": "MSFT", "market_group": "us"}],
+                horizon=10, n_simulations=1000, windows=2, seed=7,
+            )
+        by_symbol = {r["symbol"]: r for r in report["instruments"]}
+        self.assertEqual(by_symbol["AAPL"]["status"], "VALIDATED")
+        self.assertEqual(by_symbol["AAPL"]["fdr_discoveries"], 0)
+        self.assertEqual(by_symbol["MSFT"]["status"], "UNVALIDATED")
+        self.assertEqual(by_symbol["MSFT"]["fdr_discoveries"], 1)
+        self.assertEqual(report["multiple_testing_control"]["discoveries"], 1)
+        self.assertEqual(report["instruments_validated"], 1)
+        self.assertEqual(report["instruments_unvalidated"], 1)
+
+    def test_small_holdout_is_insufficient_data(self):
+        ds = _dataset(seed=5, n=60)
+        result = wfv.walk_forward_instrument_validation(
+            ds, symbol="AAPL", horizon=10, windows=1, n_simulations=1000, seed=3,
+        )
+        self.assertEqual(result["status"], "INSUFFICIENT_DATA")
+        self.assertEqual(result["validation_status"], "INSUFFICIENT_DATA")
+
+
 class WalkForwardApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
@@ -112,7 +191,9 @@ class WalkForwardApiTests(unittest.TestCase):
         with patch.object(quant_data, "get_bars", return_value=ds):
             res = self.client.post("/api/research/scenarios/validate", json=payload)
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json()["instruments_validated"], 1)
+        self.assertEqual(res.json()["instruments_validated"], 0)
+        self.assertEqual(res.json()["instruments"][0]["status"], "UNVALIDATED")
+        self.assertEqual(res.json()["multiple_testing_control"]["tests_entered"], 2)
         self.assertEqual(res.json()["instruments"][0]["provenance"]["provider"], "yahoo-us-equities")
         token = "w" * 48
         with patch.dict(os.environ, {"API_AUTH_REQUIRED": "true", "API_AUTH_TOKEN": token}):

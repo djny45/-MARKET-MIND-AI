@@ -296,3 +296,61 @@ def survivorship_and_lookahead_check(
         "lookahead_guard": "chronological ordering only; parameters must be fitted on earlier windows than evaluation",
         "survivorship_note": "Only supplied observations are evaluated; delisted or absent instruments are not reconstructed.",
     }, inputs={"expected_interval_seconds": expected_interval_seconds})
+
+
+def apply_fdr_family(
+    tests: list[dict[str, Any]],
+    *,
+    alpha: float = 0.05,
+    symbol_key: str = "instrument",
+) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Shared FDR eligibility filter and Benjamini-Hochberg correction.
+
+    Only sample-adequate tests with finite valid p-values enter the correction
+    family. Excluded tests retain their raw p-value (or None) with q_value=None
+    and never receive artificial adjusted values.
+    """
+    eligible, excluded = [], []
+    for test in tests:
+        value = test.get("p_value")
+        if test.get("sample_adequate", True) is False:
+            excluded.append({**test, "q_value": None, "significant_after_fdr": False,
+                             "exclusion_reason": "insufficient_sample"})
+        elif isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 1:
+            excluded.append({**test, "q_value": None, "significant_after_fdr": False,
+                             "exclusion_reason": "invalid_or_unavailable_p_value"})
+        else:
+            eligible.append({**test, "p_value": float(value)})
+    if eligible:
+        fdr = benjamini_hochberg_fdr([t["p_value"] for t in eligible], alpha=alpha)
+    else:
+        fdr = {"q_values": [], "discoveries": 0, "alpha": alpha, "method": "benjamini_hochberg",
+               "limitations": ["No sample-adequate tests were available for multiple-testing correction."]}
+    fdr["tests_entered"] = len(eligible)
+    fdr["tests_excluded"] = len(excluded)
+    fdr["tests_excluded_insufficient_sample"] = sum(1 for t in excluded if t["exclusion_reason"] == "insufficient_sample")
+    fdr["tests_excluded_invalid_p_value"] = sum(1 for t in excluded if t["exclusion_reason"] == "invalid_or_unavailable_p_value")
+    fdr["p_value_methods"] = sorted({t.get("method", "unspecified") for t in eligible})
+    fdr["p_value_exactness"] = sorted({t.get("approximation", "UNLABELLED") for t in eligible})
+    for i, t in enumerate(eligible):
+        t["q_value"] = fdr["q_values"][i]
+        t["significant_after_fdr"] = t["q_value"] <= alpha
+    for t in excluded:
+        t["q_value"] = None
+        t["significant_after_fdr"] = False
+    name = lambda t: t.get(symbol_key) or t.get("instrument") or t.get("symbol")
+    fdr["eligible_tests"] = [
+        {"instrument": name(t), "test": t["test"], "raw_p_value": t["p_value"],
+         "q_value": t["q_value"], "method": t.get("method"),
+         "approximation": t.get("approximation", "UNLABELLED"),
+         "significant_after_fdr": t["significant_after_fdr"]}
+        for t in eligible
+    ]
+    fdr["excluded_tests"] = [
+        {"instrument": name(t), "test": t["test"],
+         "raw_p_value": t.get("p_value") if isinstance(t.get("p_value"), (int, float)) and not isinstance(t.get("p_value"), bool) else None,
+         "q_value": None, "reason": t["exclusion_reason"]}
+        for t in excluded
+    ]
+    fdr["exactness"] = "mix_of_exact_discrete_and_approximate_asymptotic_methods"
+    return fdr, eligible, excluded

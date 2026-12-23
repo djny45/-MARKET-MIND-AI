@@ -17,20 +17,50 @@ import numpy as np
 from ..quant_research import data as quant_data
 from ..quant_research import scenario_engine as se
 from ..quant_research import stat_arb
+from ..quant_research import statistical_validation as sv
 from ..quant_research.foundation import QuantResearchError, as_1d_array, result_envelope
 
 VALIDATION_VERSION = "mc-walkforward-validation-1.0.0"
 
 
-def _binomial_two_sided_p(count: int, total: int, probability: float) -> float | None:
-    if total < 5 or probability <= 0 or probability >= 1:
-        return None
+MAX_EXACT_BINOMIAL_TRIALS = 2000
+
+
+def _binomial_p_value(count: int, total: int, probability: float) -> dict[str, Any]:
+    """Exact two-sided binomial p-value when feasible; normal approximation otherwise."""
+    if total < 5 or not (0 < probability < 1) or count < 0 or count > total:
+        return {"p_value": None, "method": "UNAVAILABLE", "approximation": "UNAVAILABLE", "exact": False}
+    if total <= MAX_EXACT_BINOMIAL_TRIALS:
+        log_p, log_q = math.log(probability), math.log1p(-probability)
+        log_n_factorial = math.lgamma(total + 1)
+        def _log_mass(k: int) -> float:
+            return (log_n_factorial - math.lgamma(k + 1) - math.lgamma(total - k + 1)
+                    + k * log_p + (total - k) * log_q)
+        observed = _log_mass(count)
+        tail = sum(math.exp(_log_mass(k)) for k in range(total + 1) if _log_mass(k) <= observed + 1e-12)
+        return {
+            "p_value": float(min(1.0, max(0.0, tail))),
+            "method": "exact_binomial_two_sided",
+            "approximation": "EXACT_DISCRETE_TEST",
+            "exact": True,
+            "observations": total,
+        }
     expected = total * probability
     sd = math.sqrt(total * probability * (1.0 - probability))
     if sd <= 1e-12:
-        return None
+        return {"p_value": None, "method": "UNAVAILABLE", "approximation": "UNAVAILABLE", "exact": False}
     z = max(0.0, abs(count - expected) - 0.5) / sd
-    return float(math.erfc(z / math.sqrt(2.0)))
+    return {
+        "p_value": float(math.erfc(z / math.sqrt(2.0))),
+        "method": "normal_approximation_with_continuity_correction",
+        "approximation": "APPROXIMATE_NORMAL",
+        "exact": False,
+        "observations": total,
+    }
+
+
+def _binomial_two_sided_p(count: int, total: int, probability: float) -> float | None:
+    return _binomial_p_value(count, total, probability)["p_value"]
 
 
 def _dataset_provenance(dataset: dict[str, Any]) -> dict[str, Any]:
@@ -138,12 +168,24 @@ def walk_forward_instrument_validation(
     simulated_sl = float(np.mean([f["simulated_sl_probability"] for f in folds]))
     realized_tp_rate = realized_tp_total / total_holdout if total_holdout else 0.0
     realized_sl_rate = realized_sl_total / total_holdout if total_holdout else 0.0
-    tp_p = _binomial_two_sided_p(realized_tp_total, total_holdout, simulated_tp)
-    sl_p = _binomial_two_sided_p(realized_sl_total, total_holdout, simulated_sl)
+    tp_p_info = _binomial_p_value(realized_tp_total, total_holdout, simulated_tp)
+    sl_p_info = _binomial_p_value(realized_sl_total, total_holdout, simulated_sl)
+    tp_p, sl_p = tp_p_info["p_value"], sl_p_info["p_value"]
+    folds_adequate_count = sum(1 for f in folds if f["sample_adequate"])
     tests = []
-    for label, p_value in (("tp_calibration", tp_p), ("sl_calibration", sl_p)):
-        if p_value is not None:
-            tests.append({"symbol": symbol, "test": label, "p_value": p_value})
+    for label, info in (("tp_calibration", tp_p_info), ("sl_calibration", sl_p_info)):
+        tests.append({
+            "symbol": symbol, "test": label, "p_value": info["p_value"],
+            "method": info["method"], "approximation": info["approximation"],
+            "exact": info["exact"], "observations": info.get("observations", total_holdout),
+            "sample_adequate": total_holdout >= 20 and info["p_value"] is not None,
+        })
+    sufficient = total_holdout >= 20 and any(t["sample_adequate"] for t in tests)
+    base_status = (
+        "VALIDATED" if folds_adequate_count == len(folds)
+        else "PARTIALLY_VALIDATED" if sufficient
+        else "INSUFFICIENT_DATA"
+    )
 
     scores = [v for v in stat_arb.ou_s_score(returns, window=min(20, max(5, len(returns) // 5)))["scores"] if v is not None]
     turnover_result = None
@@ -162,7 +204,11 @@ def walk_forward_instrument_validation(
         }
     return {
         "symbol": symbol,
-        "status": "VALIDATED",
+        "status": base_status,
+        "validation_status": base_status,
+        "calibration_status": base_status,
+        "folds_with_adequate_holdout": folds_adequate_count,
+        "evidence_threshold": "holdout>=20, exact/approx binomial calibration test and no FDR-significant miscalibration",
         "data_classification": "HISTORICAL_VERIFIED_PROVIDER_SIMULATION_CALIBRATION",
         "model": model,
         "model_version": se.MODEL_VERSION,
@@ -183,7 +229,7 @@ def walk_forward_instrument_validation(
         "tests": tests,
         "limitations": [
             "Walk-forward folds use historical returns only; simulation outputs are not forecasts.",
-            "Approximate binomial normal p-values; single-provider small-sample holdouts are noisy.",
+            "Exact two-sided binomial p-values for <=2000 holdout observations; normal approximation with continuity correction beyond that. Small single-provider holdouts remain noisy.",
             "No trade, execution, slippage beyond linear cost_bps, or live market claim.",
         ],
     }
@@ -241,16 +287,28 @@ def validate_scenario_universe(
         rows.append(row)
         all_tests.extend(row.get("tests", []))
 
-    fdr = stat_arb.benjamini_hochberg_fdr([t["p_value"] for t in all_tests], alpha=fdr_alpha) if all_tests else {
-        "q_values": [], "discoveries": 0, "alpha": fdr_alpha, "method": "benjamini_hochberg",
-    }
-    for index, test in enumerate(all_tests):
-        test["q_value"] = fdr["q_values"][index]
-        test["significant_after_fdr"] = test["q_value"] <= fdr_alpha
+    fdr, eligible_tests, excluded_tests = sv.apply_fdr_family(
+        all_tests, alpha=fdr_alpha, symbol_key="symbol",
+    )
+    for test in eligible_tests + excluded_tests:
         for row in rows:
             if row["symbol"] == test["symbol"]:
                 row.setdefault("fdr_tests", []).append(test)
-    validated = [r for r in rows if r["status"] == "VALIDATED"]
+    for row in rows:
+        if row["status"] == "UNAVAILABLE":
+            continue
+        row_tests = [t for t in row.get("fdr_tests", []) if t.get("q_value") is not None]
+        row["fdr_discoveries"] = sum(1 for t in row_tests if t["significant_after_fdr"])
+        if row["status"] == "INSUFFICIENT_DATA":
+            row["validation_status"] = "INSUFFICIENT_DATA"
+        elif row["fdr_discoveries"] > 0:
+            row["status"] = "UNVALIDATED"
+            row["validation_status"] = "UNVALIDATED"
+            row["calibration_status"] = "UNVALIDATED"
+        else:
+            row["validation_status"] = row["status"]
+            row["calibration_status"] = row["status"]
+    validated = [r for r in rows if r["status"] in {"VALIDATED", "PARTIALLY_VALIDATED"}]
     return result_envelope("walk_forward_scenario_validation", {
         "validation_version": VALIDATION_VERSION,
         "model_version": se.MODEL_VERSION,
@@ -259,7 +317,8 @@ def validate_scenario_universe(
         "scenario_count": n_simulations,
         "instruments_requested": len(instruments),
         "instruments_validated": len(validated),
-        "instruments_unavailable": len(rows) - len(validated),
+        "instruments_unvalidated": sum(1 for r in rows if r["status"] == "UNVALIDATED"),
+        "instruments_unavailable": sum(1 for r in rows if r["status"] == "UNAVAILABLE"),
         "instruments": rows,
         "multiple_testing_control": fdr,
         "summary": {
@@ -267,6 +326,10 @@ def validate_scenario_universe(
             "mean_sl_calibration_error": float(np.mean([r["sl_calibration_error"] for r in validated])) if validated else None,
             "total_transaction_cost_usd": sum((r.get("turnover_capacity") or {}).get("transaction_cost_usd", 0.0) for r in validated),
             "discoveries_after_fdr": fdr["discoveries"],
+            "fdr_tests_entered": fdr["tests_entered"],
+            "fdr_tests_excluded": fdr["tests_excluded"],
+            "fdr_p_value_methods": fdr["p_value_methods"],
+            "fdr_p_value_exactness": fdr["p_value_exactness"],
         },
         "data_classification": "HISTORICAL_VERIFIED_PROVIDER_SIMULATION_CALIBRATION",
         "assumptions": [

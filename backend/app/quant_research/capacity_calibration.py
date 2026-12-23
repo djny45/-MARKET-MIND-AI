@@ -16,7 +16,7 @@ from typing import Any
 import numpy as np
 
 from ..quant_research import data as quant_data
-from ..quant_research import microstructure, options, stat_arb, statistical_validation as sv
+from ..quant_research import microstructure, options, statistical_validation as sv
 from ..quant_research.foundation import QuantResearchError, as_1d_array, result_envelope
 
 CALIBRATION_VERSION = "capacity-impact-calibration-1.0.0"
@@ -151,48 +151,10 @@ def _normalize_universe_spec(spec: Any) -> tuple[dict[str, Any], str | None]:
     }, None
 
 
-def _apply_fdr_family(tests: list[dict[str, Any]], *, alpha: float) -> dict[str, Any]:
-    """Apply existing Benjamini-Hochberg FDR to sample-adequate, valid p-values only."""
-    eligible, excluded = [], []
-    for test in tests:
-        value = test.get("p_value")
-        if test.get("sample_adequate", True) is False:
-            excluded.append({**test, "q_value": None, "significant_after_fdr": False,
-                             "exclusion_reason": "insufficient_sample"})
-        elif isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or not 0 <= value <= 1:
-            excluded.append({**test, "q_value": None, "significant_after_fdr": False,
-                             "exclusion_reason": "invalid_or_unavailable_p_value"})
-        else:
-            eligible.append({**test, "p_value": float(value)})
-    if eligible:
-        fdr = stat_arb.benjamini_hochberg_fdr([t["p_value"] for t in eligible], alpha=alpha)
-    else:
-        fdr = {"q_values": [], "discoveries": 0, "alpha": alpha, "method": "benjamini_hochberg",
-               "limitations": ["No sample-adequate tests were available for multiple-testing correction."]}
-    fdr["tests_entered"] = len(eligible)
-    fdr["tests_excluded"] = len(excluded)
-    fdr["tests_excluded_insufficient_sample"] = sum(1 for t in excluded if t["exclusion_reason"] == "insufficient_sample")
-    fdr["tests_excluded_invalid_p_value"] = sum(1 for t in excluded if t["exclusion_reason"] == "invalid_or_unavailable_p_value")
-    fdr["p_value_methods"] = sorted({t.get("method", "unspecified") for t in eligible})
+def _apply_fdr_family(tests: list[dict[str, Any]], *, alpha: float) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Shared FDR eligibility filter and Benjamini-Hochberg correction."""
+    fdr, eligible, excluded = sv.apply_fdr_family(tests, alpha=alpha, symbol_key="instrument")
     fdr["exactness"] = "approximate_asymptotic_and_monte_carlo_permutation"
-    fdr["eligible_tests"] = [
-        {"instrument": t["instrument"], "test": t["test"], "raw_p_value": t["p_value"],
-         "q_value": fdr["q_values"][i], "method": t.get("method"),
-         "approximation": t.get("approximation", "ASYMPTOTIC_APPROXIMATE"),
-         "significant_after_fdr": fdr["q_values"][i] <= alpha}
-        for i, t in enumerate(eligible)
-    ]
-    for i, t in enumerate(eligible):
-        t["q_value"] = fdr["q_values"][i]
-        t["significant_after_fdr"] = t["q_value"] <= alpha
-    for t in excluded:
-        t["q_value"] = None
-        t["significant_after_fdr"] = False
-    fdr["excluded_tests"] = [
-        {"instrument": t["instrument"], "test": t["test"], "raw_p_value": None,
-         "q_value": None, "reason": t["exclusion_reason"]}
-        for t in excluded
-    ]
     return fdr, eligible, excluded
 
 

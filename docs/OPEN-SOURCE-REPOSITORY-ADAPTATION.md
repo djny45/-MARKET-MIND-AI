@@ -17,6 +17,19 @@ The codebase already contains bounded foundations:
 
 These are research/intake foundations, not yet a general-purpose repository cloning, build, or code-adaptation runtime.
 
+## Implemented inventory increment (December 2026)
+
+The first bounded tree-inventory increment is implemented in `backend/app/github_repository_inventory.py` and exposed through `POST /api/workers/{worker_id}/inventory-pinned-github-repository`.
+
+- Requires a public GitHub repository URL and a full 40-character commit SHA.
+- Verifies the commit response and resolves its immutable Git tree.
+- Reads recursive tree metadata only; no source files are executed or dependency packages installed.
+- Applies a configurable entry cap (one to five thousand), skips common generated/vendor directories, and fails closed when GitHub marks the tree truncated.
+- Identifies common dependency manifests and lockfiles for Python, Node.js, Rust, Go, Ruby, PHP, Java, Elixir, Dart/Flutter, and Deno.
+- Persists the inventory as an unverified, append-only worker observation.
+
+**Important limitation:** this is manifest-presence mapping, not dependency resolution. It does not yet read manifest contents, build a dependency graph, clone a repository, create a patch workspace, or run tests. A complete adaptation pipeline is not yet operational.
+
 ## Adaptation lifecycle
 
 1. **Discover** — search by capability, language, framework, and use case. Treat stars, descriptions, topics, and README claims as leads, not proof of quality.

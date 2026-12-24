@@ -272,3 +272,8 @@ falling back to estimation). Shared foundation numeric parsers
 (`as_1d_array`/`as_matrix`) reject bool/string/complex leaves instead of
 silently coercing them to floats (Decimal leaves remain accepted), and the
 workflow audit response exposes only the audit filename, not the server path.
+Diffusion estimation validates finite bounded `dt` (bool/inf previously
+reached a ZeroDivisionError in OU half-life) and rejects zero-variance series
+for OU/CIR AR(1) fits; turnover sizing rejects bool/non-finite parameters and
+bounds capacity at 1e12; Johansen rejects zero-variance price columns and
+non-boolean detrend instead of reporting degenerate rank statistics.

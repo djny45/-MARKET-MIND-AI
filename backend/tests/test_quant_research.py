@@ -39,6 +39,31 @@ class FoundationStrictnessTests(unittest.TestCase):
         self.assertEqual(as_1d_array([Decimal("0.1")] * 3, "x").tolist(), [0.1, 0.1, 0.1])
         self.assertEqual(as_matrix([[1, 2], [3, 4]], "m").shape, (2, 2))
 
+    def test_diffusion_turnover_and_johansen_strictness(self):
+        series = (100 + np.cumsum(np.random.default_rng(2).normal(0, 1, 60))).tolist()
+        for kwargs in ({"dt": float("inf"), "model": "ou"}, {"dt": True, "model": "ou"},
+                       {"dt": 0, "model": "gbm"}, {"dt": 400, "model": "cir"}):
+            with self.assertRaises(QuantResearchError, msg=str(kwargs)):
+                stochastic.estimate_diffusion_parameters(series, **kwargs)
+        with self.assertRaises(QuantResearchError):
+            stochastic.estimate_diffusion_parameters([5.0] * 50, model="ou")
+        with self.assertRaises(QuantResearchError):
+            stochastic.estimate_diffusion_parameters([5.0] * 50, model="cir")
+        with self.assertRaises(QuantResearchError):
+            stat_arb.turnover_penalized_sizing([1, -1, 0.5], [0.01, -0.02, 0.005],
+                                               cost_bps=True, capacity_usd=1000)
+        with self.assertRaises(QuantResearchError):
+            stat_arb.turnover_penalized_sizing([1, -1, 0.5], [0.01, -0.02, 0.005],
+                                               cost_bps=5, capacity_usd=float("inf"))
+        with self.assertRaises(QuantResearchError):
+            stat_arb.turnover_penalized_sizing([1, -1, 0.5], [0.01, -0.02, 0.005],
+                                               cost_bps=5, capacity_usd=1e13)
+        with self.assertRaises(QuantResearchError):
+            stat_arb.johansen_cointegration(np.tile([100.0, 50.0], (40, 1)))
+        with self.assertRaises(QuantResearchError):
+            stat_arb.johansen_cointegration(
+                np.column_stack([np.linspace(100, 140, 40), np.linspace(50, 70, 40)]), detrend="yes")
+
 
 class StatArbTests(unittest.TestCase):
     def test_pca_reconstruction_and_residual_properties(self):

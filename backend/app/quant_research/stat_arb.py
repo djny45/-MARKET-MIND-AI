@@ -173,6 +173,10 @@ def johansen_cointegration(
         raise QuantResearchError("prices must be strictly positive")
     if isinstance(lags, bool) or not isinstance(lags, int) or not 1 <= lags <= 4:
         raise QuantResearchError("lags must be an integer between 1 and 4")
+    if not isinstance(detrend, bool):
+        raise QuantResearchError("detrend must be a boolean")
+    if float(np.min(np.var(y, axis=0))) <= 0:
+        raise QuantResearchError("prices have a zero-variance column; cointegration is not identified")
     if rolling_window is not None and (isinstance(rolling_window, bool) or not isinstance(rolling_window, int)
                                        or not 2 * lags + 12 <= rolling_window <= y.shape[0]):
         raise QuantResearchError("rolling_window does not fit the sample")
@@ -362,14 +366,14 @@ def turnover_penalized_sizing(
     """Transaction-cost-aware research sizing with no-trade bands and capacity."""
     s = as_1d_array(s_scores, "s_scores", min_length=2)
     r = as_1d_array(returns, "returns", min_length=len(s))
-    if not isinstance(cost_bps, (int, float)) or cost_bps < 0 or cost_bps > 500:
+    if isinstance(cost_bps, bool) or not isinstance(cost_bps, (int, float)) or not math.isfinite(cost_bps) or cost_bps < 0 or cost_bps > 500:
         raise QuantResearchError("cost_bps must be between 0 and 500")
-    if not isinstance(no_trade_band, (int, float)) or no_trade_band < 0 or no_trade_band > 5:
+    if isinstance(no_trade_band, bool) or not isinstance(no_trade_band, (int, float)) or not math.isfinite(no_trade_band) or no_trade_band < 0 or no_trade_band > 5:
         raise QuantResearchError("no_trade_band must be between 0 and 5")
-    if not isinstance(max_position, (int, float)) or max_position <= 0 or max_position > 10:
+    if isinstance(max_position, bool) or not isinstance(max_position, (int, float)) or not math.isfinite(max_position) or max_position <= 0 or max_position > 10:
         raise QuantResearchError("max_position must be between 0 and 10")
-    if not isinstance(capacity_usd, (int, float)) or capacity_usd <= 0:
-        raise QuantResearchError("capacity_usd must be positive")
+    if isinstance(capacity_usd, bool) or not isinstance(capacity_usd, (int, float)) or not math.isfinite(capacity_usd) or capacity_usd <= 0 or capacity_usd > 1e12:
+        raise QuantResearchError("capacity_usd must be finite, positive and at most 1e12")
     target = np.clip(-s / 2.0, -max_position, max_position)
     positions = np.zeros_like(target)
     current = 0.0

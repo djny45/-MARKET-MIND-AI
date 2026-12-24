@@ -247,8 +247,8 @@ def merton_jump_diffusion(
 def estimate_diffusion_parameters(series: Any, *, dt: float = 1.0 / 252.0, model: str = "gbm") -> dict[str, Any]:
     """Estimate drift/diffusion or OU parameters from a caller-supplied series."""
     x = as_1d_array(series, "series", min_length=10)
-    if not isinstance(dt, (int, float)) or dt <= 0:
-        raise QuantResearchError("dt must be positive")
+    if isinstance(dt, bool) or not isinstance(dt, (int, float)) or not math.isfinite(dt) or not 0 < dt <= 366:
+        raise QuantResearchError("dt must be finite and between 0 and 366")
     if model == "gbm":
         if np.any(x <= 0):
             raise QuantResearchError("gbm estimation requires strictly positive prices")
@@ -257,6 +257,8 @@ def estimate_diffusion_parameters(series: Any, *, dt: float = 1.0 / 252.0, model
         sigma = float(np.std(log_r, ddof=1) / math.sqrt(dt))
         return result_envelope("estimate_gbm", {"drift": mu, "volatility": sigma, "observations": len(x), "dt": dt}, inputs={"model": model})
     if model == "ou":
+        if float(np.var(x[:-1])) <= 0:
+            raise QuantResearchError("series has zero variance; AR(1) estimation is not identified")
         slope, intercept = np.polyfit(x[:-1], x[1:], 1)
         if not 0 < slope < 1:
             raise QuantResearchError("series does not show mean-reverting AR(1) slope in (0, 1)")
@@ -269,6 +271,8 @@ def estimate_diffusion_parameters(series: Any, *, dt: float = 1.0 / 252.0, model
     if model == "cir":
         if np.any(x <= 0):
             raise QuantResearchError("cir estimation requires strictly positive levels")
+        if float(np.var(x[:-1])) <= 0:
+            raise QuantResearchError("series has zero variance; AR(1) estimation is not identified")
         slope, intercept = np.polyfit(x[:-1], x[1:], 1)
         if not 0 < slope < 1:
             raise QuantResearchError("series does not show mean-reverting AR(1) slope in (0, 1)")

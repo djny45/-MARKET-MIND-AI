@@ -102,6 +102,8 @@ class SkillIntegrityTests(unittest.TestCase):
         self.assertFalse(body["governance_enforcement"]["implemented"])
         self.assertFalse(body["governance_enforcement"]["automatic_restriction"])
         self.assertEqual(body["supervisor_review"]["decision_mode"], "advisory_only")
+        self.assertEqual(body["self_improvement"]["capabilities"]["self_learning"], "reviewed_feedback_and_memory_scaffolding")
+        self.assertFalse(body["self_improvement"]["production_self_update"])
         self.assertFalse(body["execution_boundary"]["broker_execution"])
 
 if __name__ == "__main__":

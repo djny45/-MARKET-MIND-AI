@@ -94,3 +94,21 @@ Start with public GitHub repositories and text-based source/documentation in Pyt
 - Tests prove that missing license evidence, unpinned source, sandbox failure, or audit-store failure blocks promotion.
 
 Until these criteria are implemented and exercised, report the capability as **research/intake scaffolding**, not "any GitHub repository can be autonomously adapted."
+
+
+## Reusable components already present in MARKET-MIND-AI
+
+The adaptation workflow must compose existing project assets instead of duplicating them:
+
+- `.agents/skills/market-mind-300-research-skills/SKILL.md`: 300 research procedures; skill references are not independent agents or executable tools.
+- `.agents/skills/rea/`: engineering investigation and CI-audit playbooks. The REA guide explicitly says ordinary source-repository architecture review should use repository tools rather than REA runtime commands.
+- `.agents/skills/n8n-workflow-check/`: offline structural workflow validation and inert fixtures; it does not prove a live n8n runtime execution.
+- `.agents/skills/qlib-research/` and `.agents/skills/freqtrade-backtest-research/`: quantitative research and backtest methodology references, not a substitute for the repository adaptation test runner.
+- `github_research_discovery.py`, `github_pinned_extraction.py`, `github_repository_inventory.py`, `github_license_evidence.py`, `github_research_quality.py`, and `github_research_review_bundle.py`: existing GitHub discovery, pinned text extraction, inventory, license evidence, quality scoring, and review-bundle components.
+- `skill_catalog.py` and `skill_integrity.py`: allowlisted skill loading and integrity checks. A skill being present in the repository does not mean every worker is assigned it or that its instructions are injected into model inference.
+
+## Deterministic proof harness v1
+
+The first harness composes the existing pinned inventory function with a stable inventory summary, an inert fixture-based policy check, and a deterministic evidence digest. It is exposed at `POST /api/workers/{worker_id}/run-github-adaptation-proof` and stores the evidence envelope as an unverified worker-memory validation record.
+
+This is deliberately **not** a real OS sandbox. It does not clone source, execute repository code, install dependencies, or claim that an adaptation patch passed tests. It proves only that a pinned inventory can be summarized and checked against repeatable fixture expectations. A truncated tree fails closed; an entry-limited tree cannot satisfy the complete-inventory fixture check. The existing CI quality workflow discovers backend unittest files and compiles the backend; the result remains unverified until an Actions run reports completion.

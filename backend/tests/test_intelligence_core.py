@@ -10,6 +10,36 @@ from app.intelligence_core import (
 
 
 class SharedIntelligenceCoreTests(unittest.TestCase):
+
+    def test_skill_use_report_parser_extracts_bounded_json_and_keeps_summary(self):
+        import json
+        from app.intelligence_core import _extract_skill_use_report
+
+        report = {"claims": [{
+            "skill_id": "qlib-research",
+            "evidence": "Use chronological train/validation/test splits; fit preprocessing on training data only.",
+        }]}
+        raw = "Findings\\nEvidence/Limitations\\nUnknowns\\nSKILL_USE_REPORT_JSON:" + json.dumps(report)
+        summary, parsed, status = _extract_skill_use_report(raw)
+        self.assertIn("Findings", summary)
+        self.assertEqual(parsed, report)
+        self.assertEqual(status, "parsed_unverified")
+
+    def test_skill_use_report_parser_rejects_malformed_and_oversized_reports(self):
+        from app.intelligence_core import _extract_skill_use_report
+
+        summary, parsed, status = _extract_skill_use_report("Summary\\nSKILL_USE_REPORT_JSON:{bad")
+        self.assertEqual(summary, "Summary")
+        self.assertIsNone(parsed)
+        self.assertEqual(status, "invalid_json")
+
+        _, parsed, status = _extract_skill_use_report(
+            "Summary\\nSKILL_USE_REPORT_JSON:" + ("x" * 6001)
+        )
+        self.assertIsNone(parsed)
+        self.assertEqual(status, "report_too_large")
+
+
     def test_default_mode_is_disabled_and_single_core(self):
         with patch.dict(os.environ, {}, clear=True):
             status = intelligence_core_status()

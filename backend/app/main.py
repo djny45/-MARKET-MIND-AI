@@ -1803,21 +1803,33 @@ def review_worker_task_skill_use(worker_id: str, task_id: str, request: SkillUse
   raise HTTPException(status_code=409, detail="Task has no skill-use evidence record")
  # Persist only bounded metadata and claim references; do not copy loaded skill text.
  claims = evidence.get("claims", []) if isinstance(evidence.get("claims"), list) else []
- evidence_record = append_memory(
-  worker_id, "validation_result",
-  {
-   "record_type": "skill_use_evidence_record",
-   "task_id": task_id,
-   "status": evidence.get("status", "unknown"),
-   "report_parse_status": evidence.get("report_parse_status", "unknown"),
-   "validated_claim_count": int(evidence.get("validated_claim_count", 0) or 0),
-   "rejected_claim_count": int(evidence.get("rejected_claim_count", 0) or 0),
-   "claim_skill_ids": [item.get("skill_id") for item in claims
-                       if isinstance(item, dict) and isinstance(item.get("skill_id"), str)][:20],
-   "independently_reviewed": False,
-  },
-  [f"research_task:{task_id}"], "partial",
+ valid_refs = {f"task:{task_id}", f"research_task:{task_id}"}
+ valid_refs.update(f"claim:{index}" for index in range(len(claims)))
+ if any(ref not in valid_refs for ref in request.evidence_refs):
+  raise HTTPException(status_code=400, detail="Evidence references must identify this task or an existing claim index")
+ existing = read_memory(worker_id, "validation_result", 200)
+ evidence_record = next(
+  (item for item in existing.get("memory", [])
+   if item.get("content", {}).get("record_type") == "skill_use_evidence_record"
+   and item.get("content", {}).get("task_id") == task_id),
+  None,
  )
+ if evidence_record is None:
+  evidence_record = append_memory(
+   worker_id, "validation_result",
+   {
+    "record_type": "skill_use_evidence_record",
+    "task_id": task_id,
+    "status": evidence.get("status", "unknown"),
+    "report_parse_status": evidence.get("report_parse_status", "unknown"),
+    "validated_claim_count": int(evidence.get("validated_claim_count", 0) or 0),
+    "rejected_claim_count": int(evidence.get("rejected_claim_count", 0) or 0),
+    "claim_skill_ids": [item.get("skill_id") for item in claims
+                        if isinstance(item, dict) and isinstance(item.get("skill_id"), str)][:20],
+    "independently_reviewed": False,
+   },
+   [f"research_task:{task_id}"], "partial",
+  )
  actor = current_actor()
  reviewer_label = safe_actor(actor).get("username", "local-operator")
  try:

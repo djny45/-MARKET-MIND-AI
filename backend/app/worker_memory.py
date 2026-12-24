@@ -434,3 +434,101 @@ def list_improvement_proposals(worker_id, limit=50):
         "limit": limit, "scan_limit": 2000,
         "note": "Review events are append-only. approved_for_staging is not authorization to modify code, deploy, train, or change trading strategy.",
     }
+
+
+_SKILL_USE_REVIEW_DECISIONS = {"accepted", "rejected", "needs_revision"}
+_SKILL_USE_RUBRIC_VERSION = "skill-use-review-v1"
+
+
+def review_skill_use_evidence(worker_id, evidence_memory_id, decision, reviewer,
+                             rubric_version, evidence_refs, rationale=""):
+    """Append a reviewer-submitted assessment; reviewer identity is not authenticated."""
+    if worker_id not in _WORKER_IDS:
+        raise ValueError("worker_id must identify a registered worker template")
+    if not isinstance(evidence_memory_id, str) or not evidence_memory_id.strip() or len(evidence_memory_id) > 64:
+        raise ValueError("evidence_memory_id must be a non-empty identifier of at most 64 characters")
+    if decision not in _SKILL_USE_REVIEW_DECISIONS:
+        raise ValueError("decision must be accepted, rejected, or needs_revision")
+    if not isinstance(reviewer, str) or not reviewer.strip() or len(reviewer) > 120:
+        raise ValueError("reviewer must be a non-empty label of at most 120 characters")
+    if rubric_version != _SKILL_USE_RUBRIC_VERSION:
+        raise ValueError("unsupported skill-use review rubric version")
+    if (not isinstance(evidence_refs, list) or not evidence_refs or len(evidence_refs) > 20
+            or any(not isinstance(ref, str) or not ref.strip() or len(ref) > 300 for ref in evidence_refs)):
+        raise ValueError("evidence_refs must contain 1 to 20 non-empty references")
+    if not isinstance(rationale, str) or len(rationale) > 2000:
+        raise ValueError("rationale must be a string of at most 2000 characters")
+    with _connect() as db:
+        row = db.execute(
+            "SELECT memory_type, content_json FROM worker_memory WHERE memory_id=? AND worker_id=?",
+            (evidence_memory_id, worker_id),
+        ).fetchone()
+        if row is None:
+            raise ValueError("skill-use evidence record was not found for this worker")
+        source = json.loads(row["content_json"])
+        if (row["memory_type"] != "validation_result"
+                or source.get("record_type") != "skill_use_evidence_record"):
+            raise ValueError("memory record is not a skill-use evidence record")
+        review_id = str(uuid.uuid4())
+        created_at = datetime.now(timezone.utc).isoformat()
+        review_content = {
+            "record_type": "skill_use_evidence_review",
+            "evidence_memory_id": evidence_memory_id,
+            "decision": decision,
+            "reviewer_submitted_label": reviewer.strip(),
+            "reviewer_identity_authenticated": False,
+            "rubric_version": rubric_version,
+            "evidence_refs": evidence_refs,
+            "rationale": rationale,
+            "review_boundary": "review_record_only_no_skill_activation_no_model_training_no_deployment",
+        }
+        encoded = json.dumps(review_content, ensure_ascii=False, sort_keys=True, allow_nan=False)
+        db.execute(
+            "INSERT INTO worker_memory VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (review_id, worker_id, "validation_result", created_at,
+             json.dumps([f"skill_use_evidence:{evidence_memory_id}", *evidence_refs]),
+             "partial", encoded),
+        )
+    return {
+        "memory_id": review_id, "worker_id": worker_id,
+        "memory_type": "validation_result", "created_at": created_at,
+        "source_refs": [f"skill_use_evidence:{evidence_memory_id}", *evidence_refs],
+        "quality_status": "partial", "content": review_content,
+        "storage_mode": "append_only_evidence_notes",
+    }
+
+
+def list_skill_use_evidence_reviews(worker_id, evidence_memory_id, limit=50):
+    if worker_id not in _WORKER_IDS:
+        raise ValueError("worker_id must identify a registered worker template")
+    if not isinstance(evidence_memory_id, str) or not evidence_memory_id.strip() or len(evidence_memory_id) > 64:
+        raise ValueError("evidence_memory_id must be a non-empty identifier of at most 64 characters")
+    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 200:
+        raise ValueError("limit must be between 1 and 200")
+    with _connect() as db:
+        rows = db.execute(
+            "SELECT * FROM worker_memory WHERE worker_id=? AND memory_type='validation_result' ORDER BY created_at DESC LIMIT 2000",
+            (worker_id,),
+        ).fetchall()
+    reviews = []
+    for row in rows:
+        content = json.loads(row["content_json"])
+        if (content.get("record_type") == "skill_use_evidence_review"
+                and content.get("evidence_memory_id") == evidence_memory_id):
+            reviews.append({
+                "memory_id": row["memory_id"], "created_at": row["created_at"],
+                "decision": content["decision"],
+                "reviewer_submitted_label": content["reviewer_submitted_label"],
+                "reviewer_identity_authenticated": False,
+                "rubric_version": content["rubric_version"],
+                "evidence_refs": content["evidence_refs"],
+                "rationale": content["rationale"],
+            })
+    reviews.sort(key=lambda item: item["created_at"])
+    selected = reviews[-limit:]
+    return {
+        "worker_id": worker_id, "evidence_memory_id": evidence_memory_id,
+        "count": len(selected), "reviews": selected,
+        "latest_decision": selected[-1]["decision"] if selected else "pending_review",
+        "note": "Reviewer labels are self-submitted and unauthenticated; decisions are review records only.",
+    }

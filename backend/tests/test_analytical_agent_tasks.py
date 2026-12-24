@@ -160,24 +160,30 @@ class AnalyticalAgentTaskTests(unittest.TestCase):
         queued = enqueue_research_task("worker_007", "audit lifecycle")
         execute_queued_research_task(queued["task_id"])
         audit = list_task_audit_events(queued["task_id"])
-        self.assertEqual(
-            [event["event_type"] for event in audit["events"]],
-            ["task_queued", "task_claimed", "task_completed"],
-        )
+        event_types = [event["event_type"] for event in audit["events"]]
+        self.assertEqual(event_types[:2], ["task_queued", "task_claimed"])
+        self.assertIn("skill_loaded_into_prompt", event_types)
+        self.assertEqual(event_types[-1], "task_completed")
         self.assertEqual(audit["events"][0]["to_status"], "queued")
         self.assertEqual(audit["events"][1]["from_status"], "queued")
-        self.assertEqual(audit["events"][2]["to_status"], "completed")
+        self.assertEqual(audit["events"][-1]["to_status"], "completed")
+        saved = get_research_task(queued["task_id"])
+        skill_runtime = saved["result"]["skill_runtime"]
+        self.assertEqual(skill_runtime["status"], "loaded_into_shared_core_prompt")
+        self.assertGreater(skill_runtime["loaded_skill_count"], 0)
+        self.assertFalse(skill_runtime["model_usage_proven"])
 
     def test_synchronous_submission_records_audit_lifecycle(self):
         from app.analytical_agent_tasks import list_task_audit_events
         result = submit_research_task("worker_009", "sync audit")
         events = list_task_audit_events(result["task_id"])["events"]
-        self.assertEqual(
-            [event["event_type"] for event in events],
-            ["task_submitted", "task_completed"],
-        )
+        event_types = [event["event_type"] for event in events]
+        self.assertEqual(event_types[0], "task_submitted")
+        self.assertIn("skill_loaded_into_prompt", event_types)
+        self.assertEqual(event_types[-1], "task_completed")
         self.assertEqual(events[0]["to_status"], "running")
         self.assertEqual(events[-1]["to_status"], result["status"])
+        self.assertIn("skill_runtime", result["result"])
 
     def test_manual_dispatch_records_selection_and_completion(self):
         from app.analytical_agent_tasks import (

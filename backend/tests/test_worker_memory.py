@@ -226,12 +226,14 @@ class WorkerMemoryTests(unittest.TestCase):
         second = review_skill_use_evidence(
             "worker_001", evidence["memory_id"], "accepted", "reviewer-b",
             "skill-use-review-v1", ["task:task-skill-1", "claim:0"], "Reviewed against rubric",
+            reviewer_identity_authenticated=True,
         )
         result = list_skill_use_evidence_reviews("worker_001", evidence["memory_id"])
         self.assertEqual(result["count"], 2)
         self.assertEqual(result["latest_decision"], "accepted")
         self.assertEqual(result["reviews"][-1]["memory_id"], second["memory_id"])
-        self.assertFalse(result["reviews"][-1]["reviewer_identity_authenticated"])
+        self.assertFalse(result["reviews"][0]["reviewer_identity_authenticated"])
+        self.assertTrue(result["reviews"][-1]["reviewer_identity_authenticated"])
         records = read_memory("worker_001", "validation_result")["memory"]
         self.assertEqual(len(records), 3)
         original = next(item for item in records if item["memory_id"] == evidence["memory_id"])

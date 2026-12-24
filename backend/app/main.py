@@ -1832,10 +1832,16 @@ def review_worker_task_skill_use(worker_id: str, task_id: str, request: SkillUse
   )
  actor = current_actor()
  reviewer_label = safe_actor(actor).get("username", "local-operator")
+ # Only a role-checked, session-bound actor from enabled per-user auth is trusted.
+ reviewer_authenticated = bool(
+  user_auth.enabled() and isinstance(actor, dict)
+  and isinstance(actor.get("username"), str) and actor.get("role") in {"operator", "admin"}
+ )
  try:
   review = review_skill_use_evidence(
    worker_id, evidence_record["memory_id"], request.decision, reviewer_label,
    request.rubric_version, request.evidence_refs, request.rationale,
+   reviewer_identity_authenticated=reviewer_authenticated,
   )
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc

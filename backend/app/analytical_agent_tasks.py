@@ -462,7 +462,7 @@ def execute_queued_research_task(task_id: str) -> bool:
             for skill_event in skill_load_events:
                 _record_event(
                     db, task_id, agent_id, "skill_loaded_into_prompt",
-                    detail=skill_event,
+                    detail={key: value for key, value in skill_event.items() if key != "loaded_content"},
                 )
         synthesis = synthesize_research(payload, agent_id=agent_id)
         skill_use_evidence = _skill_use_evidence_result(skill_load_events, synthesis)
@@ -715,7 +715,7 @@ def submit_research_task(agent_id: str, brief: str, data: dict | list | None = N
         with _connect() as db:
             for skill_event in skill_load_events:
                 _record_event(db, task_id, agent_id, "skill_loaded_into_prompt",
-                              detail=skill_event)
+                              detail={key: value for key, value in skill_event.items() if key != "loaded_content"})
         synthesis = synthesize_research(research_payload, agent_id=agent_id)
         skill_use_evidence = _skill_use_evidence_result(skill_load_events, synthesis)
         result = {

@@ -327,7 +327,8 @@ def synthesize_research(research: dict, *, agent_id: str | None = None, opener=o
     return {
         "status": "completed", "core_id": CORE_ID, "provider": provider_name,
         "agent_id": agent_id, "model_tier": assignment["tier"] if assignment else None,
-        "model": clean_summary[:MAX_OUTPUT_CHARS],
+        "model": model,
+        "summary": clean_summary[:MAX_OUTPUT_CHARS],
         "skill_use_report": skill_use_report,
         "skill_use_report_status": skill_use_report_status,
         "routed_via": routed_via,

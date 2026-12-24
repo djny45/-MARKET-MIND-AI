@@ -316,7 +316,7 @@ class ResearchQualityApiTests(unittest.TestCase):
             }},
         }
         with tempfile.TemporaryDirectory() as temp:
-            with patch.dict(os.environ, {"MARKET_MIND_DB": os.path.join(temp, "review.sqlite")}), \\
+            with patch.dict(os.environ, {"MARKET_MIND_DB": os.path.join(temp, "review.sqlite")}), \
                  patch("app.main.get_research_task", return_value=task):
                 request = SkillUseEvidenceReviewRequest(
                     decision="needs_revision", evidence_refs=["task:task-skill-review", "claim:0"],

@@ -298,10 +298,13 @@ class AnalyticalAgentTaskTests(unittest.TestCase):
         snapshot = list_recent_task_activity(limit=10)
         matching = [event for event in snapshot["recent_audit_events"]
                     if event["task_id"] == result["task_id"]]
-        self.assertEqual(
-            [event["event_type"] for event in matching],
-            ["task_submitted", "task_completed"],
-        )
+        event_types = [event["event_type"] for event in matching]
+        self.assertEqual(event_types[0], "task_submitted")
+        self.assertEqual(event_types[-1], "task_completed")
+        self.assertTrue(all(
+            event_type == "skill_loaded_into_prompt"
+            for event_type in event_types[1:-1]
+        ))
         self.assertEqual(snapshot["audit_event_count"], len(snapshot["recent_audit_events"]))
 
     def test_network_activity_snapshot_rejects_boolean_limit(self):

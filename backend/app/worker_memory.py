@@ -441,8 +441,9 @@ _SKILL_USE_RUBRIC_VERSION = "skill-use-review-v1"
 
 
 def review_skill_use_evidence(worker_id, evidence_memory_id, decision, reviewer,
-                             rubric_version, evidence_refs, rationale=""):
-    """Append a reviewer-submitted assessment; reviewer identity is not authenticated."""
+                             rubric_version, evidence_refs, rationale="",
+                             reviewer_identity_authenticated=False):
+    """Append a review; authenticated identity is supplied only by the trusted API boundary."""
     if worker_id not in _WORKER_IDS:
         raise ValueError("worker_id must identify a registered worker template")
     if not isinstance(evidence_memory_id, str) or not evidence_memory_id.strip() or len(evidence_memory_id) > 64:
@@ -476,7 +477,7 @@ def review_skill_use_evidence(worker_id, evidence_memory_id, decision, reviewer,
             "evidence_memory_id": evidence_memory_id,
             "decision": decision,
             "reviewer_submitted_label": reviewer.strip(),
-            "reviewer_identity_authenticated": False,
+            "reviewer_identity_authenticated": bool(reviewer_identity_authenticated),
             "rubric_version": rubric_version,
             "evidence_refs": evidence_refs,
             "rationale": rationale,

@@ -447,7 +447,7 @@ def review_skill_use_evidence(worker_id, evidence_memory_id, decision, reviewer,
         raise ValueError("worker_id must identify a registered worker template")
     if not isinstance(evidence_memory_id, str) or not evidence_memory_id.strip() or len(evidence_memory_id) > 64:
         raise ValueError("evidence_memory_id must be a non-empty identifier of at most 64 characters")
-    if decision not in _SKILL_USE_REVIEW_DECISIONS:
+    if not isinstance(decision, str) or decision not in _SKILL_USE_REVIEW_DECISIONS:
         raise ValueError("decision must be accepted, rejected, or needs_revision")
     if not isinstance(reviewer, str) or not reviewer.strip() or len(reviewer) > 120:
         raise ValueError("reviewer must be a non-empty label of at most 120 characters")

@@ -120,6 +120,51 @@ class UserSessionAuthMiddlewareTests(unittest.IsolatedAsyncioTestCase):
                 204,
             )
 
+
+    async def test_skill_review_routes_enforce_roles_through_fastapi_stack(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        post_path = "/api/workers/worker_001/tasks/missing-task/skill-use-review"
+        get_path = "/api/workers/worker_001/skill-use-evidence/missing-evidence/reviews"
+        payload = {
+            "decision": "accepted",
+            "rubric_version": "skill-use-review-v1",
+            "evidence_refs": ["task:missing-task"],
+            "rationale": "Integration test only",
+        }
+        with patch.dict(os.environ, self.env, clear=False):
+            with TestClient(app) as client:
+                # Missing credentials must be rejected by the real app middleware.
+                self.assertEqual(client.get(get_path).status_code, 401)
+                self.assertEqual(client.post(post_path, json=payload).status_code, 401)
+
+                # An analyst must not reach either operator-only route.
+                client.cookies.set("mm_session", self.analyst_session["session_token"])
+                client.cookies.set("mm_csrf", self.analyst_session["csrf_token"])
+                self.assertEqual(client.get(get_path).status_code, 403)
+                self.assertEqual(
+                    client.post(
+                        post_path, json=payload,
+                        headers={"X-CSRF-Token": self.analyst_session["csrf_token"]},
+                    ).status_code,
+                    403,
+                )
+
+                # A valid operator reaches both route handlers. GET returns the
+                # empty review list; POST reaches task lookup and returns 404.
+                client.cookies.clear()
+                client.cookies.set("mm_session", self.operator_session["session_token"])
+                client.cookies.set("mm_csrf", self.operator_session["csrf_token"])
+                self.assertEqual(client.get(get_path).status_code, 200)
+                self.assertEqual(
+                    client.post(
+                        post_path, json=payload,
+                        headers={"X-CSRF-Token": self.operator_session["csrf_token"]},
+                    ).status_code,
+                    404,
+                )
+
     async def test_write_requires_csrf(self):
         with patch.dict(os.environ, self.env, clear=False):
             self.assertEqual(

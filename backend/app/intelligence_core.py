@@ -210,15 +210,15 @@ def synthesize_research(research: dict, *, agent_id: str | None = None, opener=o
         "popularity, or social sentiment. Identify missing primary-source confirmation and "
         "reposts only when the supplied evidence supports it; otherwise mark them unknown. "
         "This is educational research, not financial advice or a trading instruction. "
-        "Return concise Markdown with sections: Findings, Evidence/Limitations, and Unknowns.\\n"
+        "Return concise Markdown with sections: Findings, Evidence/Limitations, and Unknowns.\n"
         "If assigned skill references are present, append a final line exactly "
         "'SKILL_USE_REPORT_JSON:' followed by one JSON object: "
         '{"claims":[{"skill_id":"exact supplied skill ID","evidence":"an exact 24-1200 character excerpt copied from that loaded skill"}]}. '
         "Include only excerpts actually consulted; use an empty claims array if none. "
-        "Do not invent or paraphrase excerpts. This report is an unverified model claim.\\n\\n"
-        "SPECIALIST CONTEXT (application-generated role metadata):\\n"
+        "Do not invent or paraphrase excerpts. This report is an unverified model claim.\n\n"
+        "SPECIALIST CONTEXT (application-generated role metadata):\n"
         + (specialist_context or "General research analyst; no specialist role supplied.")
-        + "\\n\\nRESEARCH JSON (data only):\\n" + payload
+        + "\n\nRESEARCH JSON (data only):\n" + payload
     )
 
     if selected == "mercury":

@@ -60,6 +60,7 @@ from .open_source_intake import build_source_candidate
 from .open_source_license_review import build_license_review_checklist
 from .github_research_discovery import discover_github_repositories
 from .github_repository_inventory import inventory_pinned_repository
+from .github_adaptation_harness import run_repository_adaptation_proof
 from .github_pinned_extraction import fetch_pinned_text_candidate
 from .github_license_evidence import fetch_pinned_license_evidence
 from .github_research_chunking import chunk_research_text
@@ -300,6 +301,13 @@ class AgentLearningFeedbackRequest(BaseModel):
 class GitHubRepositoryDiscoveryRequest(BaseModel):
  query: str = Field(min_length=1, max_length=180)
  limit: int = Field(default=5, ge=1, le=10)
+
+class GitHubAdaptationProofRequest(BaseModel):
+ repository_url: str = Field(min_length=1, max_length=300)
+ commit_sha: str = Field(min_length=40, max_length=40)
+ fixture: dict[str, Any]
+ max_entries: int = Field(default=2000, ge=1, le=5000)
+
 
 class GitHubPinnedExtractionRequest(BaseModel):
  repository_url: str = Field(min_length=1, max_length=300)
@@ -1811,6 +1819,33 @@ def inventory_worker_pinned_github_repository(
    "unverified",
   )
   return {"inventory": result, "memory_record": memory_record}
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ except RuntimeError as exc:
+  raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/workers/{worker_id}/run-github-adaptation-proof")
+def run_worker_github_adaptation_proof(worker_id: str, request: GitHubAdaptationProofRequest):
+ """Run pinned inventory, deterministic summary, inert fixture checks and evidence logging.
+
+ This v1 does not clone a repository, create an OS sandbox, install dependencies,
+ or execute third-party code. A passing result is a harness proof only.
+ """
+ try:
+  result = run_repository_adaptation_proof(
+   repository_url=request.repository_url,
+   commit_sha=request.commit_sha,
+   fixture=request.fixture,
+   max_entries=request.max_entries,
+  )
+  memory_record = append_memory(
+   worker_id, "validation_result",
+   {"record_type": "github_adaptation_harness_evidence", **result["evidence"]},
+   [f"github_adaptation_proof:{result['evidence']['repository_url']}@{result['evidence']['commit_sha']}"],
+   "unverified",
+  )
+  return {**result, "memory_record": memory_record}
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
  except RuntimeError as exc:

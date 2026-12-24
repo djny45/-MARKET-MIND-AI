@@ -133,7 +133,7 @@ def _observed_book_metrics(order_book: list[dict[str, Any]] | None) -> dict[str,
             continue
         try:
             result = microstructure.order_book_imbalance(snapshot["bids"], snapshot["asks"])
-        except (ValueError, QuantResearchError):
+        except (ValueError, TypeError, QuantResearchError):
             continue
         spreads.append(result["spread"])
         depths.append(result["bid_quantity"] + result["ask_quantity"])

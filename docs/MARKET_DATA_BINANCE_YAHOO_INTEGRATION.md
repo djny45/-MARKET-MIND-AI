@@ -257,4 +257,9 @@ FDR family (`apply_fdr_family`) with labelled approximate p-values, per-test
 q-values, KPSS explicitly excluded (no p-value reported), and an
 autocorrelation-aware block-mean bootstrap when Ljung-Box detects dependence.
 Square-root impact observations reject bool/string values rather than parsing
-them into numeric participation/volatility.
+them into numeric participation/volatility. Microstructure models
+(Almgren-Chriss, square-root, Avellaneda-Stoikov, Glosten-Milgrom, order-book
+imbalance) reject bool/non-finite/out-of-bounds parameters and overflow with
+explicit research errors instead of emitting infinities or non-finite costs;
+Almgren-Chriss kappa is computed in log space and its trajectory in expm1
+form for large kappa·T.

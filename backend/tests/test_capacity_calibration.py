@@ -138,6 +138,11 @@ class CapacityCalibrationTests(unittest.TestCase):
         self.assertTrue(result["observed"]["order_book"]["available"])
         self.assertEqual(result["observed"]["order_book"]["classification"], "OBSERVED")
         self.assertIsNotNone(result["observed"]["kyle_lambda"])
+        malformed = cc.calibrate_instrument(
+            ds, symbol="AAPL", order_book=[{"bids": [[[1.0], 1.0]], "asks": [[2.0, 1.0]]}] * 25, n_boot=100,
+        )
+        self.assertFalse(malformed["observed"]["order_book"]["available"])
+        self.assertTrue(any(u["measurement"] == "spread_and_order_book_depth" for u in malformed["unavailable_measurements"]))
 
     def test_universe_fdr_and_provider_failure_no_db_write(self):
         datasets = {"AAPL": _dataset(seed=7), "MSFT": _dataset(seed=19)}

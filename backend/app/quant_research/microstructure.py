@@ -26,25 +26,39 @@ def almgren_chriss(
 ) -> dict[str, Any]:
     """Deterministic Almgren-Chriss optimal execution schedule and cost decomposition."""
     for name, value in (("shares", shares), ("daily_volume", daily_volume), ("volatility", volatility),
-                        ("eta", eta), ("risk_aversion", risk_aversion), ("horizon_days", horizon_days)):
-        if not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                        ("eta", eta), ("gamma", gamma), ("risk_aversion", risk_aversion), ("horizon_days", horizon_days)):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
             raise QuantResearchError(f"{name} must be non-negative and finite")
+    if shares > 1e15 or daily_volume > 1e15 or volatility > 10 or eta > 1e12 or gamma > 1e12 or risk_aversion > 1e12 or horizon_days > 2520:
+        raise QuantResearchError("almgren_chriss parameters exceed supported bounds (shares/daily_volume<=1e15, volatility<=10, eta/gamma/risk_aversion<=1e12, horizon_days<=2520)")
     if shares <= 0 or daily_volume <= 0 or volatility <= 0 or risk_aversion <= 0 or horizon_days <= 0:
         raise QuantResearchError("shares, daily_volume, volatility, risk_aversion and horizon_days must be positive")
     if isinstance(slices, bool) or not isinstance(slices, int) or not 1 <= slices <= 252:
         raise QuantResearchError("slices must be an integer between 1 and 252")
+
+    def _kappa(av: float) -> float:
+        if not (eta > 0 and gamma > 0):
+            return 0.0
+        try:
+            log_kappa = 0.5 * (math.log(gamma) + math.log(av) - math.log(eta))
+        except OverflowError:
+            raise QuantResearchError("almgren_chriss kappa overflow for supplied eta/gamma/risk_aversion") from None
+        if not math.isfinite(log_kappa) or log_kappa > 350:
+            raise QuantResearchError("almgren_chriss kappa overflow for supplied eta/gamma/risk_aversion")
+        return math.exp(log_kappa)
+
     tau = horizon_days / 252.0
-    kappa = math.sqrt(gamma * risk_aversion / eta) if eta > 0 and gamma > 0 else 0.0
+    kappa = _kappa(risk_aversion)
     dt = horizon_days / slices
     # Exponential Almgren-Chriss trajectory: remaining inventory decays as sinh(kappa(T-t))/sinh(kappa T)
     times = np.linspace(0.0, horizon_days, slices + 1)
     def _remaining(k: float) -> np.ndarray:
-        """sinh(k(T-t))/sinh(kT) in log-ratio form to avoid overflow at large kT."""
+        """sinh(k(T-t))/sinh(kT) in expm1 form stable for large kT."""
         kt = k * horizon_days
         if kt <= 1e-8:
             return shares * (horizon_days - times) / horizon_days
         left = k * (horizon_days - times)
-        factor = np.exp(left - kt) * (1.0 - np.exp(-2.0 * left)) / (1.0 - np.exp(-2.0 * kt))
+        factor = np.exp(-k * times) * (-np.expm1(-2.0 * left)) / (-np.expm1(-2.0 * kt))
         return shares * np.minimum(1.0, np.maximum(0.0, factor))
 
     remaining = _remaining(kappa)
@@ -54,9 +68,11 @@ def almgren_chriss(
     temporary = float(eta * np.sum(slices_qty ** 2 / dt) / 252.0)
     permanent = 0.5 * gamma * shares ** 2
     timing_risk = 0.5 * risk_aversion * volatility ** 2 * float(np.sum(remaining[:-1] ** 2 * (dt / 252.0)))
+    if not (math.isfinite(temporary) and math.isfinite(permanent) and math.isfinite(timing_risk)):
+        raise QuantResearchError("almgren_chriss cost overflow for supplied parameters")
     risk_sensitivity = []
     for av in sorted({risk_aversion / 2.0, risk_aversion, risk_aversion * 2.0, risk_aversion * 4.0}):
-        k = math.sqrt(gamma * av / eta) if eta > 0 and gamma > 0 else 0.0
+        k = _kappa(av)
         rem = _remaining(k)
         q = np.diff(shares - rem)
         risk_pen = 0.5 * av * volatility ** 2 * float(np.sum(rem[:-1] * (dt / 252.0)))
@@ -100,9 +116,9 @@ def avellaneda_stoikov(
     for name, value in (("mid_price", mid_price), ("volatility", volatility), ("order_arrival", order_arrival), ("time_horizon", time_horizon)):
         if not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
             raise QuantResearchError(f"{name} must be positive and finite")
-    if not isinstance(inventory, (int, float)) or not math.isfinite(inventory):
+    if not isinstance(inventory, (int, float)) or isinstance(inventory, bool) or not math.isfinite(inventory):
         raise QuantResearchError("inventory must be finite")
-    if not isinstance(risk_aversion, (int, float)) or risk_aversion <= 0:
+    if isinstance(risk_aversion, bool) or not isinstance(risk_aversion, (int, float)) or not math.isfinite(risk_aversion) or risk_aversion <= 0:
         raise QuantResearchError("risk_aversion must be positive")
     remaining = time_horizon if time_remaining is None else time_remaining
     if not isinstance(remaining, (int, float)) or not 0 <= remaining <= time_horizon:
@@ -172,13 +188,18 @@ def square_root_impact(
 ) -> dict[str, Any]:
     """Square-root market impact law: impact ∝ sigma * sqrt(participation)."""
     for name, value in (("order_shares", order_shares), ("average_daily_volume", average_daily_volume), ("daily_volatility", daily_volatility)):
-        if not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
             raise QuantResearchError(f"{name} must be positive and finite")
-    if not isinstance(coefficient, (int, float)) or coefficient <= 0:
-        raise QuantResearchError("coefficient must be positive")
+    if isinstance(coefficient, bool) or not isinstance(coefficient, (int, float)) or not math.isfinite(coefficient) or coefficient <= 0 or coefficient > 1e12:
+        raise QuantResearchError("coefficient must be positive, finite and at most 1e12")
+    if price is not None and (isinstance(price, bool) or not isinstance(price, (int, float)) or not math.isfinite(price) or price <= 0):
+        raise QuantResearchError("price must be positive and finite when supplied")
     participation = order_shares / average_daily_volume
     relative_impact = coefficient * daily_volatility * math.sqrt(participation)
     absolute_impact = relative_impact * price if price is not None else None
+    if not (math.isfinite(participation) and math.isfinite(relative_impact)
+            and (absolute_impact is None or math.isfinite(absolute_impact))):
+        raise QuantResearchError("square-root impact overflow for supplied parameters")
     participation_sensitivity = [
         {"participation_rate": p, "relative_impact_bps": coefficient * daily_volatility * math.sqrt(p) * 10_000.0}
         for p in (0.001, 0.01, 0.05, 0.10, 0.25)
@@ -207,11 +228,13 @@ def glosten_milgrom(
     informed_trade_prob: float = 0.5,
 ) -> dict[str, Any]:
     """Bayesian specialist bid/ask from a one-period Glosten-Milgrom model."""
-    if not isinstance(prob_informed, (int, float)) or not 0 <= prob_informed <= 1:
+    if (isinstance(prob_informed, bool) or not isinstance(prob_informed, (int, float)) or not math.isfinite(prob_informed) or not 0 <= prob_informed <= 1):
         raise QuantResearchError("prob_informed must be between 0 and 1")
-    if not isinstance(informed_trade_prob, (int, float)) or not 0 <= informed_trade_prob <= 1:
+    if (isinstance(informed_trade_prob, bool) or not isinstance(informed_trade_prob, (int, float)) or not math.isfinite(informed_trade_prob) or not 0 <= informed_trade_prob <= 1):
         raise QuantResearchError("informed_trade_prob must be between 0 and 1")
-    if not isinstance(low_value, (int, float)) or not isinstance(high_value, (int, float)) or not 0 < low_value < high_value:
+    if (isinstance(low_value, bool) or isinstance(high_value, bool)
+            or not isinstance(low_value, (int, float)) or not isinstance(high_value, (int, float))
+            or not math.isfinite(low_value) or not math.isfinite(high_value) or not 0 < low_value < high_value):
         raise QuantResearchError("require 0 < low_value < high_value")
     p_inf_sell = prob_informed * informed_trade_prob
     p_uninf_sell = (1.0 - prob_informed) * 0.5
@@ -267,7 +290,12 @@ def order_book_imbalance(bids: Any, asks: Any) -> dict[str, Any]:
         for row in rows:
             if not isinstance(row, (list, tuple)) or len(row) < 2:
                 raise QuantResearchError(f"{label} rows must have price and size")
-            price, size = float(row[0]), float(row[1])
+            if isinstance(row[0], bool) or isinstance(row[1], bool):
+                raise QuantResearchError(f"{label} contains invalid price/size")
+            try:
+                price, size = float(row[0]), float(row[1])
+            except (TypeError, ValueError, OverflowError):
+                raise QuantResearchError(f"{label} contains invalid price/size") from None
             if not (math.isfinite(price) and math.isfinite(size)) or price <= 0 or size < 0:
                 raise QuantResearchError(f"{label} contains invalid price/size")
             out.append((price, size))

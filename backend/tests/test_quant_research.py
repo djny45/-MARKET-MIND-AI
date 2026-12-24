@@ -158,6 +158,33 @@ class MicrostructureTests(unittest.TestCase):
         self.assertAlmostEqual(sum(a["schedule_shares"]), 10000.0, places=6)
         self.assertLess(a["remaining_inventory"][-1], 1e-6)
 
+    def test_microstructure_extreme_inputs_fail_closed(self):
+        with self.assertRaises(QuantResearchError):
+            microstructure.almgren_chriss(shares=1e308, daily_volume=1, volatility=1, eta=1e308,
+                                          gamma=1e308, risk_aversion=1e308, horizon_days=1, slices=10)
+        with self.assertRaises(QuantResearchError):
+            microstructure.almgren_chriss(shares=1000, daily_volume=100000, volatility=0.02, eta=1e-300,
+                                          gamma=1e12, risk_aversion=1e12, horizon_days=1, slices=10)
+        with self.assertRaises(QuantResearchError):
+            microstructure.square_root_impact(order_shares=1000, average_daily_volume=100000,
+                                              daily_volatility=0.02, coefficient=float("inf"))
+        with self.assertRaises(QuantResearchError):
+            microstructure.square_root_impact(order_shares=1e308, average_daily_volume=1,
+                                              daily_volatility=1e308, price=1e308)
+        with self.assertRaises(QuantResearchError):
+            microstructure.order_book_imbalance([[[1.0], 1.0]], [[2.0, 1.0]])
+        with self.assertRaises(QuantResearchError):
+            microstructure.order_book_imbalance([[True, 1.0]], [[2.0, 1.0]])
+        with self.assertRaises(QuantResearchError):
+            microstructure.glosten_milgrom(prob_informed=0.5, low_value=90, high_value=float("inf"))
+        with self.assertRaises(QuantResearchError):
+            microstructure.avellaneda_stoikov(100, 0.3, 0, float("inf"), 10, 1.0)
+        # Normal inputs remain finite and schedule-consistent.
+        ok = microstructure.almgren_chriss(shares=10000, daily_volume=100000, volatility=0.02, eta=0.0001,
+                                           gamma=0.000001, risk_aversion=1e6, horizon_days=1.0, slices=10)
+        self.assertTrue(all(math.isfinite(v) for v in ok["schedule_shares"]))
+        self.assertAlmostEqual(sum(ok["schedule_shares"]), 10000.0, places=6)
+
     def test_avellaneda_stoikov_inventory_skew(self):
         flat = microstructure.avellaneda_stoikov(100, 0.3, 0, 1.0, 10, 1.0)
         long = microstructure.avellaneda_stoikov(100, 0.3, 5, 1.0, 10, 1.0)

@@ -682,6 +682,7 @@ def submit_research_task(agent_id: str, brief: str, data: dict | list | None = N
                     skill_text.encode("utf-8")
                 ).hexdigest(),
                 "loaded_chars": len(bounded_text),
+                "loaded_content": bounded_text,
                 "status": "loaded_into_agent_context",
                 "model_usage_proven": False,
             })

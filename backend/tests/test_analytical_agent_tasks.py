@@ -172,6 +172,11 @@ class AnalyticalAgentTaskTests(unittest.TestCase):
         self.assertEqual(skill_runtime["status"], "loaded_into_shared_core_prompt")
         self.assertGreater(skill_runtime["loaded_skill_count"], 0)
         self.assertFalse(skill_runtime["model_usage_proven"])
+        skill_evidence = saved["result"]["skill_use_evidence"]
+        self.assertEqual(skill_evidence["status"], "not_reported")
+        self.assertFalse(skill_evidence["model_claimed"])
+        self.assertFalse(skill_evidence["deterministically_supported"])
+        self.assertFalse(skill_evidence["independently_reviewed"])
 
     def test_synchronous_submission_records_audit_lifecycle(self):
         from app.analytical_agent_tasks import list_task_audit_events
@@ -184,6 +189,7 @@ class AnalyticalAgentTaskTests(unittest.TestCase):
         self.assertEqual(events[0]["to_status"], "running")
         self.assertEqual(events[-1]["to_status"], result["status"])
         self.assertIn("skill_runtime", result["result"])
+        self.assertEqual(result["result"]["skill_use_evidence"]["status"], "not_reported")
 
     def test_manual_dispatch_records_selection_and_completion(self):
         from app.analytical_agent_tasks import (

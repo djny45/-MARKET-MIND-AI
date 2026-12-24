@@ -21,19 +21,28 @@ def _metadata(result: dict[str, Any], dataset: dict[str, Any] | None) -> dict[st
     ds = dataset or {}
     prov = ds.get("provenance") or {}
     period = ds.get("observation_period") or {}
+    instruments = result.get("instruments") if isinstance(result.get("instruments"), list) else []
+    first = instruments[0] if instruments and isinstance(instruments[0], dict) else {}
+    first_obs = first.get("observed") if isinstance(first.get("observed"), dict) else {}
+    first_period = first.get("historical_period") if isinstance(first.get("historical_period"), dict) else {}
+    first_prov = first.get("provenance") if isinstance(first.get("provenance"), dict) else {}
     return {
         "report_generated_at": datetime.now(timezone.utc).isoformat(),
         "model": result.get("method") or result.get("model") or "quant_research_workflow",
-        "model_version": result.get("model_version") or result.get("calibration_version") or MODEL_VERSION,
-        "dataset": ds.get("symbol") or result.get("instrument") or result.get("objective") or "caller_supplied",
-        "provider": prov.get("provider_source") or ds.get("source") or "caller_supplied",
-        "observation_period": {"start": period.get("start"), "end": period.get("end")},
-        "retrieval_timestamp": ds.get("retrieval_timestamp") or result.get("generated_at"),
+        "model_version": result.get("model_version") or result.get("calibration_version") or result.get("validation_version") or MODEL_VERSION,
+        "dataset": ds.get("symbol") or result.get("instrument") or result.get("symbol") or result.get("objective") or "caller_supplied",
+        "provider": prov.get("provider_source") or ds.get("source") or first.get("provider") or first_prov.get("provider") or "caller_supplied",
+        "observation_period": {
+            "start": period.get("start") or first_period.get("start") or first_prov.get("event_timestamp_start"),
+            "end": period.get("end") or first_period.get("end") or first_prov.get("event_timestamp_end"),
+        },
+        "retrieval_timestamp": ds.get("retrieval_timestamp") or first.get("retrieval_timestamp") or first_prov.get("retrieval_timestamp") or result.get("generated_at"),
         "data_classification": ds.get("data_classification")
             or result.get("data_classification")
             or result.get("data_status")
             or "CALLER_SUPPLIED",
         "boundary": result.get("boundary") or "educational_research_only_no_broker_no_order_execution",
+        "capacity_disclaimer": result.get("capacity_disclaimer"),
         "parameters": result.get("inputs") or {},
         "results": result,
         "assumptions_and_limitations": result.get("assumptions_and_uncertainty")
@@ -41,14 +50,32 @@ def _metadata(result: dict[str, Any], dataset: dict[str, Any] | None) -> dict[st
     }
 
 
-def _flatten(value: Any, prefix: str = "", out: list[tuple[str, str]] | None = None) -> list[tuple[str, str]]:
+_FLATTEN_MAX_DEPTH = 10
+_FLATTEN_MAX_LIST_ITEMS = 100
+_FLATTEN_MAX_ROWS = 10_000
+
+
+def _flatten(value: Any, prefix: str = "", out: list[tuple[str, str]] | None = None, depth: int = 0) -> list[tuple[str, str]]:
     out = out if out is not None else []
+    if len(out) >= _FLATTEN_MAX_ROWS:
+        return out
     if isinstance(value, dict):
+        if depth >= _FLATTEN_MAX_DEPTH:
+            out.append((prefix, "... [max depth]"))
+            return out
         for key, child in value.items():
-            _flatten(child, f"{prefix}.{key}" if prefix else str(key), out)
+            _flatten(child, f"{prefix}.{key}" if prefix else str(key), out, depth + 1)
     elif isinstance(value, list):
         if len(value) <= 20 and all(not isinstance(v, (dict, list)) for v in value):
             out.append((prefix, json.dumps(value, sort_keys=True, default=str)))
+        elif value and all(isinstance(v, dict) for v in value):
+            for index, item in enumerate(value[:_FLATTEN_MAX_LIST_ITEMS]):
+                _flatten(item, f"{prefix}[{index}]", out, depth + 1)
+            if len(value) > _FLATTEN_MAX_LIST_ITEMS:
+                out.append((prefix, f"[{len(value)} items; first {_FLATTEN_MAX_LIST_ITEMS} shown]"))
+        elif len(value) <= _FLATTEN_MAX_LIST_ITEMS:
+            for index, item in enumerate(value):
+                _flatten(item, f"{prefix}[{index}]", out, depth + 1)
         else:
             out.append((prefix, f"[{len(value)} items]"))
     elif value is not None:
@@ -169,7 +196,7 @@ def build_research_report(
         buffer = io.StringIO()
         writer = csv.writer(buffer)
         writer.writerow(["section", "key", "value"])
-        for section in ("dataset", "provider", "observation_period", "retrieval_timestamp", "model", "model_version", "data_classification", "boundary"):
+        for section in ("dataset", "provider", "observation_period", "retrieval_timestamp", "model", "model_version", "data_classification", "boundary", "capacity_disclaimer"):
             writer.writerow(["metadata", section, json.dumps(meta[section], default=str)])
         for key, value in _flatten(meta["parameters"], "parameters"):
             writer.writerow(["parameters", key, value])
@@ -187,6 +214,7 @@ def build_research_report(
         f"Retrieval timestamp: {meta['retrieval_timestamp']}",
         f"Data classification: {meta['data_classification']}",
         f"Boundary: {meta['boundary']}",
+        f"Capacity disclaimer: {meta['capacity_disclaimer']}",
         "",
         "PARAMETERS",
     ]

@@ -176,6 +176,44 @@ class CapacityCalibrationTests(unittest.TestCase):
         self.assertEqual(media, "application/pdf")
         self.assertTrue(pdf.startswith(b"%PDF-1.4"))
 
+    def test_export_preserves_universe_rows_and_metadata(self):
+        datasets = {"AAPL": _dataset(seed=7), "MSFT": _dataset(seed=19, symbol="MSFT")}
+        specs = [
+            {"symbol": "AAPL", "market_group": "us", "interval": "1d"},
+            {"symbol": "MSFT", "market_group": "us", "interval": "1d"},
+            {"symbol": "NOPE", "market_group": "us", "interval": "1d"},
+        ]
+        with patch.object(quant_data, "get_bars", side_effect=lambda sym, *a, **k: datasets[sym] if sym in datasets else {"bars": []}):
+            report = cc.calibrate_capacity_universe(specs, n_boot=100, seed=42)
+        payload, _, _ = build_research_report(report, fmt="json")
+        d = json.loads(payload)
+        self.assertEqual(d["provider"], "yahoo-us-equities")
+        self.assertEqual(d["dataset"], "multi_instrument_universe")
+        self.assertEqual(d["capacity_disclaimer"], cc.CAPACITY_DISCLAIMER)
+        self.assertTrue(d["observation_period"]["start"])
+        self.assertTrue(d["retrieval_timestamp"])
+        csv_payload, media, _ = build_research_report(report, fmt="csv")
+        self.assertEqual(media, "text/csv; charset=utf-8")
+        text = csv_payload.decode("utf-8")
+        self.assertIn("results.instruments[0].instrument,AAPL", text)
+        self.assertIn("results.instruments[1].instrument,MSFT", text)
+        self.assertIn("model_comparison", text)
+        self.assertIn("square_root_impact", text)
+        self.assertIn(cc.CAPACITY_DISCLAIMER, text)
+        pdf, _, _ = build_research_report(report, fmt="pdf")
+        pdf_text = pdf.decode("latin-1")
+        self.assertIn("instruments[0].instrument: AAPL", pdf_text)
+        self.assertIn("Capacity disclaimer:", pdf_text)
+
+    def test_flatten_recurses_and_bounds_lists(self):
+        from app.quant_research.exports import _flatten
+        rows = _flatten({"items": [{"a": 1}, {"a": 2}]}, "results")
+        self.assertIn(("results.items[0].a", "1"), rows)
+        self.assertIn(("results.items[1].a", "2"), rows)
+        big = _flatten({"items": [{"a": i} for i in range(250)]}, "results")
+        self.assertTrue(any("250 items" in v for _, v in big))
+        self.assertLessEqual(len(big), 102)
+
 
 class CoefficientCalibrationTests(unittest.TestCase):
     def _execution_prints(self, *, true_k=1.7, n=60, seed=3):

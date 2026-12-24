@@ -247,3 +247,9 @@ blocks `VALIDATED` status when the estimators diverge by more than a factor
 of 1.5; each capacity report includes a per-model comparison (evidence class,
 validation/coefficient status, sample sizes, error metrics or explicit
 `UNAVAILABLE` reasons).
+
+Report exports (`quant_research/exports.py`) preserve universe detail in
+CSV/PDF: per-instrument rows are flattened with indexed keys, provider,
+observation period, retrieval timestamp and capacity disclaimer are derived
+from the first instrument when no dataset is supplied, and flattening is
+depth/list/row bounded.

@@ -21,7 +21,22 @@ def _sim_config(steps: int, paths: int, seed: int | None, *, parts: tuple[Any, .
     return steps, paths, seed
 
 
+def _require_finite(name: str, value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise QuantResearchError(f"{name} must be finite")
+    return float(value)
+
+
+def _require_horizon(horizon: Any) -> float:
+    horizon = _require_finite("horizon", horizon)
+    if not 0 < horizon <= 100:
+        raise QuantResearchError("horizon must be finite and between 0 and 100 years")
+    return horizon
+
+
 def _summary(paths: np.ndarray, dt: float) -> dict[str, Any]:
+    if not np.all(np.isfinite(paths)):
+        raise QuantResearchError("simulation overflowed to non-finite values for supplied parameters")
     changes = np.diff(paths, axis=1)
     return {
         "mean_terminal": float(np.mean(paths[:, -1])),
@@ -44,8 +59,12 @@ def brownian_motion(
     seed: int | None = None,
 ) -> dict[str, Any]:
     steps, paths, seed = _sim_config(steps, paths, seed, parts=("bm", initial, drift, volatility, horizon))
-    if not isinstance(volatility, (int, float)) or volatility < 0:
-        raise QuantResearchError("volatility must be non-negative")
+    initial = _require_finite("initial", initial)
+    drift = _require_finite("drift", drift)
+    volatility = _require_finite("volatility", volatility)
+    horizon = _require_horizon(horizon)
+    if abs(initial) > 1e15 or abs(drift) > 1e4 or volatility < 0 or volatility > 1e4:
+        raise QuantResearchError("volatility must be between 0 and 10000; drift/initial out of supported range")
     dt = horizon / steps
     rng = np.random.default_rng(seed)
     increments = drift * dt + volatility * math.sqrt(dt) * rng.standard_normal((paths, steps))
@@ -69,10 +88,16 @@ def geometric_brownian_motion(
     seed: int | None = None,
 ) -> dict[str, Any]:
     steps, paths, seed = _sim_config(steps, paths, seed, parts=("gbm", initial, drift, volatility, horizon))
-    if not isinstance(initial, (int, float)) or initial <= 0:
-        raise QuantResearchError("initial must be positive")
-    if not isinstance(volatility, (int, float)) or volatility < 0:
-        raise QuantResearchError("volatility must be non-negative")
+    initial = _require_finite("initial", initial)
+    drift = _require_finite("drift", drift)
+    volatility = _require_finite("volatility", volatility)
+    horizon = _require_horizon(horizon)
+    if initial <= 0 or initial > 1e15:
+        raise QuantResearchError("initial must be positive and at most 1e15")
+    if volatility < 0 or volatility > 1e4 or abs(drift) > 1e4:
+        raise QuantResearchError("volatility must be between 0 and 10000; drift out of supported range")
+    if drift * horizon > 700:
+        raise QuantResearchError("drift*horizon exceeds supported range (theoretical mean overflow)")
     dt = horizon / steps
     rng = np.random.default_rng(seed)
     log_inc = (drift - 0.5 * volatility ** 2) * dt + volatility * math.sqrt(dt) * rng.standard_normal((paths, steps))
@@ -100,10 +125,15 @@ def ornstein_uhlenbeck_process(
     seed: int | None = None,
 ) -> dict[str, Any]:
     steps, paths, seed = _sim_config(steps, paths, seed, parts=("ou", initial, kappa, theta, sigma, horizon))
-    if not isinstance(kappa, (int, float)) or kappa <= 0:
-        raise QuantResearchError("kappa must be positive")
-    if not isinstance(sigma, (int, float)) or sigma < 0:
-        raise QuantResearchError("sigma must be non-negative")
+    initial = _require_finite("initial", initial)
+    kappa = _require_finite("kappa", kappa)
+    theta = _require_finite("theta", theta)
+    sigma = _require_finite("sigma", sigma)
+    horizon = _require_horizon(horizon)
+    if not 1e-6 <= kappa <= 1e6:
+        raise QuantResearchError("kappa must be between 1e-6 and 1e6")
+    if sigma < 0 or sigma > 1e4 or abs(initial) > 1e15 or abs(theta) > 1e15:
+        raise QuantResearchError("sigma must be between 0 and 10000; initial/theta out of supported range")
     dt = horizon / steps
     decay = math.exp(-kappa * dt)
     noise_scale = sigma * math.sqrt((1.0 - decay ** 2) / (2.0 * kappa))
@@ -134,9 +164,13 @@ def cox_ingersoll_ross_process(
     seed: int | None = None,
 ) -> dict[str, Any]:
     steps, paths, seed = _sim_config(steps, paths, seed, parts=("cir", initial, kappa, theta, sigma, horizon))
+    horizon = _require_horizon(horizon)
     for name, value in (("initial", initial), ("kappa", kappa), ("theta", theta), ("sigma", sigma)):
-        if not isinstance(value, (int, float)) or value <= 0:
+        _require_finite(name, value)
+        if value <= 0:
             raise QuantResearchError(f"{name} must be positive")
+    if initial > 1e6 or theta > 1e6 or not 1e-6 <= kappa <= 1e6 or not 1e-6 <= sigma <= 1e4:
+        raise QuantResearchError("CIR parameters out of supported range (initial/theta<=1e6, 1e-6<=kappa<=1e6, 1e-6<=sigma<=10000)")
     dt = horizon / steps
     decay = math.exp(-kappa * dt)
     rng = np.random.default_rng(seed)
@@ -181,10 +215,20 @@ def heston_model(
     seed: int | None = None,
 ) -> dict[str, Any]:
     steps, paths, seed = _sim_config(steps, paths, seed, parts=("heston", initial, v0, kappa, theta, vol_of_vol, rho))
-    if not isinstance(initial, (int, float)) or initial <= 0 or not isinstance(v0, (int, float)) or v0 <= 0:
-        raise QuantResearchError("initial and v0 must be positive")
-    if not isinstance(rho, (int, float)) or not -1 < rho < 1 or not isinstance(vol_of_vol, (int, float)) or vol_of_vol <= 0:
-        raise QuantResearchError("rho must be in (-1, 1) and vol_of_vol positive")
+    initial = _require_finite("initial", initial)
+    v0 = _require_finite("v0", v0)
+    kappa = _require_finite("kappa", kappa)
+    theta = _require_finite("theta", theta)
+    vol_of_vol = _require_finite("vol_of_vol", vol_of_vol)
+    rho = _require_finite("rho", rho)
+    drift = _require_finite("drift", drift)
+    horizon = _require_horizon(horizon)
+    if initial <= 0 or initial > 1e15 or v0 <= 0 or v0 > 100:
+        raise QuantResearchError("initial and v0 must be positive and within supported bounds")
+    if not -1 < rho < 1 or not 0 < vol_of_vol <= 1e4:
+        raise QuantResearchError("rho must be in (-1, 1) and vol_of_vol positive and at most 10000")
+    if not 0 < kappa <= 1e6 or not 0 <= theta <= 100:
+        raise QuantResearchError("kappa/theta out of supported range")
     dt = horizon / steps
     rng = np.random.default_rng(seed)
     s = np.full(paths, float(initial))
@@ -220,10 +264,19 @@ def merton_jump_diffusion(
     seed: int | None = None,
 ) -> dict[str, Any]:
     steps, paths, seed = _sim_config(steps, paths, seed, parts=("merton", initial, drift, volatility, jump_intensity, jump_mean, jump_std))
-    if not isinstance(initial, (int, float)) or initial <= 0 or not isinstance(volatility, (int, float)) or volatility < 0:
-        raise QuantResearchError("initial must be positive and volatility non-negative")
-    if not isinstance(jump_intensity, (int, float)) or jump_intensity < 0 or not isinstance(jump_std, (int, float)) or jump_std < 0:
-        raise QuantResearchError("jump_intensity and jump_std must be non-negative")
+    initial = _require_finite("initial", initial)
+    drift = _require_finite("drift", drift)
+    volatility = _require_finite("volatility", volatility)
+    jump_intensity = _require_finite("jump_intensity", jump_intensity)
+    jump_mean = _require_finite("jump_mean", jump_mean)
+    jump_std = _require_finite("jump_std", jump_std)
+    horizon = _require_horizon(horizon)
+    if initial <= 0 or initial > 1e15 or volatility < 0 or volatility > 1e4:
+        raise QuantResearchError("initial must be positive and volatility between 0 and 10000")
+    if jump_intensity < 0 or jump_intensity > 1e4 or jump_std < 0 or jump_std > 10 or not -100 <= jump_mean <= 100:
+        raise QuantResearchError("jump_intensity/jump_std/jump_mean out of supported range")
+    if jump_mean + 0.5 * jump_std ** 2 > 700 or drift * horizon > 700:
+        raise QuantResearchError("merton jump/drift parameters exceed supported range (compensation overflow)")
     dt = horizon / steps
     rng = np.random.default_rng(seed)
     compensation = jump_intensity * (math.exp(jump_mean + 0.5 * jump_std ** 2) - 1.0)

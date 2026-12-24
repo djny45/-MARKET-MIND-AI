@@ -171,6 +171,32 @@ class OptionsTests(unittest.TestCase):
             stat_arb.ou_mean_reversion([100.0] * 50)
         with self.assertRaises(QuantResearchError):
             stat_arb.ou_mean_reversion([100.0 + i for i in range(50)], dt=float("inf"))
+        # Stochastic simulators: bool/non-finite/out-of-range parameters fail
+        # closed with QuantResearchError (never OverflowError/warnings/inf paths).
+        with self.assertRaises(QuantResearchError):
+            stochastic.geometric_brownian_motion(drift=1e308, steps=20, paths=5, seed=1)
+        with self.assertRaises(QuantResearchError):
+            stochastic.geometric_brownian_motion(volatility=float("nan"), steps=20, paths=5, seed=1)
+        with self.assertRaises(QuantResearchError):
+            stochastic.geometric_brownian_motion(drift=True, steps=20, paths=5, seed=1)
+        with self.assertRaises(QuantResearchError):
+            stochastic.geometric_brownian_motion(horizon=float("inf"), steps=20, paths=5, seed=1)
+        with self.assertRaises(QuantResearchError):
+            stochastic.brownian_motion(horizon=-1, steps=20, paths=5, seed=1)
+        with self.assertRaises(QuantResearchError):
+            stochastic.ornstein_uhlenbeck_process(kappa=float("inf"), steps=20, paths=5, seed=1)
+        with self.assertRaises(QuantResearchError):
+            stochastic.ornstein_uhlenbeck_process(theta=1e308, steps=20, paths=5, seed=1)
+        with self.assertRaises(QuantResearchError):
+            stochastic.cox_ingersoll_ross_process(sigma=1e308, steps=20, paths=5, seed=1)
+        with self.assertRaises(QuantResearchError):
+            stochastic.heston_model(vol_of_vol=1e308, steps=20, paths=5, seed=1)
+        with self.assertRaises(QuantResearchError):
+            stochastic.merton_jump_diffusion(jump_intensity=float("inf"), steps=20, paths=5, seed=1)
+        with self.assertRaises(QuantResearchError):
+            stochastic.merton_jump_diffusion(jump_mean=1e308, steps=20, paths=5, seed=1)
+        ok = stochastic.geometric_brownian_motion(steps=50, paths=10, seed=3)
+        self.assertTrue(all(math.isfinite(v) for v in ok["final_sample"]))
 
     def test_delta_hedging_pnl_and_reproducibility(self):
         a = options.delta_hedging_research(100, 100, 0.5, 0.03, 0.2, 0.35, hedges_per_year=12, paths=60, seed=99)

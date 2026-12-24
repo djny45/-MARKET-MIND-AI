@@ -277,6 +277,10 @@ reached a ZeroDivisionError in OU half-life) and rejects zero-variance series
 for OU/CIR AR(1) fits; turnover sizing rejects bool/non-finite parameters and
 bounds capacity at 1e12; Johansen rejects zero-variance price columns and
 non-boolean detrend instead of reporting degenerate rank statistics.
+Stochastic simulators (Brownian/GBM/OU/CIR/Heston/Merton) validate finite,
+non-bool, bounded parameters and horizons, guard GBM/Merton exponential
+overflow explicitly, and fail closed if a simulation ever produces
+non-finite paths instead of returning infinities.
 
 Opt-in trade-level Kyle's lambda uses genuine Binance public aggTrades
 prints (`binance_aggtrades` in `public_data_backups.py`, keyless, rate-limited,

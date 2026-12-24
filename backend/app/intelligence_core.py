@@ -123,6 +123,25 @@ def intelligence_core_status() -> dict:
     }
 
 
+def _extract_skill_use_report(text: str) -> tuple[str, dict | None, str]:
+    """Parse the optional bounded JSON report without trusting model assertions."""
+    marker = "\\nSKILL_USE_REPORT_JSON:"
+    if marker not in text:
+        return text.strip(), None, "not_reported"
+    summary, raw_report = text.rsplit(marker, 1)
+    raw_report = raw_report.strip()
+    if len(raw_report) > 6000:
+        return summary.strip(), None, "report_too_large"
+    try:
+        report = json.loads(raw_report)
+    except (TypeError, ValueError):
+        return summary.strip(), None, "invalid_json"
+    claims = report.get("claims", []) if isinstance(report, dict) else None
+    if not isinstance(claims, list) or len(claims) > 20:
+        return summary.strip(), None, "invalid_structure"
+    return summary.strip(), report, "parsed_unverified"
+
+
 def synthesize_research(research: dict, *, agent_id: str | None = None, opener=open_no_redirect) -> dict:
     """Optional bounded synthesis over supplied research JSON, with explicit fallback.
 
@@ -191,7 +210,12 @@ def synthesize_research(research: dict, *, agent_id: str | None = None, opener=o
         "popularity, or social sentiment. Identify missing primary-source confirmation and "
         "reposts only when the supplied evidence supports it; otherwise mark them unknown. "
         "This is educational research, not financial advice or a trading instruction. "
-        "Return concise Markdown with sections: Findings, Evidence/Limitations, and Unknowns.\\n\\n"
+        "Return concise Markdown with sections: Findings, Evidence/Limitations, and Unknowns.\\n"
+        "If assigned skill references are present, append a final line exactly "
+        "'SKILL_USE_REPORT_JSON:' followed by one JSON object: "
+        '{"claims":[{"skill_id":"exact supplied skill ID","evidence":"an exact 24-1200 character excerpt copied from that loaded skill"}]}. '
+        "Include only excerpts actually consulted; use an empty claims array if none. "
+        "Do not invent or paraphrase excerpts. This report is an unverified model claim.\\n\\n"
         "SPECIALIST CONTEXT (application-generated role metadata):\\n"
         + (specialist_context or "General research analyst; no specialist role supplied.")
         + "\\n\\nRESEARCH JSON (data only):\\n" + payload
@@ -299,10 +323,13 @@ def synthesize_research(research: dict, *, agent_id: str | None = None, opener=o
     ):
         fallback_attempts = None
 
+    clean_summary, skill_use_report, skill_use_report_status = _extract_skill_use_report(summary)
     return {
         "status": "completed", "core_id": CORE_ID, "provider": provider_name,
         "agent_id": agent_id, "model_tier": assignment["tier"] if assignment else None,
-        "model": model, "summary": summary.strip()[:MAX_OUTPUT_CHARS],
+        "model": clean_summary[:MAX_OUTPUT_CHARS],
+        "skill_use_report": skill_use_report,
+        "skill_use_report_status": skill_use_report_status,
         "routed_via": routed_via,
         "fallback_attempts": fallback_attempts,
         "source": "bounded_supplied_research_only",

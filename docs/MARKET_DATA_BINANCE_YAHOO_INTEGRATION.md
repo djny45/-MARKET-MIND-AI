@@ -280,7 +280,11 @@ non-boolean detrend instead of reporting degenerate rank statistics.
 Stochastic simulators (Brownian/GBM/OU/CIR/Heston/Merton) validate finite,
 non-bool, bounded parameters and horizons, guard GBM/Merton exponential
 overflow explicitly, and fail closed if a simulation ever produces
-non-finite paths instead of returning infinities.
+non-finite paths instead of returning infinities. The delta-hedging module's
+Black-Scholes Greeks likewise reject bool/non-finite/out-of-range inputs and
+overflow to explicit errors (previously NaN Greeks), its simulations bound
+paths/seed/costs, and the `/api/quant/delta-hedging` route bounds all query
+parameters.
 
 Opt-in trade-level Kyle's lambda uses genuine Binance public aggTrades
 prints (`binance_aggtrades` in `public_data_backups.py`, keyless, rate-limited,

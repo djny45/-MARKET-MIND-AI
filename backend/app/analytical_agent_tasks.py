@@ -6,6 +6,7 @@ scheduler or continuously running autonomous agent.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -21,6 +22,13 @@ from .workers import list_workers
 from .intelligence_core import synthesize_research
 from .worker_memory import recall_memory
 from .research_quality_eval import evaluate_research_draft
+from .skill_use_evidence import validate_skill_use_evidence
+
+def _skill_use_evidence_result(skill_load_events: list[dict], synthesis: dict) -> dict:
+    """Validate a model report against the exact bounded skill text loaded for inference."""
+    loaded = [{"skill_id": item["skill_id"], "content": item["loaded_content"]} for item in skill_load_events]
+    report = synthesis.get("skill_use_report") if isinstance(synthesis, dict) else None
+    return validate_skill_use_evidence(loaded_skills=loaded, model_report=report)
 
 MAX_TASK_INPUT_CHARS = 10000
 MAX_TASK_EXECUTION_ATTEMPTS = 3
@@ -420,6 +428,7 @@ def execute_queued_research_task(task_id: str) -> bool:
                     skill_text.encode("utf-8")
                 ).hexdigest(),
                 "loaded_chars": len(bounded_text),
+                "loaded_content": bounded_text,
                 "status": "loaded_into_agent_context",
                 "model_usage_proven": False,
             })
@@ -456,6 +465,7 @@ def execute_queued_research_task(task_id: str) -> bool:
                     detail=skill_event,
                 )
         synthesis = synthesize_research(payload, agent_id=agent_id)
+        skill_use_evidence = _skill_use_evidence_result(skill_load_events, synthesis)
         task_data = task_input.get("data")
         evaluation = None
         evaluation_status = "not_requested_or_missing_structured_claims"
@@ -485,7 +495,8 @@ def execute_queued_research_task(task_id: str) -> bool:
         # successfully finalizes the task with its current execution token.
         learning_candidate = {"status": "not_created"}
         result = {"agent_id": agent_id, "brain_context_sha256": row["brain_context_sha256"],
-                  "skill_runtime": payload.get("skill_runtime", {}),
+                  "skill_runtime": {**payload.get("skill_runtime", {}), "skills": [{key: value for key, value in item.items() if key != "loaded_content"} for item in skill_load_events]},
+                  "skill_use_evidence": skill_use_evidence,
                   "research_learning_candidate": learning_candidate,
                   "brief": task_input["brief"], "input_data_received": task_input["data"] is not None,
                   "shared_core_result": synthesis,
@@ -705,13 +716,15 @@ def submit_research_task(agent_id: str, brief: str, data: dict | list | None = N
                 _record_event(db, task_id, agent_id, "skill_loaded_into_prompt",
                               detail=skill_event)
         synthesis = synthesize_research(research_payload, agent_id=agent_id)
+        skill_use_evidence = _skill_use_evidence_result(skill_load_events, synthesis)
         result = {
             "agent_id": agent_id,
             "brain_context_sha256": brain["brain_context_sha256"],
             "brief": brief.strip(),
             "input_data_received": data is not None,
             "shared_core_result": synthesis,
-            "skill_runtime": research_payload["skill_runtime"],
+            "skill_runtime": {**research_payload["skill_runtime"], "skills": [{key: value for key, value in item.items() if key != "loaded_content"} for item in skill_load_events]},
+            "skill_use_evidence": skill_use_evidence,
             "result_mode": "shared_core_synthesis" if synthesis.get("status") == "completed" else "provider_unavailable_or_not_configured",
             "research_boundary": "supplied_data_only_no_live_market_fetch",
         }

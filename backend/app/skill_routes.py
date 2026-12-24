@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException
 
 from .skill_catalog import list_skills, load_skill
 from .skill_integrity import full_integrity_report
+from .skill_runtime_audit import skill_runtime_audit
 
 router = APIRouter()
 
@@ -30,6 +31,12 @@ def skills() -> dict[str, Any]:
 def skill_integrity_report() -> dict[str, Any]:
     """Read-only catalog/reference/worker integrity report."""
     return full_integrity_report()
+
+
+@router.get("/api/skills/runtime-audit")
+def skill_runtime_audit_report() -> dict[str, Any]:
+    """Read-only worker assignment/loadability audit; execution is not inferred."""
+    return skill_runtime_audit()
 
 
 @router.get("/api/skills/{skill_id}")

@@ -36,7 +36,7 @@ from contextlib import asynccontextmanager
 from .workflow import execute_workflow
 from .workers import list_workers
 from .worker_runtime import worker_runtime_status
-from .worker_memory import append_memory, read_memory, recall_memory, review_learning_candidate, list_learning_candidates, recall_approved_learning_candidates, review_improvement_proposal, list_improvement_proposals
+from .worker_memory import append_memory, read_memory, recall_memory, review_learning_candidate, list_learning_candidates, recall_approved_learning_candidates, review_improvement_proposal, list_improvement_proposals, review_skill_use_evidence, list_skill_use_evidence_reviews
 from .staging_experiments import create_staging_experiment, run_staging_benchmark, list_staging_experiments, summarize_staging_experiments, summarize_repeatability, summarize_staging_provenance, summarize_research_quality_dashboard
 from .learning_feedback import evaluate_learning_feedback
 from .worker_registry import evaluate_registry, registry_manifest
@@ -435,6 +435,13 @@ class WorkerMemoryRequest(BaseModel):
  source_refs: list[str] = Field(default_factory=list, max_length=20)
  quality_status: Literal["verified_by_importer", "partial", "unverified", "synthetic"] = "unverified"
 
+
+
+class SkillUseEvidenceReviewRequest(BaseModel):
+ decision: Literal["accepted", "rejected", "needs_revision"]
+ rubric_version: str = Field(default="skill-use-review-v1", min_length=1, max_length=80)
+ evidence_refs: list[str] = Field(min_length=1, max_length=20)
+ rationale: str = Field(default="", max_length=2000)
 
 
 class WorkerMemoryCandidateReviewRequest(BaseModel):
@@ -1780,6 +1787,58 @@ def review_worker_learning_candidate(worker_id: str, memory_id: str, request: Wo
   )
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+@app.post("/api/workers/{worker_id}/tasks/{task_id}/skill-use-review")
+def review_worker_task_skill_use(worker_id: str, task_id: str, request: SkillUseEvidenceReviewRequest,
+                                 authorization: Any = Depends(require_user_role("operator"))):
+ """Record an operator review against the skill-use evidence from a completed task."""
+ task = get_research_task(task_id)
+ if task is None or task.get("worker_id") != worker_id:
+  raise HTTPException(status_code=404, detail="Research task was not found for this worker")
+ if task.get("status") != "completed":
+  raise HTTPException(status_code=409, detail="Only completed research tasks can be reviewed")
+ result = task.get("result") if isinstance(task.get("result"), dict) else {}
+ evidence = result.get("skill_use_evidence")
+ if not isinstance(evidence, dict):
+  raise HTTPException(status_code=409, detail="Task has no skill-use evidence record")
+ # Persist only bounded metadata and claim references; do not copy loaded skill text.
+ claims = evidence.get("claims", []) if isinstance(evidence.get("claims"), list) else []
+ evidence_record = append_memory(
+  worker_id, "validation_result",
+  {
+   "record_type": "skill_use_evidence_record",
+   "task_id": task_id,
+   "status": evidence.get("status", "unknown"),
+   "report_parse_status": evidence.get("report_parse_status", "unknown"),
+   "validated_claim_count": int(evidence.get("validated_claim_count", 0) or 0),
+   "rejected_claim_count": int(evidence.get("rejected_claim_count", 0) or 0),
+   "claim_skill_ids": [item.get("skill_id") for item in claims
+                       if isinstance(item, dict) and isinstance(item.get("skill_id"), str)][:20],
+   "independently_reviewed": False,
+  },
+  [f"research_task:{task_id}"], "partial",
+ )
+ actor = current_actor()
+ reviewer_label = safe_actor(actor).get("username", "local-operator")
+ try:
+  review = review_skill_use_evidence(
+   worker_id, evidence_record["memory_id"], request.decision, reviewer_label,
+   request.rubric_version, request.evidence_refs, request.rationale,
+  )
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ return {"evidence_record": evidence_record, "review": review}
+
+
+@app.get("/api/workers/{worker_id}/skill-use-evidence/{evidence_memory_id}/reviews")
+def get_worker_skill_use_reviews(worker_id: str, evidence_memory_id: str, limit: int = 50,
+                                 authorization: Any = Depends(require_user_role("operator"))):
+ """List append-only review records for a skill-use evidence record."""
+ try:
+  return list_skill_use_evidence_reviews(worker_id, evidence_memory_id, limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
 
 @app.post("/api/workers/{worker_id}/github-repository-discovery")
 def discover_worker_github_repositories(worker_id: str, request: GitHubRepositoryDiscoveryRequest):

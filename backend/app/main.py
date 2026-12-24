@@ -59,6 +59,7 @@ from .n8n_reviewer_security import REVIEWER_BEARER, ReviewerPrincipal, authentic
 from .open_source_intake import build_source_candidate
 from .open_source_license_review import build_license_review_checklist
 from .github_research_discovery import discover_github_repositories
+from .github_repository_inventory import inventory_pinned_repository
 from .github_pinned_extraction import fetch_pinned_text_candidate
 from .github_license_evidence import fetch_pinned_license_evidence
 from .github_research_chunking import chunk_research_text
@@ -1788,6 +1789,28 @@ def discover_worker_github_repositories(worker_id: str, request: GitHubRepositor
    "unverified",
   )
   return {"discovery": result, "memory_record": memory_record}
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ except RuntimeError as exc:
+  raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/workers/{worker_id}/inventory-pinned-github-repository")
+def inventory_worker_pinned_github_repository(
+ worker_id: str, repository_url: str, commit_sha: str, max_entries: int = 2000,
+):
+ """Inventory a pinned GitHub tree and identify dependency manifests, metadata only."""
+ try:
+  result = inventory_pinned_repository(
+   repository_url=repository_url, commit_sha=commit_sha, max_entries=max_entries,
+  )
+  memory_record = append_memory(
+   worker_id, "observation",
+   {"record_type": "github_repository_inventory", **result},
+   [f"repository_inventory:{result['repository_url']}@{result['commit_sha']}"],
+   "unverified",
+  )
+  return {"inventory": result, "memory_record": memory_record}
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
  except RuntimeError as exc:

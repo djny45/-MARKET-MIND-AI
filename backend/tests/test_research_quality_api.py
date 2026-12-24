@@ -302,5 +302,64 @@ class ResearchQualityApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
 
 
+    def test_skill_use_review_endpoint_persists_bounded_evidence_and_review(self):
+        import os
+        import tempfile
+        from unittest.mock import patch
+        from app.main import SkillUseEvidenceReviewRequest, review_worker_task_skill_use, get_worker_skill_use_reviews
+        task = {
+            "task_id": "task-skill-review", "worker_id": "worker_018", "status": "completed",
+            "result": {"skill_use_evidence": {
+                "status": "deterministically_supported", "report_parse_status": "parsed_unverified",
+                "validated_claim_count": 1, "rejected_claim_count": 0,
+                "claims": [{"skill_id": "risk-management", "evidence": "do not persist this raw excerpt"}],
+            }},
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.dict(os.environ, {"MARKET_MIND_DB": os.path.join(temp, "review.sqlite")}), \
+                 patch("app.main.get_research_task", return_value=task):
+                request = SkillUseEvidenceReviewRequest(
+                    decision="needs_revision", evidence_refs=["task:task-skill-review", "claim:0"],
+                    rationale="Semantic review still required",
+                )
+                result = review_worker_task_skill_use("worker_018", "task-skill-review", request, None)
+                stored = result["evidence_record"]["content"]
+                self.assertEqual(stored["record_type"], "skill_use_evidence_record")
+                self.assertEqual(stored["claim_skill_ids"], ["risk-management"])
+                self.assertNotIn("do not persist this raw excerpt", str(stored))
+                self.assertEqual(result["review"]["content"]["decision"], "needs_revision")
+                second = review_worker_task_skill_use(
+                    "worker_018", "task-skill-review",
+                    SkillUseEvidenceReviewRequest(
+                        decision="accepted", evidence_refs=["task:task-skill-review", "claim:0"],
+                    ), None,
+                )
+                self.assertEqual(second["evidence_record"]["memory_id"], result["evidence_record"]["memory_id"])
+                listing = get_worker_skill_use_reviews(
+                    "worker_018", result["evidence_record"]["memory_id"], 50, None,
+                )
+                self.assertEqual(listing["count"], 2)
+                self.assertEqual(listing["latest_decision"], "accepted")
+                self.assertFalse(listing["reviews"][0]["reviewer_identity_authenticated"])
+
+    def test_skill_use_review_endpoint_rejects_noncompleted_or_missing_task_evidence(self):
+        from fastapi import HTTPException
+        from unittest.mock import patch
+        from app.main import SkillUseEvidenceReviewRequest, review_worker_task_skill_use
+        request = SkillUseEvidenceReviewRequest(
+            decision="accepted", evidence_refs=["task:task-pending"],
+        )
+        with patch("app.main.get_research_task", return_value=None):
+            with self.assertRaises(HTTPException) as missing:
+                review_worker_task_skill_use("worker_018", "task-pending", request, None)
+            self.assertEqual(missing.exception.status_code, 404)
+        with patch("app.main.get_research_task", return_value={
+            "worker_id": "worker_018", "status": "queued", "result": {},
+        }):
+            with self.assertRaises(HTTPException) as pending:
+                review_worker_task_skill_use("worker_018", "task-pending", request, None)
+            self.assertEqual(pending.exception.status_code, 409)
+
+
 if __name__ == "__main__":
     unittest.main()

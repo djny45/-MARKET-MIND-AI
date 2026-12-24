@@ -73,3 +73,72 @@ def workers(department: str | None = None, limit: int = 550):
     if department:
         items = [w for w in items if w["department"] == department]
     return {"count": len(items[:max(1, min(limit, 550))]), "workers": items[:max(1, min(limit, 550))]}
+
+@router.get("/api/agent-governance/overview")
+def agent_governance_overview():
+    """Read-only chief-supervisor view of the specialist-agent fleet."""
+    from collections import Counter
+    from .analytical_agent_runtime import runtime_manifest
+    from .analytical_agent_tasks import (
+        agent_research_quality_performance,
+        agent_supervisor_recommendations,
+        agent_task_performance,
+    )
+
+    profiles = list_workers()
+    departments = Counter(
+        worker.get("department", "unknown") for worker in profiles
+    )
+    task_metrics = agent_task_performance(limit=550)
+    quality_metrics = agent_research_quality_performance(limit=550)
+    recommendations = agent_supervisor_recommendations(limit=550)
+
+    task_agents = task_metrics.get("agents", {})
+    quality_agents = quality_metrics.get("agents", {})
+    observed_ids = set(task_agents) | set(quality_agents)
+    return {
+        "organization": {
+            "chief_supervisor": "central_governance",
+            "worker_profile_count": len(profiles),
+            "department_count": len(departments),
+            "departments": [
+                {"department": name, "worker_count": count}
+                for name, count in sorted(departments.items())
+            ],
+        },
+        "fleet_observability": {
+            "agents_with_task_or_quality_records": len(observed_ids),
+            "agents_without_performance_records": max(0, len(profiles) - len(observed_ids)),
+            "task_metrics": task_metrics,
+            "quality_metrics": quality_metrics,
+        },
+        "supervisor_review": recommendations,
+        "self_improvement": {
+            "runtime_manifest": runtime_manifest(),
+            "capabilities": {
+                "self_observation": "partial_existing_task_and_memory_records",
+                "self_evaluation": "partial_advisory_metrics_only",
+                "self_learning": "reviewed_feedback_and_memory_scaffolding",
+                "self_improvement": "proposal_validation_only",
+                "self_updating": "not_enabled_approval_and_rollback_pipeline_missing",
+            },
+            "autonomous_model_weight_training": False,
+            "production_self_update": False,
+        },
+        "governance_enforcement": {
+            "implemented": False,
+            "agent_permission_changes": False,
+            "automatic_restriction": False,
+            "reason": (
+                "This endpoint is an observational dashboard API. Existing "
+                "supervisor recommendations are advisory and do not change "
+                "dispatch eligibility or tool permissions."
+            ),
+        },
+        "execution_boundary": {
+            "research_only": True,
+            "paper_trading": False,
+            "broker_execution": False,
+        },
+    }
+

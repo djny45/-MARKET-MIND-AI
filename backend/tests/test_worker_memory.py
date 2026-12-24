@@ -211,5 +211,56 @@ class WorkerMemoryTests(unittest.TestCase):
             read_memory("worker_001", limit=0)
 
 
+    def test_skill_use_evidence_review_is_append_only_and_tracks_rubric(self):
+        from app.worker_memory import review_skill_use_evidence, list_skill_use_evidence_reviews
+        evidence = append_memory(
+            "worker_001", "validation_result",
+            {"record_type": "skill_use_evidence_record", "task_id": "task-skill-1",
+             "status": "deterministically_supported"},
+            ["research_task:task-skill-1"], "partial",
+        )
+        first = review_skill_use_evidence(
+            "worker_001", evidence["memory_id"], "needs_revision", "reviewer-a",
+            "skill-use-review-v1", ["task:task-skill-1", "claim:0"], "Need semantic assessment",
+        )
+        second = review_skill_use_evidence(
+            "worker_001", evidence["memory_id"], "accepted", "reviewer-b",
+            "skill-use-review-v1", ["task:task-skill-1", "claim:0"], "Reviewed against rubric",
+        )
+        result = list_skill_use_evidence_reviews("worker_001", evidence["memory_id"])
+        self.assertEqual(result["count"], 2)
+        self.assertEqual(result["latest_decision"], "accepted")
+        self.assertEqual(result["reviews"][-1]["memory_id"], second["memory_id"])
+        self.assertFalse(result["reviews"][-1]["reviewer_identity_authenticated"])
+        records = read_memory("worker_001", "validation_result")["memory"]
+        self.assertEqual(len(records), 3)
+        original = next(item for item in records if item["memory_id"] == evidence["memory_id"])
+        self.assertEqual(original["content"]["status"], "deterministically_supported")
+        self.assertEqual(first["content"]["review_boundary"],
+                         "review_record_only_no_skill_activation_no_model_training_no_deployment")
+
+    def test_skill_use_evidence_review_rejects_wrong_scope_and_bad_inputs(self):
+        from app.worker_memory import review_skill_use_evidence, list_skill_use_evidence_reviews
+        evidence = append_memory(
+            "worker_001", "validation_result",
+            {"record_type": "skill_use_evidence_record"},
+        )
+        ordinary = append_memory("worker_001", "observation", {"note": "not evidence"})
+        with self.assertRaises(ValueError):
+            review_skill_use_evidence("worker_002", evidence["memory_id"], "accepted",
+                                     "reviewer", "skill-use-review-v1", ["task:1"])
+        with self.assertRaises(ValueError):
+            review_skill_use_evidence("worker_001", ordinary["memory_id"], "accepted",
+                                     "reviewer", "skill-use-review-v1", ["task:1"])
+        with self.assertRaises(ValueError):
+            review_skill_use_evidence("worker_001", evidence["memory_id"], "accepted",
+                                     "reviewer", "unknown-rubric", ["task:1"])
+        with self.assertRaises(ValueError):
+            review_skill_use_evidence("worker_001", evidence["memory_id"], "approved",
+                                     "reviewer", "skill-use-review-v1", ["task:1"])
+        with self.assertRaises(ValueError):
+            list_skill_use_evidence_reviews("worker_001", evidence["memory_id"], limit=0)
+
+
 if __name__ == "__main__":
     unittest.main()

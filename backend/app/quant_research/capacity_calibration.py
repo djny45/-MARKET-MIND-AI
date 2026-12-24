@@ -390,6 +390,86 @@ def walk_forward_volatility_validation(
     }
 
 
+MIN_TRADE_PRINTS = 31
+MAX_TRADE_FLOW_LIMIT = 1000
+
+
+def trade_level_kyle_from_prints(trades: Any, provenance: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Kyle's lambda from genuine trade prints (price changes vs taker-signed qty)."""
+    prints = list(trades or [])
+    if len(prints) < MIN_TRADE_PRINTS:
+        return {
+            "status": "UNAVAILABLE", "validation_status": "UNAVAILABLE",
+            "evidence_class": "UNAVAILABLE",
+            "reason": f"insufficient trade prints ({len(prints)} < {MIN_TRADE_PRINTS})",
+            "observations": len(prints),
+            "horizon": "trade_level",
+            "provenance": provenance or {},
+        }
+    prices = np.asarray([float(t.price) for t in prints], dtype=float)
+    signed = np.asarray([float(t.signed_quantity) for t in prints], dtype=float)
+    if not (np.all(np.isfinite(prices)) and np.all(np.isfinite(signed))) or np.any(prices <= 0):
+        return {
+            "status": "UNAVAILABLE", "validation_status": "UNAVAILABLE",
+            "evidence_class": "UNAVAILABLE",
+            "reason": "trade prints contain non-finite or non-positive prices",
+            "observations": len(prints),
+            "horizon": "trade_level",
+            "provenance": provenance or {},
+        }
+    try:
+        result = microstructure.kyle_lambda(np.diff(prices), signed[1:])
+    except (ValueError, TypeError, QuantResearchError) as exc:
+        return {
+            "status": "UNAVAILABLE", "validation_status": "UNAVAILABLE",
+            "evidence_class": "UNAVAILABLE",
+            "reason": str(exc),
+            "observations": len(prints) - 1,
+            "horizon": "trade_level",
+            "provenance": provenance or {},
+        }
+    r2 = float(result.get("r_squared") or 0.0)
+    return {
+        "status": "CALCULATED",
+        "evidence_class": "DERIVED",
+        "validation_status": "PARTIALLY_VALIDATED" if r2 >= 0.1 else "UNVALIDATED",
+        "lambda": result.get("lambda"),
+        "intercept": result.get("intercept"),
+        "r_squared": r2,
+        "t_stat": result.get("t_stat"),
+        "observations": len(prints) - 1,
+        "horizon": "trade_level_recent_aggtrades",
+        "sign_convention": "buyer-initiated (isBuyerMaker=false) positive; seller-initiated (isBuyerMaker=true) negative",
+        "provenance": provenance or {},
+        "limitations": [
+            "Trade-level lambda over recent prints only; not a daily-horizon Kyle lambda.",
+            "Linear single-period impact estimate; R-squared indicates strength of evidence.",
+        ],
+    }
+
+
+def fetch_trade_level_kyle(symbol: str, *, limit: int = 1000) -> dict[str, Any]:
+    """Fetch Binance aggTrades read-only and compute trade-level Kyle's lambda.
+
+    Explicit opt-in only. Provider failures return UNAVAILABLE with a reason;
+    nothing is fabricated or substituted.
+    """
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 100 <= limit <= MAX_TRADE_FLOW_LIMIT:
+        raise CapacityDataError(f"trade_flow_limit must be between 100 and {MAX_TRADE_FLOW_LIMIT}")
+    try:
+        from .. import public_data_backups
+        trades, provenance = public_data_backups.binance_aggtrades(symbol, limit=limit)
+    except Exception as exc:  # provider seam: surface as unavailable, never fabricate
+        return {
+            "status": "UNAVAILABLE", "validation_status": "UNAVAILABLE",
+            "evidence_class": "UNAVAILABLE",
+            "reason": f"binance aggTrades unavailable ({type(exc).__name__}: {exc})",
+            "horizon": "trade_level_recent_aggtrades",
+            "provenance": {"provider": "binance-public", "endpoint": "/api/v3/aggTrades", "symbol": symbol},
+        }
+    return trade_level_kyle_from_prints(trades, provenance)
+
+
 def calibrate_instrument(
     dataset: dict[str, Any],
     *,
@@ -769,6 +849,7 @@ def calibrate_instrument(
             "spread": "OBSERVED" if book["available"] else "UNAVAILABLE",
             "order_book_depth": "OBSERVED" if book["available"] else "UNAVAILABLE",
             "kyle_lambda": "DERIVED" if kyle else "UNAVAILABLE",
+            "trade_level_kyle_lambda": "UNAVAILABLE",
             "square_root_coefficient": (
                 "DERIVED" if impact and impact["square_root_coefficient_calibration"]["status"] in {"VALIDATED", "PARTIALLY_VALIDATED"}
                 else "ASSUMPTION" if impact else "UNAVAILABLE"
@@ -803,6 +884,8 @@ def calibrate_capacity_universe(
     fdr_alpha: float = 0.05,
     allow_provider_fetch: bool = False,
     discovery: dict[str, Any] | None = None,
+    include_trade_level_kyle: bool = False,
+    trade_flow_limit: int = 1000,
 ) -> dict[str, Any]:
     """Universe-wide capacity calibration with per-instrument isolation and FDR.
 
@@ -814,6 +897,8 @@ def calibrate_capacity_universe(
         raise CapacityDataError(f"instruments must contain between 1 and {MAX_UNIVERSE_INSTRUMENTS} specs")
     validate_universe_parameters(eta=eta, gamma=gamma, risk_aversion=risk_aversion,
                                  n_boot=n_boot, seed=seed, fdr_alpha=fdr_alpha)
+    if isinstance(trade_flow_limit, bool) or not isinstance(trade_flow_limit, int) or not 100 <= trade_flow_limit <= MAX_TRADE_FLOW_LIMIT:
+        raise CapacityDataError(f"trade_flow_limit must be between 100 and {MAX_TRADE_FLOW_LIMIT}")
     for name, mapping in (("order_book_by_symbol", order_book_by_symbol),
                           ("signed_flow_by_symbol", signed_flow_by_symbol),
                           ("impact_observations_by_symbol", impact_observations_by_symbol)):
@@ -874,6 +959,10 @@ def calibrate_capacity_universe(
             )
             row["market_group"] = spec["market_group"]
             row["catalog_source"] = spec.get("source")
+            if include_trade_level_kyle:
+                trade_kyle = fetch_trade_level_kyle(symbol, limit=trade_flow_limit)
+                row["trade_level_kyle_lambda"] = trade_kyle
+                row["metric_classifications"]["trade_level_kyle_lambda"] = trade_kyle.get("evidence_class", "UNAVAILABLE")
         except QuantResearchError as exc:
             row = {
                 "instrument": symbol, "status": "UNAVAILABLE", "reason": str(exc),
@@ -940,6 +1029,9 @@ def calibrate_capacity_universe(
         "instruments_with_verified_turnover": sum(1 for t in turnovers if t is not None),
         "instruments_with_verified_spread": sum(1 for r in calibrated if r["metric_classifications"]["spread"] == "OBSERVED"),
         "instruments_with_verified_depth": sum(1 for r in calibrated if r["metric_classifications"]["order_book_depth"] == "OBSERVED"),
+        "instruments_with_trade_level_kyle": sum(
+            1 for r in calibrated if (r.get("trade_level_kyle_lambda") or {}).get("status") == "CALCULATED"
+        ),
         "status_counts": {
             s: sum(1 for r in rows if r["status"] == s or r.get("validation_status") == s)
             for s in CALIBRATION_STATUSES

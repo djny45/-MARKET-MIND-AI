@@ -277,3 +277,13 @@ reached a ZeroDivisionError in OU half-life) and rejects zero-variance series
 for OU/CIR AR(1) fits; turnover sizing rejects bool/non-finite parameters and
 bounds capacity at 1e12; Johansen rejects zero-variance price columns and
 non-boolean detrend instead of reporting degenerate rank statistics.
+
+Opt-in trade-level Kyle's lambda uses genuine Binance public aggTrades
+prints (`binance_aggtrades` in `public_data_backups.py`, keyless, rate-limited,
+HISTORICAL-labelled): taker-signed quantities derive from the exchange
+`isBuyerMaker` flag, price changes from consecutive prints. This is a
+recent-trades horizon diagnostic bounded at 1000 prints/request — not a daily
+Kyle lambda and not a substitute for parent-order execution records; weak
+R² correctly yields `UNVALIDATED`. Requested per-instrument via
+`include_trade_level_kyle` on the capacity endpoint; provider failures return
+explicit `UNAVAILABLE` reasons without affecting other instruments.

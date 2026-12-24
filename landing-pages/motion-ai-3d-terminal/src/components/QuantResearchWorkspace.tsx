@@ -391,6 +391,8 @@ export function QuantResearchWorkspace() {
           n_boot: 200,
           seed: 202712,
           allow_provider_fetch: allowProviderFetch,
+          include_trade_level_kyle: true,
+          trade_flow_limit: 1000,
         }),
       });
       const data = await response.json().catch(() => null);
@@ -585,6 +587,13 @@ export function QuantResearchWorkspace() {
                       {(() => {
                         const models = (row.model_comparison as Record<string, unknown> | undefined)?.models as Array<Record<string, unknown>> | undefined;
                         return models?.length ? ` · MODELS ${models.map((m) => `${String(m.model)}=${String(m.validation_status)}`).join(", ")}` : "";
+                      })()}
+                      {(() => {
+                        const tk = row.trade_level_kyle_lambda as Record<string, unknown> | undefined;
+                        if (!tk) return "";
+                        return tk.status === "CALCULATED"
+                          ? ` · TRADE-KYLE λ=${Number(tk.lambda ?? 0).toExponential(2)} R²=${Number(tk.r_squared ?? 0).toFixed(3)} n=${String(tk.observations)} (${String(tk.validation_status)})`
+                          : ` · TRADE-KYLE UNAVAILABLE: ${String(tk.reason ?? "unavailable")}`;
                       })()}
                     </div>
                   );

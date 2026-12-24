@@ -320,6 +320,96 @@ def binance_klines_bars(symbol: str, interval: str = "1d", limit: int = 100) -> 
     )
 
 
+@dataclass(frozen=True)
+class AggTradePrint:
+    """One Binance aggregated trade print (genuine executed trades)."""
+
+    timestamp: datetime
+    price: float
+    quantity: float
+    is_buyer_maker: bool
+    agg_id: int | None = None
+
+    @property
+    def signed_quantity(self) -> float:
+        """Taker-signed quantity: buyer-initiated +, seller-initiated -.
+
+        ``is_buyer_maker`` is Binance's taker-side flag: when the buyer is the
+        maker, the taker is the seller, so the print is seller-initiated.
+        """
+        return -self.quantity if self.is_buyer_maker else self.quantity
+
+
+def binance_aggtrades(symbol: str, limit: int = 1000) -> tuple[list[AggTradePrint], dict[str, Any]]:
+    """Fetch recent public Binance aggTrades (executed trade prints), keyless.
+
+    Returns validated prints plus provenance. Raises ProviderError/ValueError
+    explicitly on failure; no print is ever fabricated. The endpoint returns
+    at most 1000 prints per request, so this covers recent trades only --
+    a short-horizon sample, not a full daily tape.
+    """
+    normalized = symbol.strip().upper()
+    pair = _BINANCE_SYMBOLS.get(normalized)
+    if pair is None:
+        raise ProviderError(f"binance-public aggTrades has no mapped symbol for {normalized}")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
+        raise ValueError("limit must be between 1 and 1000")
+    query = urllib.parse.urlencode({"symbol": pair, "limit": limit})
+    payload = _get_json(
+        "binance-public", f"https://api.binance.com/api/v3/aggTrades?{query}"
+    )
+    if not isinstance(payload, list) or not payload:
+        raise ProviderError("binance-public returned no usable aggTrades")
+    trades: list[AggTradePrint] = []
+    seen_ids: set[int] = set()
+    for row in payload:
+        if not isinstance(row, dict):
+            continue
+        price, quantity = _positive(row.get("p")), _positive(row.get("q"))
+        is_buyer_maker = row.get("m")
+        if price is None or quantity is None or not isinstance(is_buyer_maker, bool):
+            continue
+        raw_ts = row.get("T")
+        if isinstance(raw_ts, bool) or not isinstance(raw_ts, (int, float)):
+            continue
+        try:
+            observed = datetime.fromtimestamp(float(raw_ts) / 1000, tz=timezone.utc)
+        except (TypeError, ValueError, OverflowError, OSError):
+            continue
+        raw_id = row.get("a")
+        agg_id = raw_id if isinstance(raw_id, int) and not isinstance(raw_id, bool) else None
+        if agg_id is not None:
+            if agg_id in seen_ids:
+                continue
+            seen_ids.add(agg_id)
+        trades.append(AggTradePrint(
+            timestamp=observed, price=price, quantity=quantity,
+            is_buyer_maker=is_buyer_maker, agg_id=agg_id,
+        ))
+    if not trades:
+        raise ProviderError("binance-public returned no valid aggTrades")
+    trades.sort(key=lambda t: (t.timestamp, t.agg_id or 0))
+    trades = trades[-limit:]
+    retrieved_at = datetime.now(timezone.utc)
+    provenance = {
+        "provider": "binance-public",
+        "endpoint": "/api/v3/aggTrades",
+        "symbol": pair,
+        "source_symbol": normalized,
+        "retrieved_at": retrieved_at.isoformat(),
+        "trade_count": len(trades),
+        "first_trade_at": trades[0].timestamp.isoformat(),
+        "last_trade_at": trades[-1].timestamp.isoformat(),
+        "data_status": "HISTORICAL",
+        "warnings": [
+            "Public aggTrades prints; taker side derived from the isBuyerMaker flag.",
+            "Recent prints only (endpoint caps at 1000/request); not a full daily tape.",
+            "Historical research only; no execution-grade claim.",
+        ],
+    }
+    return trades, provenance
+
+
 # ---------------------------------------------------------------------------
 # Forex: Frankfurter daily reference history (fallback for ECB)
 # ---------------------------------------------------------------------------

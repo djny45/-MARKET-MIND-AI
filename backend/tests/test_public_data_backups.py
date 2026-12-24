@@ -14,6 +14,7 @@ from app.market_data import DataStatus, MarketDataBatch, OHLCVBar
 from app.provider_adapters import ProviderError
 from app.public_data_backups import (
     BACKUP_SOURCES,
+    binance_aggtrades,
     backup_manifest,
     binance_klines_bars,
     frankfurter_bars,
@@ -70,6 +71,33 @@ class BinanceTests(unittest.TestCase):
         with patch("app.public_data_backups._get_json", return_value=[]):
             with self.assertRaises(ProviderError):
                 binance_klines_bars("BTCUSD")
+
+    def test_aggtrades_parse_sign_dedupe_and_provenance(self):
+        rows = [
+            {"a": 2, "p": "101.0", "q": "2.0", "f": 1, "l": 1, "T": 1796428801000, "m": True},
+            {"a": 1, "p": "100.0", "q": "1.0", "f": 1, "l": 1, "T": 1796428800000, "m": False},
+            {"a": 2, "p": "101.0", "q": "2.0", "f": 1, "l": 1, "T": 1796428801000, "m": True},
+            {"a": 3, "p": "bad", "q": "1.0", "T": 1796428802000, "m": False},
+            {"a": 4, "p": "102.0", "q": "1.0", "T": 1796428803000, "m": "yes"},
+        ]
+        with patch("app.public_data_backups._get_json", return_value=rows) as fetch:
+            trades, prov = binance_aggtrades("BTCUSD", limit=1000)
+        self.assertIn("aggTrades", fetch.call_args.args[1])
+        self.assertEqual(prov["provider"], "binance-public")
+        self.assertEqual(prov["symbol"], "BTCUSDT")
+        self.assertEqual(prov["trade_count"], 2)
+        self.assertEqual(prov["data_status"], "HISTORICAL")
+        self.assertEqual([t.signed_quantity for t in trades], [1.0, -2.0])
+        self.assertLess(trades[0].timestamp, trades[1].timestamp)
+
+    def test_aggtrades_bounds_and_unmapped_symbol(self):
+        with self.assertRaises(ProviderError):
+            binance_aggtrades("DOGEUSD")
+        with self.assertRaises(ValueError):
+            binance_aggtrades("BTCUSDT", limit=1001)
+        with patch("app.public_data_backups._get_json", return_value=[]):
+            with self.assertRaises(ProviderError):
+                binance_aggtrades("BTCUSDT")
 
 
 class FrankfurterTests(unittest.TestCase):

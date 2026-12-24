@@ -274,6 +274,69 @@ class CoefficientCalibrationTests(unittest.TestCase):
         # Median remains robust to the injected outliers.
         self.assertAlmostEqual(result["coefficient"], 1.7, delta=0.35)
 
+    def test_trade_level_kyle_from_genuine_prints(self):
+        from app.public_data_backups import AggTradePrint
+        from datetime import timedelta as _td
+        rng = np.random.default_rng(8)
+        base = datetime(2026, 12, 23, 12, tzinfo=timezone.utc)
+        price, trades = 100.0, []
+        for i in range(120):
+            buyer_maker = bool(rng.integers(0, 2))
+            qty = float(rng.uniform(0.5, 2.0))
+            signed = -qty if buyer_maker else qty
+            price += 0.01 * signed + float(rng.normal(0, 0.002))
+            trades.append(AggTradePrint(
+                timestamp=base + _td(seconds=i), price=price, quantity=qty,
+                is_buyer_maker=buyer_maker, agg_id=i,
+            ))
+        with patch("app.public_data_backups.binance_aggtrades", return_value=(trades, {"provider": "binance-public"})):
+            result = cc.fetch_trade_level_kyle("BTCUSDT", limit=1000)
+        self.assertEqual(result["status"], "CALCULATED")
+        self.assertEqual(result["evidence_class"], "DERIVED")
+        self.assertAlmostEqual(result["lambda"], 0.01, delta=0.004)
+        self.assertGreater(result["r_squared"], 0.5)
+        self.assertEqual(result["observations"], 119)
+        self.assertEqual(result["provenance"]["provider"], "binance-public")
+        few = cc.trade_level_kyle_from_prints(trades[:10])
+        self.assertEqual(few["status"], "UNAVAILABLE")
+        with patch("app.public_data_backups.binance_aggtrades", side_effect=RuntimeError("down")):
+            down = cc.fetch_trade_level_kyle("BTCUSDT", limit=1000)
+        self.assertEqual(down["status"], "UNAVAILABLE")
+        self.assertIn("unavailable", down["reason"])
+
+    def test_universe_trade_level_kyle_wiring_and_isolation(self):
+        from app.public_data_backups import AggTradePrint
+        from datetime import timedelta as _td
+        rng = np.random.default_rng(9)
+        base = datetime(2026, 12, 23, 12, tzinfo=timezone.utc)
+        price, trades = 100.0, []
+        for i in range(80):
+            buyer_maker = bool(rng.integers(0, 2))
+            qty = float(rng.uniform(0.5, 2.0))
+            price += 0.01 * (-qty if buyer_maker else qty)
+            trades.append(AggTradePrint(
+                timestamp=base + _td(seconds=i), price=price, quantity=qty,
+                is_buyer_maker=buyer_maker, agg_id=i,
+            ))
+        ds = _dataset()
+        def fake_fetch(symbol, limit=1000):
+            if symbol == "BTCUSDT":
+                return trades, {"provider": "binance-public", "symbol": "BTCUSDT"}
+            raise RuntimeError("no tape")
+        with patch.object(quant_data, "get_bars", return_value=ds), \
+             patch("app.public_data_backups.binance_aggtrades", side_effect=fake_fetch):
+            report = cc.calibrate_capacity_universe(
+                [{"symbol": "BTCUSDT", "market_group": "crypto", "interval": "1d"},
+                 {"symbol": "AAPL", "market_group": "us", "interval": "1d"}],
+                n_boot=100, include_trade_level_kyle=True, trade_flow_limit=500,
+            )
+        by_symbol = {r["instrument"]: r for r in report["instruments"]}
+        self.assertEqual(by_symbol["BTCUSDT"]["trade_level_kyle_lambda"]["status"], "CALCULATED")
+        self.assertEqual(by_symbol["BTCUSDT"]["metric_classifications"]["trade_level_kyle_lambda"], "DERIVED")
+        self.assertEqual(by_symbol["AAPL"]["trade_level_kyle_lambda"]["status"], "UNAVAILABLE")
+        self.assertEqual(by_symbol["AAPL"]["status"], "CALIBRATED_RESEARCH_ESTIMATE")
+        self.assertEqual(report["aggregates"]["instruments_with_trade_level_kyle"], 1)
+
     def test_model_comparison_block(self):
         ds = _dataset()
         result = cc.calibrate_instrument(ds, symbol="AAPL", n_boot=100)
@@ -509,6 +572,8 @@ class CapacityApiTests(unittest.TestCase):
         self.assertEqual(bounded2.status_code, 422)
         bounded3 = self.client.post("/api/research/capacity/calibrate", json={"instruments": [{} for _ in range(30)]})
         self.assertEqual(bounded3.status_code, 422)
+        trade_bound = self.client.post("/api/research/capacity/calibrate", json={"trade_flow_limit": 5000})
+        self.assertEqual(trade_bound.status_code, 422)
 
     def test_capacity_series_bounds(self):
         too_many_flow = self.client.post("/api/research/capacity/calibrate", json={

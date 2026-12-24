@@ -308,3 +308,8 @@ the crypto/commodities adapters. Historical bar fetchers (`four_market_bars`,
 Yahoo chart adapter) likewise drop bool/malformed rows per-bar instead of
 aborting or coercing them, dedupe duplicate timestamps (ECB fixings,
 CoinGecko candles), and validate limits as non-bool integers.
+
+The SQLite market-data store re-validates every bar at the persistence boundary,
+rejects mutated cross/naive/non-finite bars, deduplicates duplicate timestamps
+with last-wins semantics and honest duplicate counts, and reuses bounded
+integer limit validation across history, lineage, audit and overview readers.

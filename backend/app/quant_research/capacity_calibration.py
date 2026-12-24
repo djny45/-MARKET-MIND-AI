@@ -448,18 +448,117 @@ def trade_level_kyle_from_prints(trades: Any, provenance: dict[str, Any] | None 
     }
 
 
-def fetch_trade_level_kyle(symbol: str, *, limit: int = 1000) -> dict[str, Any]:
-    """Fetch Binance aggTrades read-only and compute trade-level Kyle's lambda.
+MAX_TRADE_FLOW_LIMIT = 1000
+MAX_TRADE_WINDOW_PAGES = 10
+MIN_TRADE_BUCKETS = 31
 
-    Explicit opt-in only. Provider failures return UNAVAILABLE with a reason;
-    nothing is fabricated or substituted.
+
+def aggregate_trade_buckets(trades: Any, *, bucket_seconds: int) -> list[dict[str, Any]]:
+    """Aggregate prints into complete time buckets (first/last partials dropped).
+
+    Each bucket reports taker-signed volume, total volume, trade count and
+    VWAP. Only interior buckets are returned: the first bucket starts
+    mid-interval at the window edge and the last may be incomplete.
+    """
+    if isinstance(bucket_seconds, bool) or not isinstance(bucket_seconds, int) or not 5 <= bucket_seconds <= 3600:
+        raise CapacityDataError("bucket_seconds must be an integer between 5 and 3600")
+    prints = sorted(trades or [], key=lambda t: t.timestamp)
+    if not prints:
+        return []
+    grouped: dict[int, list[Any]] = {}
+    for trade in prints:
+        bucket = int(trade.timestamp.timestamp()) // bucket_seconds
+        grouped.setdefault(bucket, []).append(trade)
+    keys = sorted(grouped)
+    buckets = []
+    for key in keys[1:-1]:
+        rows = grouped[key]
+        total_qty = float(sum(t.quantity for t in rows))
+        if total_qty <= 0:
+            continue
+        vwap = float(sum(t.price * t.quantity for t in rows) / total_qty)
+        buckets.append({
+            "bucket_start": datetime.fromtimestamp(key * bucket_seconds, tz=timezone.utc).isoformat().replace("+00:00", "Z"),
+            "bucket_seconds": bucket_seconds,
+            "signed_volume": float(sum(t.signed_quantity for t in rows)),
+            "total_volume": total_qty,
+            "trade_count": len(rows),
+            "vwap": vwap,
+        })
+    return buckets
+
+
+def bucketed_kyle_from_buckets(buckets: list[dict[str, Any]], provenance: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Kyle's lambda from bucket VWAP changes vs bucket signed volume."""
+    horizons = f"{buckets[0]['bucket_seconds']}s_buckets" if buckets else "bucketed"
+    if len(buckets) < MIN_TRADE_BUCKETS:
+        return {
+            "status": "UNAVAILABLE", "validation_status": "UNAVAILABLE",
+            "evidence_class": "UNAVAILABLE",
+            "reason": f"insufficient complete buckets ({len(buckets)} < {MIN_TRADE_BUCKETS})",
+            "observations": max(0, len(buckets) - 1),
+            "bucket_count": len(buckets),
+            "horizon": horizons,
+            "provenance": provenance or {},
+        }
+    prices = np.asarray([float(b["vwap"]) for b in buckets], dtype=float)
+    signed = np.asarray([float(b["signed_volume"]) for b in buckets], dtype=float)
+    try:
+        result = microstructure.kyle_lambda(np.diff(prices), signed[1:])
+    except (ValueError, TypeError, QuantResearchError) as exc:
+        return {
+            "status": "UNAVAILABLE", "validation_status": "UNAVAILABLE",
+            "evidence_class": "UNAVAILABLE",
+            "reason": str(exc),
+            "observations": len(buckets) - 1,
+            "bucket_count": len(buckets),
+            "horizon": horizons,
+            "provenance": provenance or {},
+        }
+    r2 = float(result.get("r_squared") or 0.0)
+    return {
+        "status": "CALCULATED",
+        "evidence_class": "DERIVED",
+        "validation_status": "PARTIALLY_VALIDATED" if r2 >= 0.1 else "UNVALIDATED",
+        "lambda": result.get("lambda"),
+        "intercept": result.get("intercept"),
+        "r_squared": r2,
+        "t_stat": result.get("t_stat"),
+        "observations": len(buckets) - 1,
+        "bucket_count": len(buckets),
+        "bucket_seconds": buckets[0]["bucket_seconds"],
+        "horizon": horizons,
+        "sign_convention": "buyer-initiated (isBuyerMaker=false) positive; seller-initiated (isBuyerMaker=true) negative",
+        "provenance": provenance or {},
+        "limitations": [
+            "Bucket-horizon lambda over the fetched aggTrades window only; not a daily-horizon Kyle lambda.",
+            "First/last partial buckets excluded; VWAP price changes include bid-ask bounce residual.",
+        ],
+    }
+
+
+def fetch_trade_level_kyle(
+    symbol: str, *, limit: int = 1000,
+    bucket_seconds: int | None = None, pages: int = 1,
+) -> dict[str, Any]:
+    """Fetch Binance aggTrades read-only and compute Kyle's lambda.
+
+    Modes: trade-level (default, last ~`limit` prints) or bucketed
+    (paginated window of up to `pages`×1000 prints aggregated into
+    `bucket_seconds` buckets). Explicit opt-in only. Provider failures return
+    UNAVAILABLE with a reason; nothing is fabricated or substituted.
     """
     if isinstance(limit, bool) or not isinstance(limit, int) or not 100 <= limit <= MAX_TRADE_FLOW_LIMIT:
         raise CapacityDataError(f"trade_flow_limit must be between 100 and {MAX_TRADE_FLOW_LIMIT}")
+    if isinstance(pages, bool) or not isinstance(pages, int) or not 1 <= pages <= MAX_TRADE_WINDOW_PAGES:
+        raise CapacityDataError(f"trade_window_pages must be between 1 and {MAX_TRADE_WINDOW_PAGES}")
+    if bucket_seconds is not None and (
+        isinstance(bucket_seconds, bool) or not isinstance(bucket_seconds, int) or not 5 <= bucket_seconds <= 3600
+    ):
+        raise CapacityDataError("trade_bucket_seconds must be an integer between 5 and 3600")
     try:
         from .. import public_data_backups
-        trades, provenance = public_data_backups.binance_aggtrades(symbol, limit=limit)
-    except Exception as exc:  # provider seam: surface as unavailable, never fabricate
+    except Exception as exc:  # noqa: BLE001
         return {
             "status": "UNAVAILABLE", "validation_status": "UNAVAILABLE",
             "evidence_class": "UNAVAILABLE",
@@ -467,7 +566,76 @@ def fetch_trade_level_kyle(symbol: str, *, limit: int = 1000) -> dict[str, Any]:
             "horizon": "trade_level_recent_aggtrades",
             "provenance": {"provider": "binance-public", "endpoint": "/api/v3/aggTrades", "symbol": symbol},
         }
-    return trade_level_kyle_from_prints(trades, provenance)
+    if bucket_seconds is None and pages == 1:
+        try:
+            trades, provenance = public_data_backups.binance_aggtrades(symbol, limit=limit)
+        except Exception as exc:  # provider seam: surface as unavailable, never fabricate
+            return {
+                "status": "UNAVAILABLE", "validation_status": "UNAVAILABLE",
+                "evidence_class": "UNAVAILABLE",
+                "reason": f"binance aggTrades unavailable ({type(exc).__name__}: {exc})",
+                "horizon": "trade_level_recent_aggtrades",
+                "provenance": {"provider": "binance-public", "endpoint": "/api/v3/aggTrades", "symbol": symbol},
+            }
+        return trade_level_kyle_from_prints(trades, provenance)
+    # Paginated bucketed window. Page 1 (no fromId) returns the most recent
+    # prints; later pages step backwards: fromId = first_seen_id - page_size
+    # returns the preceding page of older prints.
+    all_trades: list[Any] = []
+    seen_ids: set[int] = set()
+    from_id: int | None = None
+    base_provenance: dict[str, Any] = {}
+    truncated_by_error = False
+    for page_index in range(pages):
+        try:
+            page_trades, provenance = public_data_backups.binance_aggtrades(
+                symbol, limit=MAX_TRADE_FLOW_LIMIT, from_id=from_id,
+            )
+        except Exception:  # noqa: BLE001 - first-page failure is UNAVAILABLE; later truncation is labelled
+            if not all_trades:
+                return {
+                    "status": "UNAVAILABLE", "validation_status": "UNAVAILABLE",
+                    "evidence_class": "UNAVAILABLE",
+                    "reason": "binance aggTrades unavailable on first window page",
+                    "horizon": f"{bucket_seconds}s_buckets" if bucket_seconds else "trade_level_recent_aggtrades",
+                    "provenance": {"provider": "binance-public", "endpoint": "/api/v3/aggTrades", "symbol": symbol},
+                }
+            truncated_by_error = True
+            break
+        base_provenance = provenance
+        fresh = []
+        for trade in page_trades:
+            agg_id = getattr(trade, "agg_id", None)
+            if agg_id is not None and agg_id in seen_ids:
+                continue
+            if agg_id is not None:
+                seen_ids.add(agg_id)
+            fresh.append(trade)
+        if not fresh:
+            break
+        all_trades.extend(fresh)
+        if len(page_trades) < MAX_TRADE_FLOW_LIMIT:
+            break
+        first_id = getattr(page_trades[0], "agg_id", None)
+        if first_id is None or first_id <= 0:
+            break
+        from_id = max(0, first_id - MAX_TRADE_FLOW_LIMIT)
+        _ = page_index
+    all_trades.sort(key=lambda t: (t.timestamp, getattr(t, "agg_id", 0) or 0))
+    window_provenance = {
+        **base_provenance,
+        "mode": "bucketed_paginated_window" if bucket_seconds else "trade_level_paginated_window",
+        "pages_requested": pages,
+        "trade_count": len(all_trades),
+        "first_trade_at": all_trades[0].timestamp.isoformat() if all_trades else None,
+        "last_trade_at": all_trades[-1].timestamp.isoformat() if all_trades else None,
+        "window_truncated_by_provider_error": truncated_by_error,
+    }
+    if bucket_seconds is None:
+        return trade_level_kyle_from_prints(all_trades, window_provenance)
+    buckets = aggregate_trade_buckets(all_trades, bucket_seconds=bucket_seconds)
+    window_provenance["complete_bucket_count"] = len(buckets)
+    return bucketed_kyle_from_buckets(buckets, window_provenance)
 
 
 def calibrate_instrument(
@@ -886,6 +1054,8 @@ def calibrate_capacity_universe(
     discovery: dict[str, Any] | None = None,
     include_trade_level_kyle: bool = False,
     trade_flow_limit: int = 1000,
+    trade_bucket_seconds: int | None = None,
+    trade_window_pages: int = 1,
 ) -> dict[str, Any]:
     """Universe-wide capacity calibration with per-instrument isolation and FDR.
 
@@ -899,6 +1069,12 @@ def calibrate_capacity_universe(
                                  n_boot=n_boot, seed=seed, fdr_alpha=fdr_alpha)
     if isinstance(trade_flow_limit, bool) or not isinstance(trade_flow_limit, int) or not 100 <= trade_flow_limit <= MAX_TRADE_FLOW_LIMIT:
         raise CapacityDataError(f"trade_flow_limit must be between 100 and {MAX_TRADE_FLOW_LIMIT}")
+    if isinstance(trade_window_pages, bool) or not isinstance(trade_window_pages, int) or not 1 <= trade_window_pages <= MAX_TRADE_WINDOW_PAGES:
+        raise CapacityDataError(f"trade_window_pages must be between 1 and {MAX_TRADE_WINDOW_PAGES}")
+    if trade_bucket_seconds is not None and (
+        isinstance(trade_bucket_seconds, bool) or not isinstance(trade_bucket_seconds, int) or not 5 <= trade_bucket_seconds <= 3600
+    ):
+        raise CapacityDataError("trade_bucket_seconds must be an integer between 5 and 3600")
     for name, mapping in (("order_book_by_symbol", order_book_by_symbol),
                           ("signed_flow_by_symbol", signed_flow_by_symbol),
                           ("impact_observations_by_symbol", impact_observations_by_symbol)):
@@ -960,7 +1136,10 @@ def calibrate_capacity_universe(
             row["market_group"] = spec["market_group"]
             row["catalog_source"] = spec.get("source")
             if include_trade_level_kyle:
-                trade_kyle = fetch_trade_level_kyle(symbol, limit=trade_flow_limit)
+                trade_kyle = fetch_trade_level_kyle(
+                    symbol, limit=trade_flow_limit,
+                    bucket_seconds=trade_bucket_seconds, pages=trade_window_pages,
+                )
                 row["trade_level_kyle_lambda"] = trade_kyle
                 row["metric_classifications"]["trade_level_kyle_lambda"] = trade_kyle.get("evidence_class", "UNAVAILABLE")
         except QuantResearchError as exc:

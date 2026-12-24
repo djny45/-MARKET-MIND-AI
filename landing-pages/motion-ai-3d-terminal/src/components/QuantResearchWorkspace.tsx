@@ -393,6 +393,8 @@ export function QuantResearchWorkspace() {
           allow_provider_fetch: allowProviderFetch,
           include_trade_level_kyle: true,
           trade_flow_limit: 1000,
+          trade_bucket_seconds: 60,
+          trade_window_pages: 10,
         }),
       });
       const data = await response.json().catch(() => null);

@@ -304,6 +304,59 @@ class CoefficientCalibrationTests(unittest.TestCase):
         self.assertEqual(down["status"], "UNAVAILABLE")
         self.assertIn("unavailable", down["reason"])
 
+    def test_bucketed_kyle_pagination_and_aggregation(self):
+        from app.public_data_backups import AggTradePrint
+        from datetime import timedelta as _td
+        rng = np.random.default_rng(12)
+        base = datetime(2026, 12, 23, 12, 0, tzinfo=timezone.utc)
+        lam = 0.002
+        level = 100.0
+        trades, agg_id = [], 0
+        for bucket in range(45):
+            signed_target = float(rng.normal(0, 10))
+            level += lam * signed_target
+            # Three prints realizing signed_target: split sign by taker side.
+            remaining = signed_target
+            for part in range(3):
+                qty_signed = remaining / (3 - part) if part < 2 else remaining
+                remaining -= qty_signed
+                trades.append(AggTradePrint(
+                    timestamp=base + _td(minutes=bucket, seconds=10 * (part + 1)),
+                    price=level, quantity=abs(qty_signed) if qty_signed != 0 else 0.1,
+                    is_buyer_maker=qty_signed < 0, agg_id=agg_id,
+                ))
+                agg_id += 1
+        buckets = cc.aggregate_trade_buckets(trades, bucket_seconds=60)
+        self.assertEqual(len(buckets), 43)  # first/last partial buckets excluded
+        self.assertTrue(all(abs(b["signed_volume"]) >= 0 for b in buckets))
+        result = cc.bucketed_kyle_from_buckets(buckets, {"provider": "binance-public"})
+        self.assertEqual(result["status"], "CALCULATED")
+        self.assertAlmostEqual(result["lambda"], lam, delta=0.0005)
+        self.assertEqual(result["bucket_seconds"], 60)
+        few = cc.bucketed_kyle_from_buckets(buckets[:10])
+        self.assertEqual(few["status"], "UNAVAILABLE")
+        self.assertIn("insufficient complete buckets", few["reason"])
+        # Pagination: fake provider slices by from_id in 1000-print pages.
+        many = []
+        price = 100.0
+        for i in range(2500):
+            price += 0.0001 * ((i % 7) - 3)
+            many.append(AggTradePrint(
+                timestamp=base + _td(seconds=i * 2), price=price, quantity=1.0,
+                is_buyer_maker=((i // 30) % 2 == 0), agg_id=i,
+            ))
+        def fake_page(symbol, limit=1000, from_id=None):
+            if from_id is None:
+                return many[-limit:], {"provider": "binance-public", "symbol": "BTCUSDT"}
+            return many[from_id:from_id + limit], {"provider": "binance-public", "symbol": "BTCUSDT"}
+        with patch("app.public_data_backups.binance_aggtrades", side_effect=fake_page):
+            paged = cc.fetch_trade_level_kyle("BTCUSDT", bucket_seconds=60, pages=3)
+        self.assertEqual(paged["provenance"]["trade_count"], 2500)
+        self.assertEqual(paged["provenance"]["pages_requested"], 3)
+        self.assertIn(paged["status"], ("CALCULATED", "UNAVAILABLE"))
+        if paged["status"] == "UNAVAILABLE":
+            self.assertIn("insufficient", paged["reason"])
+
     def test_universe_trade_level_kyle_wiring_and_isolation(self):
         from app.public_data_backups import AggTradePrint
         from datetime import timedelta as _td
@@ -574,6 +627,10 @@ class CapacityApiTests(unittest.TestCase):
         self.assertEqual(bounded3.status_code, 422)
         trade_bound = self.client.post("/api/research/capacity/calibrate", json={"trade_flow_limit": 5000})
         self.assertEqual(trade_bound.status_code, 422)
+        bucket_bound = self.client.post("/api/research/capacity/calibrate", json={"trade_bucket_seconds": 1})
+        self.assertEqual(bucket_bound.status_code, 422)
+        pages_bound = self.client.post("/api/research/capacity/calibrate", json={"trade_window_pages": 99})
+        self.assertEqual(pages_bound.status_code, 422)
 
     def test_capacity_series_bounds(self):
         too_many_flow = self.client.post("/api/research/capacity/calibrate", json={

@@ -290,4 +290,9 @@ recent-trades horizon diagnostic bounded at 1000 prints/request — not a daily
 Kyle lambda and not a substitute for parent-order execution records; weak
 R² correctly yields `UNVALIDATED`. Requested per-instrument via
 `include_trade_level_kyle` on the capacity endpoint; provider failures return
-explicit `UNAVAILABLE` reasons without affecting other instruments.
+explicit `UNAVAILABLE` reasons without affecting other instruments. An
+optional bucketed mode (`trade_bucket_seconds` + `trade_window_pages` ≤10)
+paginates backwards from the latest prints, aggregates complete interior
+buckets (signed volume, VWAP), and estimates Kyle's lambda at that bucket
+horizon — live BTCUSDT smoke (10 pages, 5s buckets, 62 buckets) correctly
+reports `UNVALIDATED` at R²≈0.03 rather than overstating evidence.

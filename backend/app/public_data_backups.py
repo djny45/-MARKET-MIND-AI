@@ -340,7 +340,9 @@ class AggTradePrint:
         return -self.quantity if self.is_buyer_maker else self.quantity
 
 
-def binance_aggtrades(symbol: str, limit: int = 1000) -> tuple[list[AggTradePrint], dict[str, Any]]:
+def binance_aggtrades(
+    symbol: str, limit: int = 1000, *, from_id: int | None = None,
+) -> tuple[list[AggTradePrint], dict[str, Any]]:
     """Fetch recent public Binance aggTrades (executed trade prints), keyless.
 
     Returns validated prints plus provenance. Raises ProviderError/ValueError
@@ -354,7 +356,12 @@ def binance_aggtrades(symbol: str, limit: int = 1000) -> tuple[list[AggTradePrin
         raise ProviderError(f"binance-public aggTrades has no mapped symbol for {normalized}")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:
         raise ValueError("limit must be between 1 and 1000")
-    query = urllib.parse.urlencode({"symbol": pair, "limit": limit})
+    if from_id is not None and (isinstance(from_id, bool) or not isinstance(from_id, int) or from_id < 0):
+        raise ValueError("from_id must be a non-negative integer")
+    query_params: dict[str, Any] = {"symbol": pair, "limit": limit}
+    if from_id is not None:
+        query_params["fromId"] = from_id
+    query = urllib.parse.urlencode(query_params)
     payload = _get_json(
         "binance-public", f"https://api.binance.com/api/v3/aggTrades?{query}"
     )

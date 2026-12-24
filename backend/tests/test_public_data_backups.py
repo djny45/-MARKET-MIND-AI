@@ -95,9 +95,16 @@ class BinanceTests(unittest.TestCase):
             binance_aggtrades("DOGEUSD")
         with self.assertRaises(ValueError):
             binance_aggtrades("BTCUSDT", limit=1001)
+        with self.assertRaises(ValueError):
+            binance_aggtrades("BTCUSDT", from_id=-1)
         with patch("app.public_data_backups._get_json", return_value=[]):
             with self.assertRaises(ProviderError):
                 binance_aggtrades("BTCUSDT")
+        with patch("app.public_data_backups._get_json", return_value=[
+            {"a": 42, "p": "100.0", "q": "1.0", "T": 1796428800000, "m": False},
+        ]) as fetch:
+            binance_aggtrades("BTCUSDT", limit=10, from_id=42)
+        self.assertIn("fromId=42", fetch.call_args.args[1])
 
 
 class FrankfurterTests(unittest.TestCase):

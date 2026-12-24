@@ -166,6 +166,8 @@ class CapacityCalibrationRequest(BaseModel):
     impact_observations_by_symbol: dict[str, list[dict[str, Any]]] | None = None
     include_trade_level_kyle: bool = False
     trade_flow_limit: int = Field(default=1000, ge=100, le=capacity_calibration.MAX_TRADE_FLOW_LIMIT)
+    trade_bucket_seconds: int | None = Field(default=None, ge=5, le=3600)
+    trade_window_pages: int = Field(default=1, ge=1, le=capacity_calibration.MAX_TRADE_WINDOW_PAGES)
 
     @model_validator(mode="after")
     def _bound_series(self):
@@ -256,6 +258,8 @@ def capacity_calibrate_route(request: CapacityCalibrationRequest):
             allow_provider_fetch=request.allow_provider_fetch, discovery=discovery,
             include_trade_level_kyle=request.include_trade_level_kyle,
             trade_flow_limit=request.trade_flow_limit,
+            trade_bucket_seconds=request.trade_bucket_seconds,
+            trade_window_pages=request.trade_window_pages,
         )
     except QuantResearchError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

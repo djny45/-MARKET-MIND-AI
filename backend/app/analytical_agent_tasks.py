@@ -28,7 +28,15 @@ def _skill_use_evidence_result(skill_load_events: list[dict], synthesis: dict) -
     """Validate a model report against the exact bounded skill text loaded for inference."""
     loaded = [{"skill_id": item["skill_id"], "content": item["loaded_content"]} for item in skill_load_events]
     report = synthesis.get("skill_use_report") if isinstance(synthesis, dict) else None
-    return validate_skill_use_evidence(loaded_skills=loaded, model_report=report)
+    evidence = validate_skill_use_evidence(loaded_skills=loaded, model_report=report)
+    report_status = (
+        synthesis.get("skill_use_report_status")
+        if isinstance(synthesis, dict) else None
+    )
+    evidence["report_parse_status"] = (
+        report_status if isinstance(report_status, str) else "not_reported"
+    )
+    return evidence
 
 MAX_TASK_INPUT_CHARS = 10000
 MAX_TASK_EXECUTION_ATTEMPTS = 3

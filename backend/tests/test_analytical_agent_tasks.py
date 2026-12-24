@@ -594,6 +594,22 @@ class AnalyticalAgentTaskTests(unittest.TestCase):
                 0,
             )
 
+    def test_skill_use_evidence_preserves_parser_status(self):
+        from app.analytical_agent_tasks import _skill_use_evidence_result
+
+        no_report = _skill_use_evidence_result([], {
+            "skill_use_report": None,
+            "skill_use_report_status": "not_reported",
+        })
+        malformed = _skill_use_evidence_result([], {
+            "skill_use_report": None,
+            "skill_use_report_status": "invalid_json",
+        })
+        self.assertEqual(no_report["status"], "not_reported")
+        self.assertEqual(no_report["report_parse_status"], "not_reported")
+        self.assertEqual(malformed["status"], "not_reported")
+        self.assertEqual(malformed["report_parse_status"], "invalid_json")
+
 if __name__ == "__main__":
     unittest.main()
 

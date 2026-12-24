@@ -307,5 +307,5 @@ def run_research_workflow(
             "fingerprint": output["input_fingerprint"],
             "errors": errors,
         })
-        output["audit_path"] = str(path)
+        output["audit_path"] = path.name
     return output

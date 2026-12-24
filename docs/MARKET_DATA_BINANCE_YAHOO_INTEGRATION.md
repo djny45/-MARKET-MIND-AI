@@ -268,4 +268,7 @@ periods validated separately, delta-hedging bounded maturity/step counts);
 OU estimation rejects zero-variance spreads instead of emitting warnings and
 unidentified estimates; caller-supplied GARCH parameters must be a complete
 finite mapping (empty/invalid mappings fail closed rather than silently
-falling back to estimation).
+falling back to estimation). Shared foundation numeric parsers
+(`as_1d_array`/`as_matrix`) reject bool/string/complex leaves instead of
+silently coercing them to floats (Decimal leaves remain accepted), and the
+workflow audit response exposes only the audit filename, not the server path.

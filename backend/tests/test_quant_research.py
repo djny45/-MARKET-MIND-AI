@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.quant_research import concepts, microstructure, options, orchestration, stat_arb, stochastic
 from app.quant_research.concepts import CONCEPTS, concept_detail, list_concepts
-from app.quant_research.foundation import QuantResearchError
+from app.quant_research.foundation import QuantResearchError, as_1d_array, as_matrix, returns_from_prices
 from app.quant_research.orchestration import run_research_workflow, select_research_methods, validate_provenance
 
 
@@ -21,6 +21,23 @@ def _cointegrated_prices(seed=7, n=400):
     y1 = 100.0 + np.cumsum(rng.normal(0.0, 1.0, n))
     spread = rng.normal(0.0, 0.15, n)
     return np.column_stack([y1, y1 + spread]), spread
+
+
+class FoundationStrictnessTests(unittest.TestCase):
+    def test_numeric_parsers_reject_bool_string_and_complex(self):
+        for bad in ([True, False, True], [1, True, 2], ["0.1", "0.2", "0.3"],
+                    [1 + 2j, 3 + 4j, 5 + 6j], [0.1, None, 0.3], np.array([True, False, True])):
+            with self.assertRaises(QuantResearchError, msg=str(bad)):
+                as_1d_array(bad, "x")
+        with self.assertRaises(QuantResearchError):
+            as_matrix([[1.0, True], [2.0, 3.0]], "m")
+        with self.assertRaises(QuantResearchError):
+            returns_from_prices([True, True, True])
+        # Genuine numeric inputs (including Decimal leaves) still work.
+        self.assertEqual(as_1d_array([1, 2.5, 3], "x").tolist(), [1.0, 2.5, 3.0])
+        from decimal import Decimal
+        self.assertEqual(as_1d_array([Decimal("0.1")] * 3, "x").tolist(), [0.1, 0.1, 0.1])
+        self.assertEqual(as_matrix([[1, 2], [3, 4]], "m").shape, (2, 2))
 
 
 class StatArbTests(unittest.TestCase):
@@ -283,6 +300,7 @@ class ConceptsAndOrchestrationTests(unittest.TestCase):
                 self.assertTrue(out["provenance_complete"])
                 self.assertIn("mean_reversion_analysis", out["results"])
                 self.assertTrue(os.path.isfile(os.path.join(tmp, "quant_research_audit.jsonl")))
+                self.assertEqual(out["audit_path"], "quant_research_audit.jsonl")
 
     def test_api_routes_validation(self):
         client = TestClient(app)

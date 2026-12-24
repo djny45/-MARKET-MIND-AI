@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any
 
 import numpy as np
@@ -17,11 +18,36 @@ class QuantResearchError(ValueError):
     """Raised for invalid inputs or unreliable numerical estimates."""
 
 
-def as_1d_array(values: Any, name: str = "series", *, min_length: int = 2) -> np.ndarray:
+def _numeric_array(values: Any, name: str) -> np.ndarray:
+    """Convert to float array, rejecting bool/string/complex leaves.
+
+    ``np.asarray(..., dtype=float)`` silently maps True->1.0 and "0.1"->0.1;
+    neither is a genuine numeric research observation. Decimal leaves remain
+    accepted for internal callers.
+    """
+    def _leaves(v: Any):
+        if isinstance(v, (list, tuple)):
+            for item in v:
+                yield from _leaves(item)
+        elif isinstance(v, np.ndarray):
+            yield from v.ravel().tolist()
+        else:
+            yield v
+
+    if isinstance(values, (list, tuple, np.ndarray)):
+        for leaf in _leaves(values):
+            if isinstance(leaf, (bool, np.bool_)) or isinstance(leaf, (str, bytes, complex, np.complexfloating)) or leaf is None:
+                raise QuantResearchError(f"{name} must be numeric")
+            if not isinstance(leaf, (int, float, Decimal, np.integer, np.floating)):
+                raise QuantResearchError(f"{name} must be numeric")
     try:
-        arr = np.asarray(values, dtype=float)
+        return np.asarray(values, dtype=float)
     except (TypeError, ValueError) as exc:
         raise QuantResearchError(f"{name} must be numeric") from exc
+
+
+def as_1d_array(values: Any, name: str = "series", *, min_length: int = 2) -> np.ndarray:
+    arr = _numeric_array(values, name)
     if arr.ndim != 1 or arr.size < min_length:
         raise QuantResearchError(f"{name} must be a 1-D array of at least {min_length} finite numbers")
     if not np.all(np.isfinite(arr)):
@@ -30,10 +56,7 @@ def as_1d_array(values: Any, name: str = "series", *, min_length: int = 2) -> np
 
 
 def as_matrix(rows: Any, name: str = "matrix", *, min_rows: int = 2, min_cols: int = 2) -> np.ndarray:
-    try:
-        arr = np.asarray(rows, dtype=float)
-    except (TypeError, ValueError) as exc:
-        raise QuantResearchError(f"{name} must be numeric") from exc
+    arr = _numeric_array(rows, name)
     if arr.ndim != 2 or arr.shape[0] < min_rows or arr.shape[1] < min_cols:
         raise QuantResearchError(f"{name} must be a 2-D numeric matrix with at least {min_rows} rows and {min_cols} columns")
     if not np.all(np.isfinite(arr)):

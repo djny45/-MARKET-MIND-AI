@@ -304,4 +304,7 @@ adapters reject bool values at the shared `_finite` seam (all adapters) and
 skip malformed Yahoo timestamp/close pairs instead of raising raw
 `ValueError`/`OverflowError` from direct adapter calls; US/India fetchers
 return explicit `UNAVAILABLE` quotes for any other parse failure, matching
-the crypto/commodities adapters.
+the crypto/commodities adapters. Historical bar fetchers (`four_market_bars`,
+Yahoo chart adapter) likewise drop bool/malformed rows per-bar instead of
+aborting or coercing them, dedupe duplicate timestamps (ECB fixings,
+CoinGecko candles), and validate limits as non-bool integers.

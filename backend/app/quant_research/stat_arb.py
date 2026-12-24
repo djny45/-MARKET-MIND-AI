@@ -267,9 +267,11 @@ def johansen_cointegration(
 def ou_mean_reversion(spread: Any, *, dt: float = 1.0) -> dict[str, Any]:
     """Ornstein-Uhlenbeck AR(1) estimation, half-life and stationarity diagnostics."""
     x = as_1d_array(spread, "spread", min_length=10)
-    if isinstance(dt, bool) or not isinstance(dt, (int, float)) or dt <= 0:
+    if isinstance(dt, bool) or not isinstance(dt, (int, float)) or not math.isfinite(dt) or dt <= 0:
         raise QuantResearchError("dt must be positive")
     prev, curr = x[:-1], x[1:]
+    if float(np.var(prev)) <= 0:
+        raise QuantResearchError("spread has zero variance; OU AR(1) estimation is not identified")
     slope, intercept = np.polyfit(prev, curr, 1)
     if slope <= 0 or slope >= 1:
         raise QuantResearchError("OU estimation requires a positive mean-reverting slope in (0, 1)")

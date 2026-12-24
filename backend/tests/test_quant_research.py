@@ -103,6 +103,33 @@ class OptionsTests(unittest.TestCase):
         put = options.black_scholes_greeks(100, 100, 1.0, 0.03, 0.2, option_type="put")["price"]
         self.assertAlmostEqual(g["price"] - put, 100 - 100 * math.exp(-0.03), places=8)
 
+    def test_options_and_ou_strictness(self):
+        with self.assertRaises(QuantResearchError):
+            options.black_scholes_greeks(True, 100, 1.0, 0.03, 0.2)
+        with self.assertRaises(QuantResearchError):
+            options.black_scholes_greeks(100, 100, 1.0, float("inf"), 0.2)
+        with self.assertRaises(QuantResearchError):
+            options.implied_volatility_from_price(5.0, 100, 100, 1.0, 0.03, tolerance=True)
+        with self.assertRaises(QuantResearchError):
+            options.implied_volatility_from_price(5.0, 100, 100, 1.0, float("nan"))
+        with self.assertRaises(QuantResearchError) as ctx:
+            options.realized_volatility_from_returns([0.01] * 30, periods_per_year=True)
+        self.assertIn("periods_per_year", str(ctx.exception))
+        with self.assertRaises(QuantResearchError):
+            options.realized_volatility_from_returns([0.01] * 30, periods_per_year=0)
+        with self.assertRaises(QuantResearchError):
+            options.realized_volatility_from_returns(["bad"] * 30)
+        with self.assertRaises(QuantResearchError):
+            options.delta_hedging_research(100, 100, 0.5, 0.03, 0.2, float("inf"), paths=20, seed=1)
+        with self.assertRaises(QuantResearchError):
+            options.delta_hedging_research(100, 100, 30, 0.03, 0.2, 0.2, paths=20, dt_days=1e-9, seed=1)
+        with self.assertRaises(QuantResearchError):
+            options.delta_hedging_research(100, 100, 31, 0.03, 0.2, 0.2, paths=20, seed=1)
+        with self.assertRaises(QuantResearchError):
+            stat_arb.ou_mean_reversion([100.0] * 50)
+        with self.assertRaises(QuantResearchError):
+            stat_arb.ou_mean_reversion([100.0 + i for i in range(50)], dt=float("inf"))
+
     def test_delta_hedging_pnl_and_reproducibility(self):
         a = options.delta_hedging_research(100, 100, 0.5, 0.03, 0.2, 0.35, hedges_per_year=12, paths=60, seed=99)
         b = options.delta_hedging_research(100, 100, 0.5, 0.03, 0.2, 0.35, hedges_per_year=12, paths=60, seed=99)

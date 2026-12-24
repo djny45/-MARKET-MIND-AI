@@ -17,6 +17,10 @@ def _norm_cdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
+def _is_finite_number(value: Any) -> bool:
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
+
+
 def _norm_pdf(x: float) -> float:
     return math.exp(-0.5 * x * x) / math.sqrt(2.0 * math.pi)
 
@@ -32,11 +36,11 @@ def black_scholes_greeks(
 ) -> dict[str, Any]:
     """Black-Scholes price and delta/gamma/theta/vega (per year, no dividends)."""
     for name, value in (("spot", spot), ("strike", strike), ("volatility", volatility)):
-        if not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        if not _is_finite_number(value) or value <= 0:
             raise QuantResearchError(f"{name} must be a positive finite number")
-    if not isinstance(maturity, (int, float)) or not math.isfinite(maturity) or maturity <= 0:
+    if not _is_finite_number(maturity) or maturity <= 0:
         raise QuantResearchError("maturity must be positive (years)")
-    if not isinstance(rate, (int, float)) or not math.isfinite(rate) or abs(rate) > 2:
+    if not _is_finite_number(rate) or abs(rate) > 2:
         raise QuantResearchError("rate must be finite and within [-2, 2]")
     if option_type not in ("call", "put"):
         raise QuantResearchError("option_type must be call or put")
@@ -98,8 +102,17 @@ def implied_volatility_from_price(
     max_iterations: int = 100,
 ) -> dict[str, Any]:
     """Invert the Black-Scholes price for implied volatility by bisection."""
-    if not isinstance(price, (int, float)) or not math.isfinite(price) or price <= 0:
+    if not _is_finite_number(price) or price <= 0:
         raise QuantResearchError("market price must be positive")
+    for name, value in (("spot", spot), ("strike", strike), ("maturity", maturity)):
+        if not _is_finite_number(value) or value <= 0:
+            raise QuantResearchError(f"{name} must be a positive finite number")
+    if not _is_finite_number(rate) or abs(rate) > 2:
+        raise QuantResearchError("rate must be finite and within [-2, 2]")
+    if not _is_finite_number(tolerance) or not 0 < tolerance <= 1:
+        raise QuantResearchError("tolerance must be finite and between 0 and 1")
+    if isinstance(max_iterations, bool) or not isinstance(max_iterations, int) or not 1 <= max_iterations <= 10_000:
+        raise QuantResearchError("max_iterations must be an integer between 1 and 10000")
     discount = math.exp(-rate * maturity)
     intrinsic = max(0.0, spot - strike * discount) if option_type == "call" else max(0.0, strike * discount - spot)
     upper_bound = price + spot + strike
@@ -129,8 +142,14 @@ def implied_volatility_from_price(
 
 def realized_volatility_from_returns(returns: Any, *, periods_per_year: float = 252.0) -> dict[str, Any]:
     """Annualized realized volatility from a caller-supplied return series."""
-    arr = np.asarray(returns, dtype=float)
-    if arr.ndim != 1 or arr.size < 3 or not np.all(np.isfinite(arr)) or periods_per_year <= 0:
+    if not _is_finite_number(periods_per_year) or not 0 < periods_per_year <= 31_536_000:
+        raise QuantResearchError("periods_per_year must be finite and between 0 and 31536000")
+    try:
+        raw = np.asarray(returns)
+        arr = np.asarray(returns, dtype=float)
+    except (TypeError, ValueError):
+        raise QuantResearchError("returns must be a finite 1-D series with at least 3 elements") from None
+    if raw.dtype == bool or arr.ndim != 1 or arr.size < 3 or not np.all(np.isfinite(arr)):
         raise QuantResearchError("returns must be a finite 1-D series with at least 3 elements")
     daily = float(np.std(arr, ddof=1))
     return result_envelope("realized_volatility_from_returns", {
@@ -162,9 +181,17 @@ def delta_hedging_research(
         raise QuantResearchError("paths must be an integer between 10 and 2000")
     if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
         raise QuantResearchError("seed must be an integer between 0 and 2**32-1")
+    if not _is_finite_number(realized_vol) or realized_vol < 0:
+        raise QuantResearchError("realized_vol must be non-negative and finite")
+    if not _is_finite_number(dt_days) or not 0 < dt_days <= 365:
+        raise QuantResearchError("dt_days must be finite and between 0 and 365")
+    if not _is_finite_number(maturity) or not 0 < maturity <= 30:
+        raise QuantResearchError("maturity must be finite and between 0 and 30 years for delta-hedging research")
 
     base = black_scholes_greeks(spot, strike, maturity, rate, implied_vol, option_type="call")
-    steps = max(2, int(round(maturity * 365.0 / max(dt_days, 1e-9))))
+    steps = max(2, int(round(maturity * 365.0 / dt_days)))
+    if steps > 200_000:
+        raise QuantResearchError("delta-hedging step count exceeds supported bound (200000)")
     step_years = maturity / steps
     rebalance_every = max(1, int(round(steps / hedges_per_year)))
     rng = np.random.default_rng(seed)

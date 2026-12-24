@@ -262,4 +262,10 @@ them into numeric participation/volatility. Microstructure models
 imbalance) reject bool/non-finite/out-of-bounds parameters and overflow with
 explicit research errors instead of emitting infinities or non-finite costs;
 Almgren-Chriss kappa is computed in log space and its trajectory in expm1
-form for large kappa·T.
+form for large kappa·T. Options analytics reject bool/non-finite parameters
+(implied-volatility inputs validated before pricing, realized-volatility
+periods validated separately, delta-hedging bounded maturity/step counts);
+OU estimation rejects zero-variance spreads instead of emitting warnings and
+unidentified estimates; caller-supplied GARCH parameters must be a complete
+finite mapping (empty/invalid mappings fail closed rather than silently
+falling back to estimation).

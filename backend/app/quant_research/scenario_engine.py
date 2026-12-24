@@ -162,8 +162,13 @@ def simulate_paths(
         simulated = np.exp(np.cumsum(mu + sigma * (standardized.mean() + t_shocks), axis=1))
         meta["student_t_df"] = student_t_df
     else:  # volatility_clustering (GARCH 1,1)
-        params = garch_params or _estimate_garch(returns)
-        omega, alpha, beta = params["omega"], params["alpha"], params["beta"]
+        params = _estimate_garch(returns) if garch_params is None else garch_params
+        if not isinstance(params, dict) or not {"omega", "alpha", "beta"} <= set(params):
+            raise ScenarioValidationError("GARCH parameters must include omega, alpha and beta")
+        raw_garch = (params["omega"], params["alpha"], params["beta"])
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in raw_garch):
+            raise ScenarioValidationError("GARCH parameters must be finite numbers")
+        omega, alpha, beta = (float(v) for v in raw_garch)
         if alpha + beta >= 1.0 or min(omega, alpha, beta) < 0:
             raise ScenarioValidationError("GARCH parameters must be non-negative with alpha+beta<1")
         variance = np.empty((n_simulations, max_h))

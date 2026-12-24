@@ -183,6 +183,22 @@ class BayesianAndOrderFlowTests(unittest.TestCase):
 
 
 class ValidationAndAgentTests(unittest.TestCase):
+    def test_garch_params_validated(self):
+        r = _returns(n=200)
+        for bad in (
+            {}, {"omega": 0.1}, {"omega": float("nan"), "alpha": 0.1, "beta": 0.8},
+            {"omega": 0.1, "alpha": 0.6, "beta": 0.6},
+            {"omega": "x", "alpha": 0.1, "beta": 0.8},
+            {"omega": True, "alpha": 0.1, "beta": 0.8},
+            "not-a-mapping",
+        ):
+            with self.assertRaises(ScenarioValidationError, msg=str(bad)):
+                se.simulate_paths(r, model="volatility_clustering", n_simulations=1000,
+                                  horizons=[5], seed=1, garch_params=bad)
+        ok = se.simulate_paths(r, model="volatility_clustering", n_simulations=1000, horizons=[5],
+                               seed=1, garch_params={"omega": 1e-6, "alpha": 0.1, "beta": 0.8})
+        self.assertEqual(ok[1]["garch_params"]["alpha"], 0.1)
+
     def test_historical_out_of_sample_no_lookahead(self):
         r = _returns(n=200)
         in_sample, holdout = r[:140], r[140:]

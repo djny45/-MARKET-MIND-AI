@@ -88,5 +88,21 @@ class SkillIntegrityTests(unittest.TestCase):
         self.assertFalse(body["brokerage_execution"])
 
 
+
+    def test_agent_governance_overview_is_read_only_and_evidence_gated(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        with TestClient(app) as client:
+            response = client.get("/api/agent-governance/overview")
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["organization"]["worker_profile_count"], 550)
+        self.assertEqual(body["organization"]["department_count"], 20)
+        self.assertFalse(body["governance_enforcement"]["implemented"])
+        self.assertFalse(body["governance_enforcement"]["automatic_restriction"])
+        self.assertEqual(body["supervisor_review"]["decision_mode"], "advisory_only")
+        self.assertFalse(body["execution_boundary"]["broker_execution"])
+
 if __name__ == "__main__":
     unittest.main()

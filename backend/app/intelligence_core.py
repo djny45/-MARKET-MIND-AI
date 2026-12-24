@@ -125,7 +125,7 @@ def intelligence_core_status() -> dict:
 
 def _extract_skill_use_report(text: str) -> tuple[str, dict | None, str]:
     """Parse the optional bounded JSON report without trusting model assertions."""
-    marker = "\\nSKILL_USE_REPORT_JSON:"
+    marker = "\nSKILL_USE_REPORT_JSON:"
     if marker not in text:
         return text.strip(), None, "not_reported"
     summary, raw_report = text.rsplit(marker, 1)

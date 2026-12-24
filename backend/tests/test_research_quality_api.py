@@ -326,7 +326,7 @@ class ResearchQualityApiTests(unittest.TestCase):
                 stored = result["evidence_record"]["content"]
                 self.assertEqual(stored["record_type"], "skill_use_evidence_record")
                 self.assertEqual(stored["claim_skill_ids"], ["risk-management"])
-                self.assertNotIn("evidence", str(stored))
+                self.assertNotIn("do not persist this raw excerpt", str(stored))
                 self.assertEqual(result["review"]["content"]["decision"], "needs_revision")
                 second = review_worker_task_skill_use(
                     "worker_018", "task-skill-review",

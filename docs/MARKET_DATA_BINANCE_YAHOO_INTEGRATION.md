@@ -299,4 +299,9 @@ optional bucketed mode (`trade_bucket_seconds` + `trade_window_pages` ≤10)
 paginates backwards from the latest prints, aggregates complete interior
 buckets (signed volume, VWAP), and estimates Kyle's lambda at that bucket
 horizon — live BTCUSDT smoke (10 pages, 5s buckets, 62 buckets) correctly
-reports `UNVALIDATED` at R²≈0.03 rather than overstating evidence.
+reports `UNVALIDATED` at R²≈0.03 rather than overstating evidence. Provider
+adapters reject bool values at the shared `_finite` seam (all adapters) and
+skip malformed Yahoo timestamp/close pairs instead of raising raw
+`ValueError`/`OverflowError` from direct adapter calls; US/India fetchers
+return explicit `UNAVAILABLE` quotes for any other parse failure, matching
+the crypto/commodities adapters.

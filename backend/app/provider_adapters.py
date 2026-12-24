@@ -167,9 +167,11 @@ class _HttpAdapter:
     # -- helpers ---------------------------------------------------------
     @staticmethod
     def _finite(value: Any) -> float | None:
+        if isinstance(value, bool):
+            return None
         try:
             number = float(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
         return number if math.isfinite(number) else None
 
@@ -233,7 +235,7 @@ class UsEquitiesAdapter(_HttpAdapter):
         try:
             payload = self._get_json(self._chart_url(self.provider_symbol(symbol)))
             timestamp, close, previous, tz_name = _parse_yahoo_daily(payload)
-        except ProviderError as exc:
+        except (ProviderError, ValueError, OverflowError, OSError, TypeError) as exc:
             return self.unavailable(
                 symbol=symbol, name=name, asset_class=asset_class,
                 market_group="us", exchange=exchange, currency=currency,
@@ -278,9 +280,15 @@ def _parse_yahoo_daily(payload: Any) -> tuple[datetime, float, float | None, str
         if index >= len(closes):
             break
         value = closes[index]
-        if value is None or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        if isinstance(value, bool) or value is None or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
             continue
-        pairs.append((datetime.fromtimestamp(int(stamp), tz=timezone.utc), float(value)))
+        if isinstance(stamp, bool) or not isinstance(stamp, (int, float)) or not math.isfinite(stamp):
+            continue
+        try:
+            observed = datetime.fromtimestamp(int(stamp), tz=timezone.utc)
+        except (OverflowError, OSError, ValueError, TypeError):
+            continue
+        pairs.append((observed, float(value)))
     if not pairs:
         raise ProviderError("US provider returned no usable daily close")
     pairs.sort(key=lambda item: item[0])
@@ -344,7 +352,7 @@ class IndiaEquitiesAdapter(_HttpAdapter):
         try:
             payload = self._get_json(self._chart_url(self.provider_symbol(symbol, exchange)))
             timestamp, close, previous, tz_name = _parse_yahoo_daily(payload)
-        except ProviderError as exc:
+        except (ProviderError, ValueError, OverflowError, OSError, TypeError) as exc:
             return self.unavailable(
                 symbol=symbol, name=name, asset_class=asset_class,
                 market_group="india", exchange=exchange, currency=currency,

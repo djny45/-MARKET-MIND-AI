@@ -328,10 +328,18 @@ class ResearchQualityApiTests(unittest.TestCase):
                 self.assertEqual(stored["claim_skill_ids"], ["risk-management"])
                 self.assertNotIn("evidence", str(stored))
                 self.assertEqual(result["review"]["content"]["decision"], "needs_revision")
+                second = review_worker_task_skill_use(
+                    "worker_018", "task-skill-review",
+                    SkillUseEvidenceReviewRequest(
+                        decision="accepted", evidence_refs=["task:task-skill-review", "claim:0"],
+                    ), None,
+                )
+                self.assertEqual(second["evidence_record"]["memory_id"], result["evidence_record"]["memory_id"])
                 listing = get_worker_skill_use_reviews(
                     "worker_018", result["evidence_record"]["memory_id"], 50, None,
                 )
-                self.assertEqual(listing["latest_decision"], "needs_revision")
+                self.assertEqual(listing["count"], 2)
+                self.assertEqual(listing["latest_decision"], "accepted")
                 self.assertFalse(listing["reviews"][0]["reviewer_identity_authenticated"])
 
     def test_skill_use_review_endpoint_rejects_noncompleted_or_missing_task_evidence(self):

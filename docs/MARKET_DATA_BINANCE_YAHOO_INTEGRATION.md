@@ -252,4 +252,9 @@ Report exports (`quant_research/exports.py`) preserve universe detail in
 CSV/PDF: per-instrument rows are flattened with indexed keys, provider,
 observation period, retrieval timestamp and capacity disclaimer are derived
 from the first instrument when no dataset is supplied, and flattening is
-depth/list/row bounded.
+depth/list/row bounded. Residual diagnostics route through the same shared
+FDR family (`apply_fdr_family`) with labelled approximate p-values, per-test
+q-values, KPSS explicitly excluded (no p-value reported), and an
+autocorrelation-aware block-mean bootstrap when Ljung-Box detects dependence.
+Square-root impact observations reject bool/string values rather than parsing
+them into numeric participation/volatility.

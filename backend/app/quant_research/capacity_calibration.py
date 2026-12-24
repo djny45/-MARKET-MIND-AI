@@ -175,9 +175,13 @@ def calibrate_square_root_coefficient(
     for row in observations:
         if not isinstance(row, dict):
             continue
+        raw = (row.get("participation_rate"), row.get("daily_volatility"), row.get("realized_impact_bps"))
+        # Reject bools/strings: True would otherwise parse as participation 1.0.
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in raw):
+            continue
         try:
-            p, v, bps = float(row["participation_rate"]), float(row["daily_volatility"]), float(row["realized_impact_bps"])
-        except (KeyError, TypeError, ValueError):
+            p, v, bps = float(raw[0]), float(raw[1]), float(raw[2])
+        except (TypeError, ValueError):
             continue
         if not (math.isfinite(p) and math.isfinite(v) and math.isfinite(bps)) or not (0 < p <= 1) or v <= 0 or bps < 0:
             continue

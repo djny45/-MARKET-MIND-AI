@@ -77,6 +77,20 @@ class StatisticalValidationTests(unittest.TestCase):
         self.assertIn("ljung_box", diag["tests"])
         self.assertIn("arch_lm", diag["tests"])
         self.assertEqual(diag["multiple_testing_control"]["method"], "benjamini_hochberg")
+        fdr = diag["multiple_testing_control"]
+        self.assertEqual(fdr["tests_entered"], 4)
+        self.assertEqual(fdr["tests_excluded"], 0)
+        self.assertIn("adf_normal_approximation", fdr["p_value_methods"])
+        self.assertIn("asymptotic_chi2_approximate", fdr["p_value_methods"])
+        for name in ("adf", "ljung_box", "ljung_box_squared", "arch_lm"):
+            self.assertIn("q_value", diag["tests"][name])
+            self.assertIn("significant_after_fdr", diag["tests"][name])
+        self.assertIsNotNone(diag["tests"]["adf"]["p_value"])
+        self.assertEqual(diag["tests"]["kpss"]["fdr_family"], "EXCLUDED_NO_P_VALUE_REPORTED")
+        self.assertIn("method", diag["bootstrap_mean_ci"])
+        again = sv.residual_diagnostics(_vol_clustered(), lags=8, arch_lags=5, n_boot=200, seed=7)
+        self.assertEqual(diag["bootstrap_mean_ci"], again["bootstrap_mean_ci"])
+        self.assertEqual(diag["multiple_testing_control"]["q_values"], again["multiple_testing_control"]["q_values"])
         self.assertLess(diag["bootstrap_mean_ci"]["lower"], diag["bootstrap_mean_ci"]["upper"])
         self.assertIn("excess_kurtosis", diag["summary"])
 

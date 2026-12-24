@@ -246,6 +246,18 @@ class CoefficientCalibrationTests(unittest.TestCase):
         self.assertEqual(comp["least_squares_bootstrap_ci_95"]["estimator"], "least_squares_through_origin")
         self.assertIn("rmse_bps_least_squares", a["out_of_sample"])
 
+    def test_bool_and_string_impact_observations_rejected(self):
+        obs = self._execution_prints(true_k=1.7)
+        polluted = obs + [
+            {"participation_rate": True, "daily_volatility": 0.02, "realized_impact_bps": 9999.0},
+            {"participation_rate": "0.05", "daily_volatility": 0.02, "realized_impact_bps": 9999.0},
+            {"participation_rate": 0.05, "daily_volatility": None, "realized_impact_bps": 5.0},
+        ]
+        clean = cc.calibrate_square_root_coefficient(obs, n_boot=200, seed=11)
+        with_pollution = cc.calibrate_square_root_coefficient(polluted, n_boot=200, seed=11)
+        self.assertEqual(with_pollution["observations"], clean["observations"])
+        self.assertEqual(with_pollution["coefficient"], clean["coefficient"])
+
     def test_estimator_divergence_blocks_validated_status(self):
         obs = self._execution_prints(true_k=1.7)
         for i in range(0, len(obs), 10):

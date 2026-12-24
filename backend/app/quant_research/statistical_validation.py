@@ -224,8 +224,33 @@ def residual_diagnostics(
     lb_sq = ljung_box(x ** 2, lags=min(lags, max(1, x.size // 4)))
     arch = arch_lm_test(x, lags=min(arch_lags, max(1, x.size // 5)))
     boot = bootstrap_confidence_interval(x, n_boot=n_boot, alpha=alpha, seed=seed)
-    p_values = [p for p in (adf["p_value_normal_approx"], lb["p_value"], lb_sq["p_value"], arch["p_value"]) if p is not None]
-    fdr = benjamini_hochberg_fdr(p_values, alpha=alpha)
+    lb_p = lb["p_value"]
+    if lb_p is not None and lb_p < alpha and x.size >= 40:
+        block = max(5, min(20, x.size // 10))
+        block_means = np.array([np.mean(x[i:i + block]) for i in range(0, x.size - block + 1, block)])
+        boot = bootstrap_confidence_interval(block_means, n_boot=n_boot, alpha=alpha, seed=seed)
+        boot_method = f"percentile_bootstrap_of_non_overlapping_block_means_block_{block}"
+        boot_mean_estimate = float(np.mean(x))
+    else:
+        boot_method = "iid_percentile_bootstrap"
+        boot_mean_estimate = boot["estimate"]
+    fdr_tests = [
+        {"instrument": "residuals", "test": "adf", "p_value": adf["p_value_normal_approx"],
+         "method": "adf_normal_approximation", "approximation": "APPROXIMATE_NORMAL",
+         "sample_adequate": x.size >= 30},
+        {"instrument": "residuals", "test": "ljung_box", "p_value": lb["p_value"],
+         "method": "asymptotic_chi2_approximate", "approximation": "APPROXIMATE_ASYMPTOTIC",
+         "sample_adequate": x.size >= 30},
+        {"instrument": "residuals", "test": "ljung_box_squared", "p_value": lb_sq["p_value"],
+         "method": "asymptotic_chi2_approximate", "approximation": "APPROXIMATE_ASYMPTOTIC",
+         "sample_adequate": x.size >= 30},
+        {"instrument": "residuals", "test": "arch_lm", "p_value": arch["p_value"],
+         "method": "asymptotic_chi2_approximate", "approximation": "APPROXIMATE_ASYMPTOTIC",
+         "sample_adequate": x.size >= 30},
+    ]
+    fdr, eligible_fdr, excluded_fdr = apply_fdr_family(fdr_tests, alpha=alpha)
+    q_by_test = {t["test"]: t.get("q_value") for t in eligible_fdr + excluded_fdr}
+    sig_by_test = {t["test"]: bool(t.get("significant_after_fdr")) for t in eligible_fdr + excluded_fdr}
     mean = float(np.mean(x))
     std = float(np.std(x, ddof=1)) if x.size > 1 else 0.0
     skew = float(np.mean(((x - mean) / std) ** 3)) if std > 1e-18 else None
@@ -234,13 +259,25 @@ def residual_diagnostics(
         "observations": x.size,
         "summary": {"mean": mean, "std": std, "skewness": skew, "excess_kurtosis": kurtosis},
         "tests": {
-            "adf": {"t_statistic": adf["t_statistic"], "stationary_at_5": adf["stationary_at_5"]},
-            "kpss": {"statistic": kpss["statistic"], "stationary_at_5": kpss["stationary_at_5"]},
-            "ljung_box": {"statistic": lb["statistic"], "p_value": lb["p_value"], "autocorrelation_detected_at_5": lb["autocorrelation_detected_at_5"]},
-            "ljung_box_squared": {"statistic": lb_sq["statistic"], "p_value": lb_sq["p_value"]},
-            "arch_lm": {"statistic": arch["statistic"], "p_value": arch["p_value"], "heteroskedastic_at_5": arch["heteroskedastic_at_5"]},
+            "adf": {"t_statistic": adf["t_statistic"], "p_value": adf["p_value_normal_approx"],
+                    "p_value_method": "adf_normal_approximation", "q_value": q_by_test.get("adf"),
+                    "significant_after_fdr": sig_by_test.get("adf", False),
+                    "stationary_at_5": adf["stationary_at_5"]},
+            "kpss": {"statistic": kpss["statistic"], "stationary_at_5": kpss["stationary_at_5"],
+                     "fdr_family": "EXCLUDED_NO_P_VALUE_REPORTED"},
+            "ljung_box": {"statistic": lb["statistic"], "p_value": lb["p_value"], "q_value": q_by_test.get("ljung_box"),
+                          "significant_after_fdr": sig_by_test.get("ljung_box", False),
+                          "autocorrelation_detected_at_5": lb["autocorrelation_detected_at_5"]},
+            "ljung_box_squared": {"statistic": lb_sq["statistic"], "p_value": lb_sq["p_value"],
+                                  "q_value": q_by_test.get("ljung_box_squared"),
+                                  "significant_after_fdr": sig_by_test.get("ljung_box_squared", False)},
+            "arch_lm": {"statistic": arch["statistic"], "p_value": arch["p_value"], "q_value": q_by_test.get("arch_lm"),
+                        "significant_after_fdr": sig_by_test.get("arch_lm", False),
+                        "heteroskedastic_at_5": arch["heteroskedastic_at_5"]},
         },
-        "bootstrap_mean_ci": {"lower": boot["lower"], "upper": boot["upper"], "confidence_level": boot["confidence_level"]},
+        "bootstrap_mean_ci": {"lower": boot["lower"], "upper": boot["upper"], "estimate": boot_mean_estimate,
+                              "confidence_level": boot["confidence_level"], "method": boot_method,
+                              "autocorrelation_aware": boot_method != "iid_percentile_bootstrap", "seed": seed},
         "multiple_testing_control": fdr,
         "interpretation": (
             "Stationarity is supported when ADF rejects a unit root and KPSS does not reject stationarity; "
@@ -248,7 +285,8 @@ def residual_diagnostics(
         ),
         "limitations": [
             "Approximate critical values and asymptotic p-values; interpret as research diagnostics.",
-            "Bootstrap CI assumes IID residuals; use block bootstrap when autocorrelation is detected.",
+            "KPSS is reported without a p-value and is excluded from the FDR family.",
+            "Bootstrap CI uses non-overlapping block means when Ljung-Box detects autocorrelation, otherwise IID percentile bootstrap.",
         ],
     }, inputs={"lags": lags, "arch_lags": arch_lags, "n_boot": n_boot, "seed": seed})
 

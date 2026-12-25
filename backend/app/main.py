@@ -1121,6 +1121,10 @@ from .catalog_routes import router as catalog_router
 
 app.include_router(catalog_router)
 
+from .agent_live_routes import router as agent_live_router
+
+app.include_router(agent_live_router)
+
 
 # ---- Exchange intelligence (extends the existing provider registry) -------
 

@@ -1,4 +1,6 @@
 """SQLite storage for normalized market bars with provenance metadata."""
+import hashlib
+import json
 import math
 import os
 import shutil
@@ -228,6 +230,17 @@ def store_batch(batch: MarketDataBatch) -> dict:
         )
         for bar in ordered_bars
     ]
+    provenance_digest = hashlib.sha256(json.dumps({
+        "symbol": batch.symbol.upper(), "interval": batch.interval,
+        "source": batch.source, "provider_symbol": batch.provider_symbol or "",
+        "status": batch.status.value,
+        "retrieved_at": batch.retrieved_at.isoformat(),
+        "observation_count": len(ordered_bars),
+        "first_timestamp": ordered_bars[0].timestamp.isoformat() if ordered_bars else None,
+        "last_timestamp": ordered_bars[-1].timestamp.isoformat() if ordered_bars else None,
+        "duplicate_timestamps": duplicate_timestamps,
+    }, sort_keys=True, allow_nan=False).encode("utf-8")).hexdigest()
+
     with _connect() as connection:
         connection.executemany("""
             INSERT INTO market_bars (
@@ -261,6 +274,7 @@ def store_batch(batch: MarketDataBatch) -> dict:
         "last_timestamp": ordered_bars[-1].timestamp.isoformat() if ordered_bars else None,
         "ordering": "chronological",
         "duplicate_timestamps": duplicate_timestamps,
+        "provenance_digest": provenance_digest,
         "data_note": "Bars are stored chronologically with duplicate timestamps within the batch collapsed (last wins) and counted; source and retrieval metadata are retained.",
     }
 

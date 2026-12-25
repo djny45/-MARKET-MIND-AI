@@ -37,6 +37,7 @@ class StoreBatchHardeningTests(unittest.TestCase):
                 history = get_bars("AAPL", "1d")
                 self.assertEqual(history["count"], 2)
                 self.assertEqual(history["bars"][0]["close"], 105.0)  # last wins
+                self.assertRegex(result["provenance_digest"], r"^[0-9a-f]{64}$")
 
     def test_mutated_crossed_or_naive_bars_rejected_before_write(self):
         with tempfile.TemporaryDirectory() as directory:

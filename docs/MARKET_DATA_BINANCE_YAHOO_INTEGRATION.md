@@ -313,3 +313,8 @@ The SQLite market-data store re-validates every bar at the persistence boundary,
 rejects mutated cross/naive/non-finite bars, deduplicates duplicate timestamps
 with last-wins semantics and honest duplicate counts, and reuses bounded
 integer limit validation across history, lineage, audit and overview readers.
+Audit JSONL append overrides are bounded (max bytes 64–64MiB, retention 1–100),
+records must be finite JSON objects, and log stats/append results expose names
+rather than absolute filesystem paths. Stored-batch results include a SHA-256
+provenance digest over symbol, interval, source/provider symbol, status,
+retrieval timestamp and observation bounds.

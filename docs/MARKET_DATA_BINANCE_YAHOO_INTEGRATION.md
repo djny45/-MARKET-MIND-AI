@@ -321,3 +321,21 @@ retrieval timestamp and observation bounds. The Next.js research proxies
 (quant, scenarios and capacity) enforce a 5 MB upstream JSON response cap as
 well as the 500 kB request cap and server-side token injection; oversized
 upstream payloads return a structured 502 with no credential disclosure.
+
+### Activated research-agent runtime
+
+The 550 registered templates in `workers.list_workers()` remain metadata; the
+new `agent_live_runtime.py` activates individual profiles through the existing
+`analytical_agent_tasks` SQLite supervisor queue via a new `agent_live_research`
+task type (atomic claims, execution-token fencing, retry/cancel/recovery,
+idempotency ledger, dead-letter table). Health checks (`health_check_agent`)
+require brain validation, allowlisted skill execution and an actual bounded
+read-only research probe before `READY` is recorded; shared-core LLM provider
+status is reported honestly (`not_configured` when no credentials exist), with
+deterministic quant analysis authoritative. Department-scoped tool and skill
+allowlists reject unauthorized requests; all results carry OBSERVED / DERIVED /
+MODEL_ESTIMATE / ASSUMPTION / UNAVAILABLE classifications and provenance.
+Authenticated endpoints under `/api/agent-live/*` and the existing
+`/quant-research` Agent Runtime tab display only real backend telemetry
+(registered/ready/queued/running/completed/failed, heartbeats, executed skills,
+task records, dead letters), never derived or fabricated agent activity.

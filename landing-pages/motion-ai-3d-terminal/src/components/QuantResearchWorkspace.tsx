@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
-type TabKey = "statistical_arbitrage" | "options_analytics" | "stochastic_processes" | "market_microstructure" | "quant_concepts" | "monte_carlo_scenarios" | "statistical_validation" | "capacity_calibration";
+type TabKey = "statistical_arbitrage" | "options_analytics" | "stochastic_processes" | "market_microstructure" | "quant_concepts" | "monte_carlo_scenarios" | "statistical_validation" | "capacity_calibration" | "agent_runtime";
 
 const TABS: Array<{ key: TabKey; label: string; objective: string; defaultParams: string }> = [
   {
@@ -60,6 +60,7 @@ const TABS: Array<{ key: TabKey; label: string; objective: string; defaultParams
     }, null, 2),
   },
   { key: "capacity_calibration", label: "Capacity & Impact", objective: "", defaultParams: "{}" },
+  { key: "agent_runtime", label: "Agent Runtime", objective: "", defaultParams: "{}" },
 ];
 
 const DEFAULT_SCENARIO_PARAMS = JSON.stringify({
@@ -166,6 +167,9 @@ export function QuantResearchWorkspace() {
   const [universeLoading, setUniverseLoading] = useState(false);
   const [capacityResult, setCapacityResult] = useState<Record<string, unknown> | null>(null);
   const [capacityLoading, setCapacityLoading] = useState(false);
+  const [agentTelemetry, setAgentTelemetry] = useState<Record<string, unknown> | null>(null);
+  const [agentHealthTarget, setAgentHealthTarget] = useState("worker_001");
+  const [agentHealthBusy, setAgentHealthBusy] = useState(false);
 
   const active = TABS.find((item) => item.key === tab)!;
 
@@ -433,6 +437,35 @@ export function QuantResearchWorkspace() {
     }
   };
 
+  const loadAgentTelemetry = useCallback(async () => {
+    try {
+      const response = await fetch("/api/agent-live/telemetry?limit=50", { cache: "no-store" });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.detail ?? `Telemetry failed (HTTP ${response.status})`);
+      setAgentTelemetry(payload);
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Agent telemetry unavailable");
+    }
+  }, []);
+
+  const runAgentHealthCheck = async () => {
+    setAgentHealthBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/agent-live/workers/${encodeURIComponent(agentHealthTarget)}/health`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: "{}",
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.detail ?? `Health check failed (HTTP ${response.status})`);
+      await loadAgentTelemetry();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Health check failed");
+    } finally {
+      setAgentHealthBusy(false);
+    }
+  };
+
   const chartSeries = result ? findChartSeries(result) : null;
   const conceptChart = concept ? findChartSeries(concept) : null;
 
@@ -454,7 +487,10 @@ export function QuantResearchWorkspace() {
           <button
             key={item.key}
             type="button"
-            onClick={() => { setTab(item.key); setParamsText(item.defaultParams); setResult(null); setError(null); }}
+            onClick={() => {
+              setTab(item.key); setParamsText(item.defaultParams); setResult(null); setError(null);
+              if (item.key === "agent_runtime") void loadAgentTelemetry();
+            }}
             className={`rounded-sm border px-3 py-1.5 font-mono text-[10px] uppercase ${
               tab === item.key ? "border-iris bg-iris/15 font-bold text-iris-bright" : "border-line bg-panel/70 text-muted hover:text-ink"
             }`}
@@ -507,7 +543,72 @@ export function QuantResearchWorkspace() {
         ) : null}
       </section>
 
-      {tab === "capacity_calibration" ? (
+      {tab === "agent_runtime" ? (
+        <section className="panel rounded-sm p-3 space-y-3" data-testid="agent-runtime-telemetry">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="label">Activated research-agent runtime · real backend telemetry</div>
+              <p className="m-0 mt-1 font-mono text-[9px] text-muted">
+                550 registered templates share one intelligence core. READY requires a real health check and a completed research task with provenance; no independent models or trading execution.
+              </p>
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                aria-label="Agent ID for health check"
+                value={agentHealthTarget}
+                onChange={(e) => setAgentHealthTarget(e.target.value)}
+                className="w-28 rounded-sm border border-line bg-void px-2 py-1 font-mono text-[10px] text-ink"
+              />
+              <button type="button" onClick={() => void runAgentHealthCheck()} disabled={agentHealthBusy} className="rounded-sm border border-aqua/50 bg-aqua/10 px-2 py-1 font-mono text-[10px] text-aqua uppercase disabled:opacity-50">
+                {agentHealthBusy ? "Checking…" : "Run health check"}
+              </button>
+              <button type="button" onClick={() => void loadAgentTelemetry()} className="rounded-sm border border-line-bright px-2 py-1 font-mono text-[9px] text-muted uppercase">Refresh</button>
+            </div>
+          </div>
+          {agentTelemetry ? (
+            <>
+              <div className="font-mono text-[9px] text-muted">
+                registered {String(agentTelemetry.registered_agent_profiles)} · {Object.entries((agentTelemetry.status_counts as Record<string, number>) ?? {}).map(([k, v]) => `${k.toLowerCase()} ${v}`).join(" · ")} · heartbeats {String(agentTelemetry.workers_with_heartbeat)} · offline {String(agentTelemetry.offline_workers)} · core {String((agentTelemetry.shared_intelligence_core as Record<string, unknown>)?.status ?? "unknown")} · skills actually executed {((agentTelemetry.skill_executions as unknown[]) ?? []).filter((s) => (s as Record<string, unknown>).status === "EXECUTED").length}
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full font-mono text-[9px]">
+                  <thead><tr className="text-left text-muted uppercase"><th className="py-1">Agent</th><th>Department</th><th>Lifecycle</th><th>Health</th><th>Heartbeat</th><th>Permitted tools</th></tr></thead>
+                  <tbody>
+                    {((agentTelemetry.agents as Array<Record<string, unknown>>) ?? []).filter((a) => a.status !== "REGISTERED").slice(0, 50).map((a) => {
+                      const hb = a.heartbeat as Record<string, unknown> | undefined;
+                      const h = a.health as Record<string, unknown> | undefined;
+                      return (
+                        <tr key={String(a.worker_id)} className="border-t border-line/60">
+                          <td className="py-1 text-ink">{String(a.worker_id)}</td>
+                          <td className="text-muted">{String(a.department)}</td>
+                          <td className={a.status === "READY" ? "text-mint" : "text-amber"}>{String(a.status)}</td>
+                          <td>{h ? `${String(h.status)} · ${String(h.duration_ms)}ms${h.error ? ` · ${String(h.error).slice(0, 80)}` : ""}` : "—"}</td>
+                          <td>{hb?.online ? `online ${String(hb.state)} (${String(hb.process_id)})` : "offline / none"}</td>
+                          <td className="text-muted">{((a.permitted_tools as string[]) ?? []).join(", ")}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {((agentTelemetry.agents as Array<Record<string, unknown>>) ?? []).every((a) => a.status === "REGISTERED") ? (
+                  <p className="font-mono text-[9px] text-muted">No agents have passed a runtime health check yet. Run a health check above to activate one from the existing registry.</p>
+                ) : null}
+              </div>
+              <div className="space-y-1 font-mono text-[9px] text-muted">
+                {((agentTelemetry.recent_tasks as Array<Record<string, unknown>>) ?? []).map((t) => (
+                  <div key={String(t.task_id)}>TASK {String(t.worker_id)} · {String(t.status)} · {String(t.task_id)} · {String(t.updated_at)}</div>
+                ))}
+                {((agentTelemetry.skill_executions as Array<Record<string, unknown>>) ?? []).map((s) => (
+                  <div key={String(s.execution_id)}>SKILL {String(s.worker_id)} · {String(s.skill_id)} · {String(s.status)} · {String(s.duration_ms)}ms · {String(s.output_sha256 ?? s.error ?? "")}</div>
+                ))}
+                {((agentTelemetry.dead_letters as Array<Record<string, unknown>>) ?? []).map((d) => (
+                  <div key={String(d.task_id)} className="text-amber">DEAD-LETTER {String(d.task_id)} · {String(d.reason)}</div>
+                ))}
+              </div>
+            </>
+          ) : <p className="font-mono text-[9px] text-muted">Loading runtime telemetry…</p>}
+        </section>
+      ) : tab === "capacity_calibration" ? (
         <section className="panel rounded-sm p-3 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>

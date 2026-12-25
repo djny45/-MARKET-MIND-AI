@@ -66,3 +66,23 @@ test("scenario proxy forwards only with server-side token", async () => {
     if (savedToken === undefined) delete process.env.MARKET_MIND_API_TOKEN; else process.env.MARKET_MIND_API_TOKEN = savedToken;
   }
 });
+
+test("scenario proxy rejects oversized upstream responses", async () => {
+  const savedUrl = process.env.MARKET_MIND_API_URL;
+  process.env.MARKET_MIND_API_URL = "https://backend.test";
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ instruments: "x".repeat(5_100_000) });
+  try {
+    const res = await route.POST(
+      new Request("http://terminal.test/api/research/scenarios/validate", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      }),
+      { params: Promise.resolve({ path: ["validate"] }) },
+    );
+    assert.equal(res.status, 502);
+    assert.equal((await res.json()).detail, "Scenario response too large");
+  } finally {
+    globalThis.fetch = original;
+    if (savedUrl === undefined) delete process.env.MARKET_MIND_API_URL; else process.env.MARKET_MIND_API_URL = savedUrl;
+  }
+});

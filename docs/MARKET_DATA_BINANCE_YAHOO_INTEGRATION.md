@@ -317,4 +317,7 @@ Audit JSONL append overrides are bounded (max bytes 64–64MiB, retention 1–10
 records must be finite JSON objects, and log stats/append results expose names
 rather than absolute filesystem paths. Stored-batch results include a SHA-256
 provenance digest over symbol, interval, source/provider symbol, status,
-retrieval timestamp and observation bounds.
+retrieval timestamp and observation bounds. The Next.js research proxies
+(quant, scenarios and capacity) enforce a 5 MB upstream JSON response cap as
+well as the 500 kB request cap and server-side token injection; oversized
+upstream payloads return a structured 502 with no credential disclosure.

@@ -93,3 +93,18 @@ test("quant proxy rejects invalid JSON body before reaching backend", async () =
     if (savedUrl === undefined) delete process.env.MARKET_MIND_API_URL; else process.env.MARKET_MIND_API_URL = savedUrl;
   }
 });
+
+test("quant proxy rejects oversized upstream responses", async () => {
+  const savedUrl = process.env.MARKET_MIND_API_URL;
+  process.env.MARKET_MIND_API_URL = "https://backend.test";
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ results: "x".repeat(5_100_000) });
+  try {
+    const res = await route.GET(req("GET", "capabilities"), { params: Promise.resolve({ path: ["capabilities"] }) });
+    assert.equal(res.status, 502);
+    assert.equal((await res.json()).detail, "Research response too large");
+  } finally {
+    globalThis.fetch = original;
+    if (savedUrl === undefined) delete process.env.MARKET_MIND_API_URL; else process.env.MARKET_MIND_API_URL = savedUrl;
+  }
+});

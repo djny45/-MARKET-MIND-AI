@@ -42,6 +42,9 @@ async function proxy(method: "GET" | "POST", path: string, request: Request): Pr
       method, headers, body, cache: "no-store", signal: controller.signal,
     });
     const payload = await upstream.json().catch(() => null);
+    if (payload && JSON.stringify(payload).length > 5_000_000) {
+      return Response.json({ detail: "Scenario response too large" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    }
     return Response.json(
       payload ?? { detail: `Scenario API returned HTTP ${upstream.status}` },
       { status: upstream.ok ? 200 : upstream.status, headers: { "Cache-Control": "no-store" } },

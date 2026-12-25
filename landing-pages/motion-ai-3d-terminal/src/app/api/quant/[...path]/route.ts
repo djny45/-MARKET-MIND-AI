@@ -68,6 +68,9 @@ async function proxy(method: "GET" | "POST", segments: string[], request: Reques
       });
     }
     const payload = await upstream.json().catch(() => null);
+    if (payload && JSON.stringify(payload).length > 5_000_000) {
+      return Response.json({ detail: "Research response too large" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    }
     return Response.json(payload ?? { detail: "Invalid research response" }, { status: 200, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const detail = error instanceof Error && error.name === "AbortError"

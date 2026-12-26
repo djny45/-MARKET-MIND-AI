@@ -338,15 +338,6 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
     status: "template",
   })), [derivedSignals.data]);
 
-  const [scenarios, setScenarios] = useState<ScenarioLog[]>([]);
-
-  const logScenario = useCallback((scenario: Omit<ScenarioLog, "id" | "at">) => {
-    setScenarios((prev) => [
-      { ...scenario, id: prev.length + 1, at: new Date().toISOString() },
-      ...prev,
-    ]);
-  }, []);
-
   const connectionColor =
     marketConnection === "offline" || marketConnection === "unavailable" ? "#F23645"
     : marketConnection === "stale" ? "#f59e0b" : "#089981";
@@ -430,8 +421,6 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
             barsAvailable={researchBars?.available ?? null}
           />
           <AgentResults agents={derivedAgents} onOpenAgent={setDrawerAgent} total={snapshot.agents.total} />
-          <ResearchDesk instruments={displayInstruments} selectedSymbol={selectedInstrument?.symbol ?? ""} onLog={logScenario} />
-          <ScenarioList scenarios={scenarios} instruments={displayInstruments} />
         </div>
 
         {/* Center: chart stage + L2 + trade desk */}
@@ -480,129 +469,14 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
           <span className="text-mint/80">{usableMarketQuotes.length > 0 ? `${usableMarketQuotes.length} verified provider quotes` : "provider connection unavailable"}</span>
           <span className="text-line-bright">/</span>
           <span className="text-aqua/80">{snapshot.agents.totalSignals > 0 ? `${snapshot.agents.totalSignals.toLocaleString()} signals logged` : "no verified signal records"}</span>
+          <span className="text-line-bright">/</span>
+          <a href="/quant-research" className="text-iris/80 hover:text-iris">quant research workspaces</a>
         </span>
       </footer>
 
       <PrimeCliDock />
       <AgentDrawer agentId={drawerAgent} onClose={() => setDrawerAgent(null)} />
     </div>
-  );
-}
-
-type ScenarioLog = {
-  id: number;
-  symbol: string;
-  side: "long" | "short";
-  units: number;
-  entry: number | null;
-  at: string;
-};
-
-function ResearchDesk({
-  instruments,
-  selectedSymbol,
-  onLog,
-}: {
-  instruments: InstrumentView[];
-  selectedSymbol: string;
-  onLog: (scenario: Omit<ScenarioLog, "id" | "at">) => void;
-}) {
-  const [symbol, setSymbol] = useState(selectedSymbol || instruments[0]?.symbol || "BTCUSD");
-  const [units, setUnits] = useState("1");
-  const instrument = instruments.find((item) => item.symbol === symbol);
-  const parsedUnits = Number(units);
-  const submit = (nextSide: "long" | "short") => {
-    onLog({
-      symbol,
-      side: nextSide,
-      units: Number.isFinite(parsedUnits) && parsedUnits > 0 ? parsedUnits : 1,
-      entry: instrument?.price && instrument.price > 0 ? instrument.price : null,
-    });
-  };
-  return (
-    <section className="inst-panel" aria-label="Research scenario desk">
-      <div className="inst-head">
-        <span className="inst-title mono">Research Scenario Desk</span>
-        <span className="mono text-[8.5px] tracking-[0.14em] text-muted uppercase">hypothetical · not routed</span>
-      </div>
-      <div className="inst-body">
-        <div className="sor-form-grid">
-          <div className="field-group">
-            <label className="field-lbl mono" htmlFor="desk-symbol">Instrument</label>
-            <select id="desk-symbol" className="prime-select mono" value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              {instruments.map((item) => (
-                <option key={item.id} value={item.symbol}>{item.symbol}</option>
-              ))}
-            </select>
-          </div>
-          <div className="field-group">
-            <label className="field-lbl mono" htmlFor="desk-units">Research units</label>
-            <input id="desk-units" className="prime-input mono" inputMode="decimal" value={units} onChange={(e) => setUnits(e.target.value)} />
-          </div>
-        </div>
-        <div className="sor-exec-row">
-          <button type="button" className="btn-prime btn-buy mono" onClick={() => submit("long")}>LOG LONG SCENARIO</button>
-          <button type="button" className="btn-prime btn-sell mono" onClick={() => submit("short")}>LOG SHORT SCENARIO</button>
-          <div className="sor-route-banner mono"><span>ROUTE</span><span style={{ color: "#fbbf24" }}>LOCAL LOG ONLY</span></div>
-        </div>
-        <p className="m-0 font-mono text-[9px] leading-relaxed text-muted">
-          Scenarios are recorded in this browser session for research review. Nothing is sent to a broker; no orders exist.
-        </p>
-      </div>
-    </section>
-  );
-}
-
-function ScenarioList({ scenarios, instruments }: { scenarios: ScenarioLog[]; instruments: InstrumentView[] }) {
-  return (
-    <section className="inst-panel" aria-label="Tracked research scenarios">
-      <div className="inst-head">
-        <span className="inst-title mono">Tracked Scenarios</span>
-        <span className="mono text-[8.5px] tracking-[0.14em] text-muted uppercase">{scenarios.length} logged</span>
-      </div>
-      <div className="inst-body">
-        {scenarios.length === 0 ? (
-          <p className="m-0 text-[10.5px] text-muted">No scenarios logged yet — log one from the research desk above.</p>
-        ) : (
-          <div className="positions-scroll mono">
-            {scenarios.map((scenario) => {
-              const current = instruments.find((item) => item.symbol === scenario.symbol)?.price ?? null;
-              const deltaPct = scenario.entry && current
-                ? ((current - scenario.entry) / scenario.entry) * 100 * (scenario.side === "long" ? 1 : -1)
-                : null;
-              const fillPct = deltaPct === null ? 0 : Math.min(66, Math.abs(deltaPct) * 13);
-              return (
-                <div key={scenario.id} className={`pos-item${scenario.side === "short" ? " short" : ""}`}>
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold">{scenario.symbol} · {scenario.side.toUpperCase()}</span>
-                    <span className="text-muted">{scenario.units}u @ {scenario.entry ?? "—"}</span>
-                  </div>
-                  <div className="bracket-track" aria-hidden="true">
-                    <span className="bracket-zero" />
-                    {deltaPct !== null ? (
-                      <span
-                        className="bracket-fill"
-                        style={{
-                          left: deltaPct >= 0 ? "34%" : `${34 - fillPct}%`,
-                          width: `${fillPct}%`,
-                          background: deltaPct >= 0 ? "#089981" : "#F23645",
-                        }}
-                      />
-                    ) : null}
-                  </div>
-                  <div className="flex items-center justify-between text-muted">
-                    <span>now {current ?? "—"}</span>
-                    <span style={{ color: deltaPct === null ? undefined : deltaPct >= 0 ? "#089981" : "#F23645" }}>
-                      {deltaPct === null ? "no live mark" : `${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(2)}% hypothetical`}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </section>
   );
 }
 

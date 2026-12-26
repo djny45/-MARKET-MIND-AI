@@ -102,6 +102,9 @@ test("aggressor side is inferred from trade price vs ladder mid when missing", (
   assert.equal(analysis.buckets[0].sellVolume, 2);
   // The at-mid print stays unclassified — never attributed to a side.
   assert.equal(analysis.buckets[0].unclassifiedVolume, 7);
+  assert.equal(analysis.buckets[0].cells.find((cell) => cell.price === 100.1).unclassifiedVolume, 0);
+  assert.equal(analysis.buckets[0].cells.find((cell) => cell.price === 99.9).unclassifiedVolume, 0);
+  assert.equal(analysis.buckets[0].cells.find((cell) => cell.price === 100).unclassifiedVolume, 7);
   assert.equal(analysis.unclassifiedVolume, 7);
   assert.equal(analysis.buckets[0].delta, -1);
 });
@@ -113,4 +116,44 @@ test("no trades -> empty honest analysis, never zeros dressed as data", () => {
   assert.equal(analysis.pocPrice, null);
   assert.equal(analysis.totalVolume, 0);
   assert.equal(analysis.tradeCount, 0);
+});
+
+
+test("unclassified volume remains visible per price level and is excluded from directional totals", () => {
+  const analysis = buildFootprint([
+    { timeMs: T0, price: 101.00, quantity: 4, side: null },
+    { timeMs: T0 + 1, price: 101.00, quantity: 3, side: "buy" },
+  ], { bucketMs: FIFTEEN_MIN, mid: null, priceDecimals: 2 });
+  const cell = analysis.buckets[0].cells[0];
+  assert.equal(cell.buyVolume, 3);
+  assert.equal(cell.sellVolume, 0);
+  assert.equal(cell.unclassifiedVolume, 4);
+  assert.equal(analysis.buckets[0].totalVolume, 3);
+  assert.equal(analysis.buckets[0].unclassifiedVolume, 4);
+});
+
+test("bucket boundaries are half-open and price rounding is deterministic", () => {
+  const analysis = buildFootprint([
+    { timeMs: T0 + FIFTEEN_MIN - 1, price: 10.004, quantity: 1, side: "buy" },
+    { timeMs: T0 + FIFTEEN_MIN, price: 10.005, quantity: 2, side: "sell" },
+  ], { bucketMs: FIFTEEN_MIN, priceDecimals: 2 });
+  assert.equal(analysis.buckets.length, 2);
+  assert.equal(analysis.buckets[0].startMs, T0);
+  assert.equal(analysis.buckets[1].startMs, T0 + FIFTEEN_MIN);
+  assert.equal(analysis.buckets[0].cells[0].price, 10);
+  assert.equal(analysis.buckets[1].cells[0].price, 10.01);
+});
+
+test("invalid prints are ignored without contaminating totals", () => {
+  const analysis = buildFootprint([
+    { timeMs: T0, price: 100, quantity: 2, side: "buy" },
+    { timeMs: Number.NaN, price: 100, quantity: 99, side: "buy" },
+    { timeMs: T0, price: -1, quantity: 99, side: "sell" },
+    { timeMs: T0, price: 100, quantity: 0, side: "sell" },
+    { timeMs: T0, price: 100, quantity: Number.POSITIVE_INFINITY, side: "sell" },
+  ], { bucketMs: FIFTEEN_MIN });
+  assert.equal(analysis.tradeCount, 1);
+  assert.equal(analysis.totalBuyVolume, 2);
+  assert.equal(analysis.totalSellVolume, 0);
+  assert.equal(analysis.totalVolume, 2);
 });

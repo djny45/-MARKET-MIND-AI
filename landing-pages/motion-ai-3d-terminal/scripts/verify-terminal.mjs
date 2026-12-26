@@ -43,6 +43,8 @@ async function main() {
   const html = await home.text();
   check("homepage HTTP 200", home.status === 200, `status=${home.status}`);
   check("terminal shell renders", /AETHER|MARKET-MIND-AI|MARKET MIND|market mind ai/i.test(html));
+  check("sandbox and hypothetical scenario panels are absent",
+    !/SANDBOX|Research Scenario Desk|Tracked Scenarios|LOG LONG SCENARIO|LOG SHORT SCENARIO/i.test(html));
   check("market quote unavailable state renders", html.includes("NO VERIFIED INSTRUMENTS") || html.toLowerCase().includes("market data unavailable"));
   check("old generated-signal heading removed", !html.includes("Simulated Agent Signals"));
   check("old synthetic price labels removed", !/simulated model|generated bias/i.test(html));

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 
 const {
   parseCouncilIntent,
+  isTradingRelated,
   buildPriceResponse,
   buildBookSummary,
   buildHeatmapSummary,
@@ -23,6 +24,15 @@ const { methodsSummary, methodologyLine, METHOD_BY_FAMILY, BACKTEST_DISCIPLINE_S
   await import("../src/lib/skillsCatalog.ts");
 
 const SYMBOLS = ["BTCUSD", "ETHUSD", "XAUUSD"];
+
+test("assistant accepts trading research and rejects unrelated conversation", () => {
+  assert.equal(isTradingRelated("Explain RSI divergence on BTCUSD"), true);
+  assert.equal(isTradingRelated("Compare footprint and order-book liquidity"), true);
+  assert.equal(isTradingRelated("What is volatility and ATR?"), true);
+  assert.equal(isTradingRelated("Tell me a joke"), false);
+  assert.equal(isTradingRelated("What is the capital of France?"), false);
+  assert.equal(isTradingRelated(""), false);
+});
 
 test("intent parser: price / backtest / book / heatmap / help", () => {
   assert.deepEqual(parseCouncilIntent("what is the price of BTCUSD", SYMBOLS), { kind: "price", symbol: "BTCUSD" });

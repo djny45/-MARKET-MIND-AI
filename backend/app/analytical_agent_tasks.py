@@ -358,26 +358,8 @@ def classify_research_task_failure(error: Exception) -> dict:
         "automatic_retry": False,
     }
 
-def execute_queued_research_task(task_id: str) -> bool:
-    """Execute one persisted queued task; safe to call from FastAPI BackgroundTasks."""
-    with _connect() as db:
-        row = db.execute("SELECT * FROM analytical_agent_tasks WHERE task_id=?", (task_id,)).fetchone()
-        if row is None or row["status"] != "queued":
-            return False
-        # Claim atomically so duplicate dispatches cannot execute the same queued row.
-        now = datetime.now(timezone.utc).isoformat()
-        execution_token = str(uuid.uuid4())
-        claimed = db.execute(
-            "UPDATE analytical_agent_tasks SET status='running',updated_at=?,"
-            "execution_attempts=execution_attempts+1,execution_token=? "
-            "WHERE task_id=? AND status='queued'",
-            (now, execution_token, task_id),
-        )
-        if claimed.rowcount != 1:
-            return False
-        _record_event(db, task_id, row["worker_id"], "task_claimed",
-                      from_status="queued", to_status="running", occurred_at=now)
-        agent_id = row["worker_id"]
+def _execute_standard_research_body(row, agent_id: str) -> tuple[str, dict, dict | None, str]:
+    """Existing deterministic shared-core research execution body."""
     try:
         # Decode persisted input inside the guarded execution block. Corrupted
         # rows must fail safely instead of remaining stuck in the running state.
@@ -412,8 +394,6 @@ def execute_queued_research_task(task_id: str) -> bool:
                     )
                     evaluation_status = "evaluated"
                 except ValueError as exc:
-                    # Optional quality metadata must not turn a successful research
-                    # synthesis into a failed task. Preserve the bounded error detail.
                     evaluation_status = "invalid_evaluation_input"
                     evaluation = {
                         "status": "invalid_input",
@@ -422,8 +402,6 @@ def execute_queued_research_task(task_id: str) -> bool:
                     }
             else:
                 evaluation_status = "structured_claims_present_but_no_draft"
-        # Quality and learning side effects are deferred until this executor
-        # successfully finalizes the task with its current execution token.
         learning_candidate = {"status": "not_created"}
         result = {"agent_id": agent_id, "brain_context_sha256": row["brain_context_sha256"],
                   "research_learning_candidate": learning_candidate,
@@ -433,11 +411,58 @@ def execute_queued_research_task(task_id: str) -> bool:
                   "research_quality_evaluation_status": evaluation_status,
                   "result_mode": "shared_core_synthesis" if synthesis.get("status") == "completed" else "provider_unavailable_or_not_configured",
                   "research_boundary": "supplied_data_only_no_live_market_fetch"}
-        status = "completed"
+        return "completed", result, evaluation, evaluation_status
     except Exception as exc:
         failure = classify_research_task_failure(exc)
-        result = {"error": "Research task failed safely.", **failure}
-        status = "failed"
+        return "failed", {"error": "Research task failed safely.", **failure}, None, "not_requested_or_missing_structured_claims"
+
+
+def execute_queued_research_task(task_id: str) -> bool:
+    """Execute one persisted queued task; safe to call from FastAPI BackgroundTasks."""
+    with _connect() as db:
+        row = db.execute("SELECT * FROM analytical_agent_tasks WHERE task_id=?", (task_id,)).fetchone()
+        if row is None or row["status"] != "queued":
+            return False
+        # Enforce per-agent concurrency for activated live research inside the
+        # same claim transaction: one RUNNING live task per agent at a time.
+        if row["task_type"] == "agent_live_research":
+            from .agent_live_runtime import MAX_CONCURRENT_PER_AGENT
+
+            active = db.execute(
+                """SELECT COUNT(*) FROM analytical_agent_tasks
+                   WHERE worker_id=? AND task_type='agent_live_research' AND status='running'
+                   AND task_id<>?""",
+                (row["worker_id"], task_id),
+            ).fetchone()[0]
+            if active >= MAX_CONCURRENT_PER_AGENT:
+                return False
+        # Claim atomically so duplicate dispatches cannot execute the same queued row.
+        now = datetime.now(timezone.utc).isoformat()
+        execution_token = str(uuid.uuid4())
+        claimed = db.execute(
+            "UPDATE analytical_agent_tasks SET status='running',updated_at=?,"
+            "execution_attempts=execution_attempts+1,execution_token=? "
+            "WHERE task_id=? AND status='queued'",
+            (now, execution_token, task_id),
+        )
+        if claimed.rowcount != 1:
+            return False
+        _record_event(db, task_id, row["worker_id"], "task_claimed",
+                      from_status="queued", to_status="running", occurred_at=now)
+        agent_id = row["worker_id"]
+    if row["task_type"] == "agent_live_research":
+        from . import agent_live_runtime
+
+        try:
+            status, result = agent_live_runtime.execute_live_research_row(row)
+        except Exception as exc:  # noqa: BLE001 - fail closed with structured diagnostics
+            status = "failed"
+            result = {"error": "Agent research task failed safely.",
+                      "error_type": type(exc).__name__, "detail": str(exc)[:300]}
+        evaluation = None
+        evaluation_status = "not_applicable_to_live_research"
+    else:
+        status, result, evaluation, evaluation_status = _execute_standard_research_body(row, agent_id)
     updated = datetime.now(timezone.utc).isoformat()
     with _connect() as db:
         # Fence completion by the exact claim token. If stale recovery requeued
@@ -457,6 +482,34 @@ def execute_queued_research_task(task_id: str) -> bool:
         _record_event(db, task_id, agent_id, "task_" + status,
                       from_status="running", to_status=status, occurred_at=updated,
                       detail={"error_type": result.get("error_type")} if status == "failed" else {})
+        if row["task_type"] == "agent_live_research":
+            from . import agent_live_runtime
+
+            agent_live_runtime._event(db, task_id, agent_id, "task_" + status,
+                                      {"error_type": result.get("error_type"),
+                                       "source_classification": (result.get("evidence_classifications") or {}).get("source_series")})
+            if status == "completed":
+                db.execute(
+                    """INSERT INTO agent_live_health
+                       (worker_id,status,checked_at,duration_ms,checks_json,last_task_id,error)
+                       VALUES (?,?,?,?,?,?,NULL)
+                       ON CONFLICT(worker_id) DO UPDATE SET
+                         status='READY', checked_at=excluded.checked_at,
+                         last_task_id=excluded.last_task_id, error=NULL""",
+                    (agent_id, "READY", updated, float(result.get("duration_ms") or 0.0),
+                     _json({"task_result": "completed", "source_classification": result.get("evidence_classifications", {}).get("source_series")}),
+                     task_id),
+                )
+            else:
+                attempts = db.execute(
+                    "SELECT execution_attempts FROM analytical_agent_tasks WHERE task_id=?", (task_id,)
+                ).fetchone()[0]
+                if attempts >= 2:
+                    db.execute(
+                        """INSERT OR IGNORE INTO agent_live_deadletter(task_id,worker_id,reason,moved_at)
+                           VALUES (?,?,?,?)""",
+                        (task_id, agent_id, str(result.get("error_type") or "task_failed")[:300], updated),
+                    )
     # Append optional learning memory only after ownership-fenced completion.
     # A worker whose token was replaced returned above and cannot reach here.
     if status == "completed" and evaluation is not None and evaluation.get("status") != "invalid_input":

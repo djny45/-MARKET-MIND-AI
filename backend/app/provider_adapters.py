@@ -167,9 +167,11 @@ class _HttpAdapter:
     # -- helpers ---------------------------------------------------------
     @staticmethod
     def _finite(value: Any) -> float | None:
+        if isinstance(value, bool):
+            return None
         try:
             number = float(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
         return number if math.isfinite(number) else None
 
@@ -233,7 +235,7 @@ class UsEquitiesAdapter(_HttpAdapter):
         try:
             payload = self._get_json(self._chart_url(self.provider_symbol(symbol)))
             timestamp, close, previous, tz_name = _parse_yahoo_daily(payload)
-        except ProviderError as exc:
+        except (ProviderError, ValueError, OverflowError, OSError, TypeError) as exc:
             return self.unavailable(
                 symbol=symbol, name=name, asset_class=asset_class,
                 market_group="us", exchange=exchange, currency=currency,
@@ -278,9 +280,15 @@ def _parse_yahoo_daily(payload: Any) -> tuple[datetime, float, float | None, str
         if index >= len(closes):
             break
         value = closes[index]
-        if value is None or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+        if isinstance(value, bool) or value is None or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
             continue
-        pairs.append((datetime.fromtimestamp(int(stamp), tz=timezone.utc), float(value)))
+        if isinstance(stamp, bool) or not isinstance(stamp, (int, float)) or not math.isfinite(stamp):
+            continue
+        try:
+            observed = datetime.fromtimestamp(int(stamp), tz=timezone.utc)
+        except (OverflowError, OSError, ValueError, TypeError):
+            continue
+        pairs.append((observed, float(value)))
     if not pairs:
         raise ProviderError("US provider returned no usable daily close")
     pairs.sort(key=lambda item: item[0])
@@ -344,7 +352,7 @@ class IndiaEquitiesAdapter(_HttpAdapter):
         try:
             payload = self._get_json(self._chart_url(self.provider_symbol(symbol, exchange)))
             timestamp, close, previous, tz_name = _parse_yahoo_daily(payload)
-        except ProviderError as exc:
+        except (ProviderError, ValueError, OverflowError, OSError, TypeError) as exc:
             return self.unavailable(
                 symbol=symbol, name=name, asset_class=asset_class,
                 market_group="india", exchange=exchange, currency=currency,
@@ -895,6 +903,8 @@ class AllTickConnectionManager:
 # ---------------------------------------------------------------------------
 # Registry
 # ---------------------------------------------------------------------------
+from .eia_commodities import EiaSpotPriceAdapter
+
 
 ADAPTERS: dict[str, _HttpAdapter] = {
     "us": UsEquitiesAdapter(),
@@ -905,7 +915,7 @@ ADAPTERS: dict[str, _HttpAdapter] = {
     # a distinct optional adapter, not a replacement for exchange data.
     "crypto": BinanceCryptoAdapter(),
     "crypto_aggregated": CoinGeckoCryptoAdapter(),
-    "commodities": CommoditiesAdapter(),
+    "commodities": EiaSpotPriceAdapter(),
 }
 
 
@@ -932,7 +942,7 @@ def adapter_manifest() -> dict[str, Any]:
         "credentials_exposed": False,
         "live_claims_require_attestation": True,
         "note": (
-            "SiftingIO commodities requires the server-side SIFTING_API_KEY. A source may only "
+            "EIA daily WTI/Brent spot history requires the server-side EIA_API_KEY. Gold, silver and MCX contracts remain unavailable. The legacy SiftingIO adapter is not the canonical free-only source. A source may only "
             "claim LIVE or DELAYED when the operator attests its exact adapter "
             "name; otherwise the same observation is labelled HISTORICAL. "
             "Failed fetches return UNAVAILABLE with a reason, never a price."
@@ -994,10 +1004,14 @@ def quotes_for_instruments(
                     exchange=exchange, currency=currency,
                     attested_sources=attested, instrument_id=instrument_id,
                 )
-                return quote.model_copy(update={
-                    "price_unit": instrument.get("price_unit"),
-                    "benchmark": instrument.get("benchmark"),
-                })
+                # Instrument metadata may refine an adapter's unit/benchmark,
+                # but absent metadata must not erase provider-declared provenance.
+                overrides = {
+                    key: instrument[key]
+                    for key in ("price_unit", "benchmark")
+                    if instrument.get(key) is not None
+                }
+                return quote.model_copy(update=overrides) if overrides else quote
         except Exception as exc:  # noqa: BLE001 - isolate a single provider failure
             return unavailable_quote(
                 symbol=symbol or "UNKNOWN", name=name or "Unknown instrument",

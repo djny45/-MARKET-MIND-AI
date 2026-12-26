@@ -29,6 +29,13 @@ export type CouncilMessage = {
 
 const KNOWN_AGENT_REF = /worker_\d{1,3}/i;
 
+/** Strictly scope assistant conversation to markets and trading research. */
+export function isTradingRelated(text: string): boolean {
+  const value = text.trim().toLowerCase();
+  if (!value) return false;
+  return /\b(price|quote|market|trading|trade|chart|candle|ohlc|volume|volatility|liquidity|order.?book|footprint|heatmap|bid|ask|spread|depth|trend|support|resistance|breakout|pullback|momentum|rsi|macd|ema|sma|vwap|atr|bollinger|fibonacci|indicator|strategy|backtest|risk|drawdown|position sizing|stop.?loss|take.?profit|crypto|bitcoin|ethereum|forex|equity|stock|share|index|gold|silver|oil|nifty|sensex|btc|eth|sol|bnb|worker_\d{1,3}|skill|methodology|method|help)\b/i.test(value);
+}
+
 /**
  * Parse a free-text question into a supported intent. `knownSymbols` are
  * the symbols the caller actually has verified data for (uppercase). The

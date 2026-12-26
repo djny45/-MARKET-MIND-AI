@@ -91,7 +91,14 @@ class YahooFinanceAdapter:
                           for key in ("open", "high", "low", "close", "volume")]
                 if any(value is None for value in values[:4]) or values[4] is None:
                     continue
-                numeric = [float(value) for value in values]
+                if any(isinstance(value, bool) for value in values):
+                    continue
+                if isinstance(stamp, bool) or not isinstance(stamp, (int, float)) or not math.isfinite(stamp):
+                    continue
+                try:
+                    numeric = [float(value) for value in values]
+                except (TypeError, ValueError, OverflowError):
+                    continue
                 if not all(math.isfinite(value) for value in numeric):
                     continue
                 open_value, high_value, low_value, close_value, volume = numeric
@@ -100,13 +107,19 @@ class YahooFinanceAdapter:
                         or high_value < max(open_value, low_value, close_value)
                         or low_value > min(open_value, high_value, close_value)):
                     continue
+                try:
+                    observed = datetime.fromtimestamp(stamp, tz=timezone.utc)
+                except (OverflowError, OSError, ValueError, TypeError):
+                    continue
                 bars.append(OHLCVBar(
-                    timestamp=datetime.fromtimestamp(stamp, tz=timezone.utc),
+                    timestamp=observed,
                     open=open_value, high=high_value, low=low_value,
                     close=close_value, volume=volume,
                     adjusted_close=(float(adjusted_close_values[i])
                                     if i < len(adjusted_close_values)
                                     and adjusted_close_values[i] is not None
+                                    and not isinstance(adjusted_close_values[i], bool)
+                                    and isinstance(adjusted_close_values[i], (int, float))
                                     and math.isfinite(float(adjusted_close_values[i]))
                                     and float(adjusted_close_values[i]) > 0 else None),
                 ))

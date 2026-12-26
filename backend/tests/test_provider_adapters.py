@@ -305,6 +305,29 @@ class UsEquitiesAdapterTests(unittest.TestCase):
             quote = adapter.fetch_quote(symbol="AAPL", name="Apple Inc.")
         self.assertEqual(quote.last, 104.0)
 
+    def test_malformed_stamps_and_bool_values_fail_closed(self):
+        adapter = UsEquitiesAdapter()
+        bad_stamp = _yahoo_payload([100.0], stamps=["abc"])
+        with patch.object(adapter, "_get_json", return_value=bad_stamp):
+            quote = adapter.fetch_quote(symbol="AAPL", name="Apple Inc.")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIsNone(quote.last)
+        huge_stamp = _yahoo_payload([100.0], stamps=[1e30])
+        with patch.object(adapter, "_get_json", return_value=huge_stamp):
+            quote = adapter.fetch_quote(symbol="AAPL", name="Apple Inc.")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        bool_close = _yahoo_payload([True])
+        with patch.object(adapter, "_get_json", return_value=bool_close):
+            quote = adapter.fetch_quote(symbol="AAPL", name="Apple Inc.")
+        self.assertEqual(quote.status, DataStatus.UNAVAILABLE)
+        self.assertIsNone(adapter._finite(True))
+        self.assertEqual(adapter._finite("100.5"), 100.5)
+        # Valid pairs survive alongside malformed rows.
+        mixed = _yahoo_payload([100.0, 101.0], stamps=["abc", 1796342400])
+        with patch.object(adapter, "_get_json", return_value=mixed):
+            quote = adapter.fetch_quote(symbol="AAPL", name="Apple Inc.")
+        self.assertEqual(quote.last, 101.0)
+
 
     def test_yahoo_daily_adapter_manifest_does_not_claim_delay(self):
         capability = UsEquitiesAdapter.capability

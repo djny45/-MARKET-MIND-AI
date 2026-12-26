@@ -62,6 +62,15 @@ SENSITIVE_ROUTE_POLICY: tuple[tuple[re.Pattern[str], str, str], ...] = (
         "market_data_import",
     ),
     (re.compile(r"^/api/workflows/execute/?$"), "analyst", "workflow_execution"),
+    (re.compile(r"^/api/research/quant-sources/dispatch/?$"), "analyst", "quant_research_dispatch"),
+    (
+        re.compile(r"^/api/research/scenarios/(simulate|validate|agent/[a-z0-9_]+)/?$"),
+        "analyst",
+        "mc_scenario_dispatch",
+    ),
+    (re.compile(r"^/api/research/capacity/calibrate/?$"), "analyst", "capacity_calibration"),
+    (re.compile(r"^/api/quant/(run|method/[^/]+)/?$"), "analyst", "quant_research_dispatch"),
+    (re.compile(r"^/api/agent-live/(workers/[^/]+/(health|heartbeat)|tasks(?:/dispatch)?|activate/cohort|recover|supervisor/[^/]+/delegate)/?$"), "analyst", "agent_live_execution"),
 )
 
 

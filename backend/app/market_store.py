@@ -1,10 +1,15 @@
 """SQLite storage for normalized market bars with provenance metadata."""
+import hashlib
+import json
+import math
 import os
 import shutil
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
+
 from . import db_migrations, sqlite_tuning
 
 from .market_data import MarketDataBatch
@@ -171,17 +176,71 @@ def _connect():
     return connection
 
 
+def _safe_limit(limit: Any, maximum: int) -> int:
+    """Coerce a reader limit to a bounded int; reject bool/non-integral values."""
+    if isinstance(limit, bool):
+        raise ValueError("limit must be an integer")
+    if isinstance(limit, float) and not limit.is_integer():
+        raise ValueError("limit must be an integer")
+    try:
+        value = int(limit)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("limit must be an integer") from None
+    return max(1, min(value, maximum))
+
+
+def _validate_bars_for_storage(batch: MarketDataBatch) -> tuple[list, int]:
+    """Re-validate bars at the persistence boundary; return (unique bars, dup count).
+
+    ``MarketDataBatch`` construction already enforces these invariants, but
+    pydantic models are mutable after construction, so the store re-checks
+    timezone awareness, finiteness and the OHLC envelope before writing.
+    Duplicate timestamps within the batch collapse last-wins (matching the
+    upsert semantics) and are counted honestly.
+    """
+    retrieved = batch.retrieved_at
+    if getattr(retrieved, "tzinfo", None) is None or retrieved.utcoffset() is None:
+        raise ValueError("retrieved_at must include a timezone")
+    by_timestamp: dict = {}
+    duplicates = 0
+    for bar in batch.bars:
+        stamp = bar.timestamp
+        if getattr(stamp, "tzinfo", None) is None or stamp.utcoffset() is None:
+            raise ValueError("bar timestamps must include a timezone")
+        values = (bar.open, bar.high, bar.low, bar.close, bar.volume)
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in values):
+            raise ValueError("bar values must be finite numbers")
+        open_, high, low, close, volume = values
+        if min(open_, high, low, close) <= 0 or volume < 0 or high < max(open_, low, close) or low > min(open_, high, close):
+            raise ValueError("bar violates OHLCV envelope (positive prices, high>=max(o,l,c), low<=min(o,h,c), volume>=0)")
+        if stamp in by_timestamp:
+            duplicates += 1
+        by_timestamp[stamp] = bar
+    return sorted(by_timestamp.values(), key=lambda b: b.timestamp), duplicates
+
+
 def store_batch(batch: MarketDataBatch) -> dict:
     """Idempotently upsert a batch; retain source and freshness per observation."""
-    ordered_bars = sorted(batch.bars, key=lambda bar: bar.timestamp)
+    ordered_bars, duplicate_timestamps = _validate_bars_for_storage(batch)
     rows = [
         (
             batch.symbol.upper(), batch.interval, bar.timestamp.isoformat(),
             bar.open, bar.high, bar.low, bar.close, bar.volume,
             batch.status.value, batch.source, batch.retrieved_at.isoformat(), batch.provider_symbol or "",
         )
-        for bar in batch.bars
+        for bar in ordered_bars
     ]
+    provenance_digest = hashlib.sha256(json.dumps({
+        "symbol": batch.symbol.upper(), "interval": batch.interval,
+        "source": batch.source, "provider_symbol": batch.provider_symbol or "",
+        "status": batch.status.value,
+        "retrieved_at": batch.retrieved_at.isoformat(),
+        "observation_count": len(ordered_bars),
+        "first_timestamp": ordered_bars[0].timestamp.isoformat() if ordered_bars else None,
+        "last_timestamp": ordered_bars[-1].timestamp.isoformat() if ordered_bars else None,
+        "duplicate_timestamps": duplicate_timestamps,
+    }, sort_keys=True, allow_nan=False).encode("utf-8")).hexdigest()
+
     with _connect() as connection:
         connection.executemany("""
             INSERT INTO market_bars (
@@ -214,13 +273,14 @@ def store_batch(batch: MarketDataBatch) -> dict:
         "first_timestamp": ordered_bars[0].timestamp.isoformat() if ordered_bars else None,
         "last_timestamp": ordered_bars[-1].timestamp.isoformat() if ordered_bars else None,
         "ordering": "chronological",
-        "duplicate_timestamps": 0,
-        "data_note": "Batch timestamps are unique and stored chronologically; source and retrieval metadata are retained.",
+        "duplicate_timestamps": duplicate_timestamps,
+        "provenance_digest": provenance_digest,
+        "data_note": "Bars are stored chronologically with duplicate timestamps within the batch collapsed (last wins) and counted; source and retrieval metadata are retained.",
     }
 
 
 def get_bars(symbol: str, interval: str, limit: int = 500) -> dict:
-    safe_limit = max(1, min(int(limit), 5000))
+    safe_limit = _safe_limit(limit, 5000)
     with _connect() as connection:
         rows = connection.execute("""
             SELECT timestamp, open, high, low, close, volume,
@@ -368,7 +428,7 @@ def database_readiness() -> dict:
 def get_audit_events(symbol: str | None = None, interval: str | None = None,
                      limit: int = 100) -> dict:
     """Return recent batch-ingestion audit events; never includes raw price data."""
-    safe_limit = max(1, min(int(limit), 500))
+    safe_limit = _safe_limit(limit, 500)
     clauses = []
     parameters = []
     if symbol:
@@ -395,7 +455,7 @@ def get_audit_events(symbol: str | None = None, interval: str | None = None,
 
 def get_data_lineage(symbol: str, interval: str, limit: int = 5000) -> dict:
     """Summarize stored observations by source and status for a symbol/interval."""
-    safe_limit = max(1, min(int(limit), 5000))
+    safe_limit = _safe_limit(limit, 5000)
     with _connect() as connection:
         rows = connection.execute("""
             SELECT source, provider_symbol, status, COUNT(*) AS observation_count,
@@ -425,7 +485,7 @@ def get_data_lineage(symbol: str, interval: str, limit: int = 5000) -> dict:
 
 def get_market_overview(limit: int = 200) -> dict:
     """Summarize local stored-data coverage; this is not a live market overview."""
-    safe_limit = max(1, min(int(limit), 500))
+    safe_limit = _safe_limit(limit, 500)
     with _connect() as connection:
         rows = connection.execute("""
             SELECT symbol, interval,

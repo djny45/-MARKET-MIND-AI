@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "registry_id": "external_quant_research_sources",
+  "integration_mode": "reference_only",
+  "execution_policy": {
+    "allow_external_code_execution": false,
+    "allow_notebook_execution": false,
+    "allow_live_market_connections": false,
+    "allow_broker_execution": false,
+    "require_license_review_before_copying": true,
+    "require_human_review_for_persisted_research": true
+  },
+  "sources": [
+    {
+      "id": "quantfinance_training",
+      "name": "QuantFinance",
+      "repository": "https://github.com/CharmersTraining/QuantFinance",
+      "default_branch": "master",
+      "role": "quantitative_methods_reference",
+      "topics": ["statistics", "regression", "pca", "bayesian_inference", "time_series"],
+      "content_policy": "link_and_reviewed_notes_only",
+      "license_review_status": "unverified",
+      "enabled": true
+    },
+    {
+      "id": "orderbook_reference",
+      "name": "Orderbook",
+      "repository": "https://github.com/Tzadiko/Orderbook",
+      "default_branch": "master",
+      "role": "market_microstructure_reference",
+      "topics": ["limit_order_book", "order_types", "matching_concepts", "cpp"],
+      "content_policy": "link_and_reviewed_notes_only",
+      "license_review_status": "unverified",
+      "enabled": true
+    },
+    {
+      "id": "quant_developer_resources",
+      "name": "Quant-Developers-Resources",
+      "repository": "https://github.com/cybergeekgyan/Quant-Developers-Resources",
+      "default_branch": "main",
+      "role": "quant_engineering_knowledge_index",
+      "topics": ["quant_development", "cpp", "python", "cuda", "fpga", "interview_preparation"],
+      "content_policy": "link_and_reviewed_notes_only",
+      "license_review_status": "unverified",
+      "enabled": true
+    }
+  ]
+}

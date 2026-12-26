@@ -107,6 +107,12 @@ class ValidationTests(unittest.TestCase):
         self.assertIsNone(negative)
         nan = bars._valid_bar(NOW, float("nan"), 2, 1, 1, 1000)
         self.assertIsNone(nan)
+        self.assertIsNone(bars._valid_bar(NOW, True, 102, 99, 101, 1000))
+        self.assertIsNone(bars._valid_bar(NOW, 100, 102, 99, 101, True))
+
+    def test_bool_limit_rejected(self):
+        with self.assertRaises(ValueError):
+            ingest_bars("AAPL", "us", "1d", limit=True)
 
     def test_provider_symbol_mapping(self):
         self.assertEqual(bars._provider_symbol("RELIANCE", "india", "NSE"), "RELIANCE.NS")
@@ -205,6 +211,38 @@ class IngestionTests(unittest.TestCase):
     def test_forex_rejects_intraday_interval(self):
         with self.assertRaises(IngestionError):
             ingest_bars("EURUSD", "forex", "1h")
+
+    def test_forex_duplicate_fixings_deduped_and_bool_rows_skipped(self):
+        csv_body = (
+            "KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n"
+            "EXR,D,USD,EUR,SP00,A,2026-11-24,1.05\n"
+            "EXR,D,USD,EUR,SP00,A,2026-11-24,1.05\n"
+            "EXR,D,USD,EUR,SP00,A,2026-11-25,not-a-number\n"
+            "EXR,D,USD,EUR,SP00,A,2026-11-26,1.10\n"
+        )
+        with patch("app.four_market_bars._ecb_get", return_value=csv_body), \
+             patch("app.four_market_bars.market_store.store_batch", return_value={}):
+            result = ingest_bars("EURUSD", "forex", "1d", store=False)
+        self.assertEqual(result["observation_count"], 2)
+        stamps = [b["timestamp"] for b in result["bars"]]
+        self.assertEqual(len(stamps), len(set(stamps)))
+
+    def test_coingecko_duplicate_and_bool_rows_deduped(self):
+        payload = [
+            [int((NOW - timedelta(days=i)).timestamp() * 1000),
+             100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i]
+            for i in range(4, 0, -1)
+        ] + [
+            [int((NOW - timedelta(days=2)).timestamp() * 1000), 999.0, 999.0, 999.0, 999.0],
+            [True, 1.0, 1.0, 1.0, 1.0],
+            [1e30, 1.0, 1.0, 1.0, 1.0],
+        ]
+        with patch("app.four_market_bars._get_json", return_value=payload), \
+             patch("app.four_market_bars.market_store.store_batch", return_value={}):
+            result = ingest_bars("BTCUSD", "crypto", "1d", store=False)
+        self.assertEqual(result["observation_count"], 4)
+        stamps = [b["timestamp"] for b in result["bars"]]
+        self.assertEqual(len(stamps), len(set(stamps)))
 
     def test_crypto_ohlc_without_volume_is_handled(self):
         payload = [

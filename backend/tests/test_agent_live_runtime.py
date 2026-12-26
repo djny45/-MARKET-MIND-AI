@@ -260,11 +260,24 @@ class AgentLiveRuntimeTests(unittest.TestCase):
                 return fn()
 
         with patch("app.provider_policy.LIMITER", _NoCacheLimiter()):
-            degraded = agent_market_session.market_session_evidence("AAPL", opener=blocked)
+            degraded = agent_market_session.market_session_evidence(
+                "AAPL", opener=blocked, allow_consent_fallback=False,
+            )
         self.assertEqual(degraded["status"], "OBSERVED")
         self.assertEqual(degraded["market_state"], "UNAVAILABLE")
         self.assertEqual(degraded["market_state_classification"], "UNAVAILABLE")
         self.assertIn("RuntimeError", degraded["market_state_reason"])
+        # CSRF consent fallback is attempted only when enabled; a blocked
+        # consent endpoint still yields an explicit UNAVAILABLE state.
+        with patch("app.provider_policy.LIMITER", _NoCacheLimiter()), \
+             patch("app.agent_market_session._consent_cookie", side_effect=ValueError("consent blocked")):
+            csrf_failed = agent_market_session.market_session_evidence(
+                "AAPL", opener=blocked, allow_consent_fallback=True,
+            )
+        self.assertEqual(csrf_failed["market_state"], "UNAVAILABLE")
+        self.assertIn("csrf strategy unavailable (ValueError)", csrf_failed["market_state_reason"])
+        self.assertFalse(agent_market_session._yahoo_host("https://169.254.169.254/latest/meta-data"))
+        self.assertTrue(agent_market_session._yahoo_host("https://query1.finance.yahoo.com/v1/test/getcrumb"))
 
     def test_no_trading_permissions_on_templates(self):
         for worker in live.WORKERS.values():

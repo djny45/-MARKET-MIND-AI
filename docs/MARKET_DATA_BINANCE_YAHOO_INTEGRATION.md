@@ -352,6 +352,10 @@ diagnostics at `/api/agent-live/tasks/{task_id}/diagnostics`.
 repository's `reverse-api-engineer` capture of Yahoo Finance's public quote
 page (run `3536db551f87`) without copying any generated client: chart v8 meta
 supplies OBSERVED exchange/timezone/currency/regularMarketTime/previousClose,
-while the crumb-protected v7 `marketState` probe is best-effort and reports
-`UNAVAILABLE` with an explicit reason when blocked (as on this host). Requests
-remain read-only, rate-limited, redirect-blocked and free of credentials.
+while the crumb-protected v7 `marketState` probe is best-effort. The basic
+(`fc.yahoo.com` cookie + `query1` crumb) and CSRF consent fallback strategies
+follow the methodology of the Apache-2.0 open-source `ranaroussi/yfinance`
+project, implemented in stdlib only with Yahoo-domain-only bounded redirects,
+rate limiting and no credentials. Both strategies are blocked on this host in
+2026 (consent page now JS/CMP-driven without `csrfToken`/`sessionId` form
+fields), so `marketState` remains explicitly `UNAVAILABLE` rather than guessed.

@@ -17,11 +17,13 @@ requests pass through the existing `http_guard.open_no_redirect` and
 from __future__ import annotations
 
 import json
-import os
+import math
+import re
 from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import quote, urlencode
-from urllib.request import Request
+from urllib.error import HTTPError
+from urllib.parse import quote, urlencode, urlparse
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .http_guard import open_no_redirect
 from .provider_adapters import USER_AGENT
@@ -33,6 +35,29 @@ QUOTE_URL = "https://query2.finance.yahoo.com/v7/finance/quote"
 QUOTE_FIELDS = "regularMarketPrice,marketState,exchangeName,currency,regularMarketTime,chartPreviousClose"
 MAX_RESPONSE_BYTES = 1_000_000
 ALLOWED_MARKET_STATES = frozenset({"REGULAR", "CLOSED", "PRE", "POST", "PREPRE", "POSTPOST"})
+MAX_YAHOO_HOPS = 2
+CONSENT_URL = "https://guce.yahoo.com/consent"
+COLLECT_CONSENT_URL = "https://consent.yahoo.com/v2/collectConsent"
+COPY_CONSENT_URL = "https://guce.yahoo.com/copyConsent"
+
+
+class _YahooRedirect(Exception):
+    """Internal bounded Yahoo-only redirect target (never logged verbatim)."""
+
+    def __init__(self, location: str) -> None:
+        super().__init__("yahoo redirect")
+        self.location = location
+
+
+class _CaptureYahooRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise _YahooRedirect(newurl)
+
+
+def _yahoo_host(url: str) -> bool:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and (host == "yahoo.com" or host.endswith(".yahoo.com"))
 
 
 def _headers(cookie: str | None = None) -> dict[str, str]:
@@ -42,11 +67,73 @@ def _headers(cookie: str | None = None) -> dict[str, str]:
     return headers
 
 
-def _get(url: str, *, opener=open_no_redirect, cookie: str | None = None) -> tuple[str, Any]:
-    request = Request(url, headers=_headers(cookie))
-    with opener(request, timeout=8) as response:
-        raw = response.read(MAX_RESPONSE_BYTES).decode("utf-8")
-        return raw, response
+def _get(url: str, *, opener=open_no_redirect, cookie: str | None = None,
+         allow_yahoo_redirects: bool = False, method: str = "GET",
+         form: dict[str, str] | None = None) -> tuple[str, Any]:
+    """Bounded read-only request; optional Yahoo-only redirect chain."""
+    if not _yahoo_host(url):
+        raise ValueError("only https Yahoo domains are permitted")
+    current = url
+    redirect_opener = build_opener(_CaptureYahooRedirect())
+    effective_opener = redirect_opener if allow_yahoo_redirects else opener
+    for hop in range(MAX_YAHOO_HOPS + 1):
+        body = None
+        if form is not None:
+            body = urlencode(form).encode("utf-8")
+        request = Request(
+            current, data=body, method=method,
+            headers={**_headers(cookie),
+                     **({"Content-Type": "application/x-www-form-urlencoded"} if body else {})},
+        )
+        try:
+            with (effective_opener.open(request, timeout=8)
+                  if hasattr(effective_opener, "open") else effective_opener(request, timeout=8)) as response:
+                return response.read(MAX_RESPONSE_BYTES).decode("utf-8", "replace"), response
+        except _YahooRedirect as redirect:
+            if not allow_yahoo_redirects or hop >= MAX_YAHOO_HOPS or not _yahoo_host(redirect.location):
+                raise ValueError("redirect blocked outside bounded Yahoo allowlist") from None
+            current = redirect.location
+        except HTTPError as exc:
+            if exc.code in (301, 302, 303, 307, 308) and allow_yahoo_redirects and hop < MAX_YAHOO_HOPS:
+                location = exc.headers.get("Location") if exc.headers else None
+                if location and _yahoo_host(location):
+                    current = location
+                    continue
+            raise
+    raise ValueError("redirect hop limit exceeded")
+
+
+def _consent_cookie(*, opener=open_no_redirect) -> str:
+    """Apache-2.0 yfinance-inspired CSRF consent fallback (stdlib only).
+
+    Methodology reference: ranaroussi/yfinance (Apache-2.0), cookie strategy
+    ``csrf``. No source code copied; requests remain bounded to Yahoo domains.
+    """
+    html, response = _get(CONSENT_URL, opener=opener, allow_yahoo_redirects=True)
+    cookie = _cookie_header(response)
+    csrf = re.search(r'name=["\']csrfToken["\'][^>]*value=["\']([^"\']+)', html)
+    session = re.search(r'name=["\']sessionId["\'][^>]*value=["\']([^"\']+)', html)
+    if not (csrf and session):
+        raise ValueError("consent tokens not present")
+    csrf_token, session_id = csrf.group(1), session.group(1)
+    form = {
+        "agree": "agree", "consentUUID": "default", "sessionId": session_id,
+        "csrfToken": csrf_token, "originalDoneUrl": "https://finance.yahoo.com/",
+        "namespace": "yahoo",
+    }
+    _, post_resp = _get(
+        COLLECT_CONSENT_URL + "?" + urlencode({"sessionId": session_id}),
+        opener=opener, cookie=cookie, method="POST", form=form,
+        allow_yahoo_redirects=True,
+    )
+    _, copy_resp = _get(
+        COPY_CONSENT_URL + "?" + urlencode({"sessionId": session_id}),
+        opener=opener, cookie=cookie, form=form, allow_yahoo_redirects=True,
+    )
+    combined = _cookie_header(post_resp) or _cookie_header(copy_resp) or cookie
+    if not combined:
+        raise ValueError("consent flow returned no cookie")
+    return combined
 
 
 def _cookie_header(response: Any) -> str:
@@ -62,6 +149,7 @@ def _cookie_header(response: Any) -> str:
 
 def market_session_evidence(
     symbol: str, *, opener=open_no_redirect, allow_v7_quote: bool = True,
+    allow_consent_fallback: bool = True,
 ) -> dict[str, Any]:
     """Return observed chart metadata plus best-effort v7 market state."""
     from .provider_policy import LIMITER
@@ -107,32 +195,55 @@ def market_session_evidence(
     }
     market_state, state_reason, state_endpoint = "UNAVAILABLE", "v7 quote not attempted", None
     if allow_v7_quote:
-        try:
-            _, bootstrap_resp = LIMITER.call("yahoo-us-equities", ("yahoo-cookie-bootstrap", BOOTSTRAP_URL),
-                                             lambda: _get(BOOTSTRAP_URL, opener=opener))
-            cookie = _cookie_header(bootstrap_resp)
-            if not cookie:
-                raise ValueError("no session cookie returned")
-            crumb_raw, _ = LIMITER.call("yahoo-us-equities", ("yahoo-crumb", CRUMB_URL),
-                                        lambda: _get(CRUMB_URL, opener=opener, cookie=cookie))
-            crumb = crumb_raw.strip()
-            if not crumb or len(crumb) > 128:
-                raise ValueError("crumb token missing or invalid")
-            quote_url = QUOTE_URL + "?" + urlencode({
-                "symbols": normalized, "fields": QUOTE_FIELDS, "formatted": "false",
-                "lang": "en-US", "region": "US", "crumb": crumb,
-            })
-            quote_raw, _ = LIMITER.call("yahoo-us-equities", ("yahoo-v7-quote", normalized),
-                                        lambda: _get(quote_url, opener=opener, cookie=cookie))
-            quote_payload = json.loads(quote_raw)
-            rows = (quote_payload.get("quoteResponse") or {}).get("result") or []
-            state = rows[0].get("marketState") if rows else None
-            market_state = state if state in ALLOWED_MARKET_STATES else "UNAVAILABLE"
-            state_endpoint = "/v7/finance/quote"
-            state_reason = None if market_state != "UNAVAILABLE" else "marketState not reported by provider"
-        except Exception as exc:  # noqa: BLE001 - crumb flow is best-effort, never guessed
-            market_state = "UNAVAILABLE"
-            state_reason = f"v7 marketState unavailable ({type(exc).__name__})"
+        strategies = [
+            ("basic", BOOTSTRAP_URL, "https://query1.finance.yahoo.com/v1/test/getcrumb"),
+        ]
+        if allow_consent_fallback:
+            strategies.append(("csrf", CONSENT_URL, "https://query2.finance.yahoo.com/v1/test/getcrumb"))
+        last_error = "no strategy attempted"
+        for strategy, bootstrap, crumb_url in strategies:
+            try:
+                if strategy == "basic":
+                    _, bootstrap_resp = LIMITER.call(
+                        "yahoo-us-equities", ("yahoo-cookie-bootstrap", bootstrap),
+                        lambda: _get(bootstrap, opener=opener),
+                    )
+                    cookie = _cookie_header(bootstrap_resp)
+                    if not cookie:
+                        raise ValueError("no session cookie returned")
+                else:
+                    cookie = LIMITER.call(
+                        "yahoo-us-equities", ("yahoo-cookie-consent", bootstrap),
+                        lambda: _consent_cookie(opener=opener),
+                    )
+                crumb_raw, _ = LIMITER.call(
+                    "yahoo-us-equities", ("yahoo-crumb", strategy, crumb_url),
+                    lambda: _get(crumb_url, opener=opener, cookie=cookie),
+                )
+                crumb = crumb_raw.strip()
+                if not crumb or len(crumb) > 128 or "<html>" in crumb.lower():
+                    raise ValueError("crumb token missing or invalid")
+                quote_url = QUOTE_URL + "?" + urlencode({
+                    "symbols": normalized, "fields": QUOTE_FIELDS, "formatted": "false",
+                    "lang": "en-US", "region": "US", "crumb": crumb,
+                })
+                quote_raw, _ = LIMITER.call(
+                    "yahoo-us-equities", ("yahoo-v7-quote", normalized, strategy),
+                    lambda: _get(quote_url, opener=opener, cookie=cookie),
+                )
+                quote_payload = json.loads(quote_raw)
+                rows = (quote_payload.get("quoteResponse") or {}).get("result") or []
+                state = rows[0].get("marketState") if rows else None
+                if state not in ALLOWED_MARKET_STATES:
+                    raise ValueError("marketState not reported by provider")
+                market_state = state
+                state_endpoint = "/v7/finance/quote"
+                state_reason = None
+                break
+            except Exception as exc:  # noqa: BLE001 - best-effort strategies, never guess
+                last_error = f"{strategy} strategy unavailable ({type(exc).__name__})"
+        if market_state == "UNAVAILABLE":
+            state_reason = f"v7 marketState unavailable: {last_error}"
     return {
         "status": "OBSERVED",
         "symbol": normalized,

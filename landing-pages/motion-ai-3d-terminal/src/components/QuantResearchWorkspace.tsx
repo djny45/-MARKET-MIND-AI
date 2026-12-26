@@ -170,6 +170,8 @@ export function QuantResearchWorkspace() {
   const [agentTelemetry, setAgentTelemetry] = useState<Record<string, unknown> | null>(null);
   const [agentHealthTarget, setAgentHealthTarget] = useState("worker_001");
   const [agentHealthBusy, setAgentHealthBusy] = useState(false);
+  const [cohortBusy, setCohortBusy] = useState(false);
+  const [cohortSummary, setCohortSummary] = useState<Record<string, unknown> | null>(null);
 
   const active = TABS.find((item) => item.key === tab)!;
 
@@ -466,6 +468,25 @@ export function QuantResearchWorkspace() {
     }
   };
 
+  const activateCohort = async () => {
+    setCohortBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/agent-live/activate/cohort", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        cache: "no-store", body: JSON.stringify({ limit: 20, max_concurrency: 2 }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.detail ?? `Activation failed (HTTP ${response.status})`);
+      setCohortSummary(payload);
+      await loadAgentTelemetry();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Cohort activation failed");
+    } finally {
+      setCohortBusy(false);
+    }
+  };
+
   const chartSeries = result ? findChartSeries(result) : null;
   const conceptChart = concept ? findChartSeries(concept) : null;
 
@@ -562,6 +583,9 @@ export function QuantResearchWorkspace() {
               <button type="button" onClick={() => void runAgentHealthCheck()} disabled={agentHealthBusy} className="rounded-sm border border-aqua/50 bg-aqua/10 px-2 py-1 font-mono text-[10px] text-aqua uppercase disabled:opacity-50">
                 {agentHealthBusy ? "Checking…" : "Run health check"}
               </button>
+              <button type="button" onClick={() => void activateCohort()} disabled={cohortBusy} className="rounded-sm border border-iris/50 bg-iris/10 px-2 py-1 font-mono text-[9px] text-iris-bright uppercase disabled:opacity-50">
+                {cohortBusy ? "Activating…" : "Activate 20 leads"}
+              </button>
               <button type="button" onClick={() => void loadAgentTelemetry()} className="rounded-sm border border-line-bright px-2 py-1 font-mono text-[9px] text-muted uppercase">Refresh</button>
             </div>
           </div>
@@ -600,6 +624,14 @@ export function QuantResearchWorkspace() {
                 ))}
                 {((agentTelemetry.skill_executions as Array<Record<string, unknown>>) ?? []).map((s) => (
                   <div key={String(s.execution_id)}>SKILL {String(s.worker_id)} · {String(s.skill_id)} · {String(s.status)} · {String(s.duration_ms)}ms · {String(s.output_sha256 ?? s.error ?? "")}</div>
+                ))}
+                {cohortSummary ? (
+                  <div className="text-ink">
+                    COHORT {String(cohortSummary.cohort_size)} · ready {String(cohortSummary.ready_count)} · failed {String(cohortSummary.failed_count)} · {String(cohortSummary.duration_seconds)}s · {((cohortSummary.ready_agent_ids as string[]) ?? []).join(", ")}
+                  </div>
+                ) : null}
+                {((cohortSummary?.failed_agents as Array<Record<string, unknown>>) ?? []).map((f) => (
+                  <div key={String(f.worker_id)} className="text-amber">COHORT FAILED {String(f.worker_id)} · {String(f.error ?? "unavailable")}</div>
                 ))}
                 {((agentTelemetry.dead_letters as Array<Record<string, unknown>>) ?? []).map((d) => (
                   <div key={String(d.task_id)} className="text-amber">DEAD-LETTER {String(d.task_id)} · {String(d.reason)}</div>

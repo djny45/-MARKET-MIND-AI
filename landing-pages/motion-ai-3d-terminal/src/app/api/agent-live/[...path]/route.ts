@@ -5,7 +5,7 @@ const MAX_REQUEST_BYTES = 500_000;
 const MAX_RESPONSE_BYTES = 5_000_000;
 
 const GET_OK = /^(telemetry|skills|workers\/worker_\d{3}|tasks\/[a-f0-9-]{36}(?:\/diagnostics)?)$/;
-const POST_OK = /^(workers\/worker_\d{3}\/(health|heartbeat)|tasks(?:\/dispatch)?|recover|supervisor\/[a-f0-9-]{36}\/delegate)$/;
+const POST_OK = /^(workers\/worker_\d{3}\/(health|heartbeat)|tasks(?:\/dispatch)?|activate\/cohort|recover|supervisor\/[a-f0-9-]{36}\/delegate)$/;
 
 function authorize(method: "GET" | "POST", path: string): string | null {
   if (!(method === "GET" ? GET_OK : POST_OK).test(path)) return null;

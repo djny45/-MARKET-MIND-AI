@@ -279,6 +279,24 @@ class AgentLiveRuntimeTests(unittest.TestCase):
         self.assertFalse(agent_market_session._yahoo_host("https://169.254.169.254/latest/meta-data"))
         self.assertTrue(agent_market_session._yahoo_host("https://query1.finance.yahoo.com/v1/test/getcrumb"))
 
+    def test_bounded_cohort_activation(self):
+        def fake_health(wid, **_kw):
+            return {"worker_id": wid,
+                    "status": "READY" if wid in ("worker_001", "worker_002") else "FAILED",
+                    "duration_ms": 12.0, "error": None if wid != "worker_003" else "provider unavailable",
+                    "last_task_id": f"task-{wid}"}
+        with patch("app.agent_live_runtime.health_check_agent", side_effect=fake_health):
+            result = live.activate_agent_cohort(limit=3, max_concurrency=2)
+        self.assertEqual(result["cohort_size"], 3)
+        self.assertEqual(result["ready_count"], 2)
+        self.assertEqual(result["ready_agent_ids"], ["worker_001", "worker_002"])
+        self.assertEqual(result["failed_count"], 1)
+        self.assertEqual(result["results"][0]["worker_id"], "worker_001")
+        with self.assertRaises(live.AgentLiveError):
+            live.activate_agent_cohort(limit=21)
+        with self.assertRaises(live.AgentLiveError):
+            live.activate_agent_cohort(max_concurrency=9)
+
     def test_no_trading_permissions_on_templates(self):
         for worker in live.WORKERS.values():
             self.assertFalse(worker["permission_profile"]["broker_execution"])
@@ -343,6 +361,14 @@ class AgentLiveApiTests(unittest.TestCase):
                                             headers={"Authorization": f"Bearer {token}"})
             self.assertEqual(viewer_write.status_code, 403)
             self.assertNotIn(token, viewer_write.text)
+            cohort_denied = self.client.post("/api/agent-live/activate/cohort", json={"limit": 1})
+            self.assertIn(cohort_denied.status_code, (401, 403))
+            viewer_cohort = self.client.post("/api/agent-live/activate/cohort", json={"limit": 1},
+                                             headers={"Authorization": f"Bearer {token}"})
+            self.assertEqual(viewer_cohort.status_code, 403)
+            self.assertNotIn(token, viewer_cohort.text)
+        bound = self.client.post("/api/agent-live/activate/cohort", json={"limit": 99})
+        self.assertEqual(bound.status_code, 422)
 
 
 if __name__ == "__main__":

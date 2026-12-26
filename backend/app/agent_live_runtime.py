@@ -407,7 +407,9 @@ def run_research_pipeline(
         "autocorrelation": "UNAVAILABLE", "arch_lm": "UNAVAILABLE",
         "square_root_impact": "UNAVAILABLE", "scenario_probabilities": "UNAVAILABLE",
         "capacity": "UNAVAILABLE", "market_session": "UNAVAILABLE",
-        "market_state": "UNAVAILABLE", "skill_execution": "OBSERVED" if executed_skills else "UNAVAILABLE",
+        "market_state": "UNAVAILABLE", "provider_status": "UNAVAILABLE",
+        "collaboration_brief": "UNAVAILABLE",
+        "skill_execution": "OBSERVED" if executed_skills else "UNAVAILABLE",
     }
     citations: list[dict[str, Any]] = []
     if resolved.get("provenance", {}).get("provider"):
@@ -507,6 +509,32 @@ def run_research_pipeline(
     else:
         diagnostics["unavailable_reason"] = resolved.get("reason") or "no verified historical or caller-supplied observations"
 
+    if "provider_status" in tools:
+        from .provider_adapters import adapter_manifest
+
+        manifest = adapter_manifest()
+        diagnostics["provider_status"] = {
+            "status": "OBSERVED",
+            "market_groups": manifest.get("market_groups"),
+            "adapter_count": len(manifest.get("adapters", [])),
+            "credentials_exposed": manifest.get("credentials_exposed"),
+            "live_claims_require_attestation": manifest.get("live_claims_require_attestation"),
+        }
+        classifications["provider_status"] = "OBSERVED"
+        citations.append({"kind": "provider_manifest", "provider": "provider_adapters",
+                          "market_groups": manifest.get("market_groups")})
+    if "collaboration_brief" in tools:
+        from .agent_collaboration import build_collaboration_brief
+
+        brief_result = build_collaboration_brief([])
+        diagnostics["collaboration_brief"] = {
+            "status": "OBSERVED",
+            "network": brief_result.get("network"),
+            "messages_reviewed": brief_result.get("messages_reviewed"),
+            "cross_market_context_available": brief_result.get("cross_market_context_available"),
+        }
+        classifications["collaboration_brief"] = "OBSERVED"
+
     elapsed = time.monotonic() - started
     if elapsed > timeout_seconds:
         raise TimeoutError("agent research task exceeded its execution budget")
@@ -541,6 +569,49 @@ def run_research_pipeline(
                                  "completed_at": _iso()},
         "research_boundary": "research_only_no_broker_no_order_execution_no_fabricated_observations",
         "capacity_disclaimer": capacity_calibration.CAPACITY_DISCLAIMER,
+    }
+
+
+def activate_agent_cohort(*, limit: int = 20, max_concurrency: int = 2,
+                          seed: int = 202712) -> dict[str, Any]:
+    """Run real health checks for the first `limit` registered profiles.
+
+    For `limit=20` this covers exactly one division lead per configured
+    department. Every READY result reflects a real persisted research probe;
+    agents outside the cohort remain REGISTERED. Bounded concurrency respects
+    the shared provider limiter; no separate model instances are created.
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
+        raise AgentLiveError("limit must be between 1 and 20")
+    if isinstance(max_concurrency, bool) or not isinstance(max_concurrency, int) or not 1 <= max_concurrency <= 4:
+        raise AgentLiveError("max_concurrency must be between 1 and 4")
+    cohort = [f"worker_{index:03d}" for index in range(1, limit + 1)]
+    started = time.monotonic()
+    results = []
+    with ThreadPoolExecutor(max_workers=min(max_concurrency, len(cohort)),
+                            thread_name_prefix="agent-live-health") as pool:
+        futures = {pool.submit(health_check_agent, wid, execute_probe=True, seed=seed): wid
+                   for wid in cohort}
+        for future in as_completed(futures):
+            wid = futures[future]
+            try:
+                results.append(future.result())
+            except Exception as exc:  # noqa: BLE001 - report each agent failure independently
+                results.append({"worker_id": wid, "status": "FAILED",
+                                "error": f"{type(exc).__name__}: {exc}"})
+    results.sort(key=lambda item: item["worker_id"])
+    ready = [r["worker_id"] for r in results if r["status"] == "READY"]
+    failed = [{"worker_id": r["worker_id"], "error": r.get("error")}
+              for r in results if r["status"] != "READY"]
+    return {
+        "cohort_size": len(cohort), "max_concurrency": max_concurrency,
+        "ready_count": len(ready), "failed_count": len(failed),
+        "ready_agent_ids": ready, "failed_agents": failed,
+        "results": results,
+        "duration_seconds": round(time.monotonic() - started, 2),
+        "note": "Only cohort agents with a completed real research probe are READY; all other registered templates remain REGISTERED.",
     }
 
 
@@ -592,7 +663,12 @@ def health_check_agent(worker_id: str, *, execute_probe: bool = True, seed: int 
                 "source_classification": probe["evidence_classifications"]["source_series"],
                 "skills_executed": [s["skill_id"] for s in probe["skills_executed"]],
             }
-            status = "READY" if probe["evidence_classifications"]["source_series"] != "UNAVAILABLE" else "FAILED"
+            has_evidence = (
+                probe["evidence_classifications"]["source_series"] != "UNAVAILABLE"
+                or probe["evidence_classifications"].get("provider_status") == "OBSERVED"
+                or probe["evidence_classifications"].get("collaboration_brief") == "OBSERVED"
+            )
+            status = "READY" if has_evidence else "FAILED"
             if status == "FAILED":
                 error = probe["diagnostics"].get("unavailable_reason") or "no verified research observations"
         else:

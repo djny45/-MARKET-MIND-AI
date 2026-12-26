@@ -339,9 +339,16 @@ Authenticated endpoints under `/api/agent-live/*` and the existing
 `/quant-research` Agent Runtime tab display only real backend telemetry
 (registered/ready/queued/running/completed/failed, heartbeats, executed skills,
 task records, dead letters), never derived or fabricated agent activity.
-A reproducible real-provider activation snapshot with health-check results,
-persisted task IDs, supervisor dispatch, heartbeat and skill execution records
-is stored in `artifacts/agent-live-activation-evidence.json`. Live research
+Bounded cohort activation (`POST /api/agent-live/activate/cohort`, limit ≤20,
+concurrency ≤4) executes one real health probe + research task per department
+lead through the shared provider limiter; non-market departments use their
+permitted `provider_status`/`collaboration_brief` tools rather than being
+forced to request market history. A reproducible real-provider snapshot with
+health-check results, persisted task IDs, supervisor dispatch, heartbeat and
+skill execution records is stored in
+`artifacts/agent-live-activation-evidence.json` (latest cohort: 19/20 division
+leads READY, 1 commodities FAILED due to absent OHLCV, 40 skill executions,
+20 persisted probe tasks, 530 templates still REGISTERED). Live research
 enforces one running task per agent inside the claim transaction, records
 skill frontmatter license/tools/dependency policy (rejecting prohibited tool
 declarations), marks stale heartbeats offline and requeues interrupted tasks

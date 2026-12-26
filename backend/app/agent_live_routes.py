@@ -42,6 +42,11 @@ class DispatchRequest(BaseModel):
     max_concurrency: int = Field(default=2, ge=1, le=8)
 
 
+class CohortActivationRequest(BaseModel):
+    limit: int = Field(default=20, ge=1, le=20)
+    max_concurrency: int = Field(default=2, ge=1, le=4)
+
+
 class DelegationRequest(BaseModel):
     brief: str = Field(min_length=1, max_length=live.MAX_BRIEF_CHARS)
     max_subtasks: int = Field(default=2, ge=1, le=live.MAX_SUBTASKS)
@@ -129,6 +134,15 @@ def agent_live_task_detail(task_id: str):
     if task is None:
         raise HTTPException(status_code=404, detail="Agent task not found")
     return task
+
+
+@router.post("/api/agent-live/activate/cohort")
+def agent_live_activate_cohort(request: CohortActivationRequest,
+                               _actor: Any = Depends(require_role("analyst"))):
+    try:
+        return live.activate_agent_cohort(limit=request.limit, max_concurrency=request.max_concurrency)
+    except live.AgentLiveError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/api/agent-live/recover")

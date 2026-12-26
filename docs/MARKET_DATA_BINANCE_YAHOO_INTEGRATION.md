@@ -347,3 +347,11 @@ skill frontmatter license/tools/dependency policy (rejecting prohibited tool
 declarations), marks stale heartbeats offline and requeues interrupted tasks
 via `/api/agent-live/recover`, and exposes lifecycle/error/retry/dead-letter
 diagnostics at `/api/agent-live/tasks/{task_id}/diagnostics`.
+
+`agent_market_session.py` applies the endpoint contract documented by the
+repository's `reverse-api-engineer` capture of Yahoo Finance's public quote
+page (run `3536db551f87`) without copying any generated client: chart v8 meta
+supplies OBSERVED exchange/timezone/currency/regularMarketTime/previousClose,
+while the crumb-protected v7 `marketState` probe is best-effort and reports
+`UNAVAILABLE` with an explicit reason when blocked (as on this host). Requests
+remain read-only, rate-limited, redirect-blocked and free of credentials.

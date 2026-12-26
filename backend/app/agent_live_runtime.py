@@ -406,7 +406,8 @@ def run_research_pipeline(
         "volatility": "UNAVAILABLE", "bootstrap_ci": "UNAVAILABLE",
         "autocorrelation": "UNAVAILABLE", "arch_lm": "UNAVAILABLE",
         "square_root_impact": "UNAVAILABLE", "scenario_probabilities": "UNAVAILABLE",
-        "capacity": "UNAVAILABLE", "skill_execution": "OBSERVED" if executed_skills else "UNAVAILABLE",
+        "capacity": "UNAVAILABLE", "market_session": "UNAVAILABLE",
+        "market_state": "UNAVAILABLE", "skill_execution": "OBSERVED" if executed_skills else "UNAVAILABLE",
     }
     citations: list[dict[str, Any]] = []
     if resolved.get("provenance", {}).get("provider"):
@@ -414,6 +415,23 @@ def run_research_pipeline(
     citations.extend({"kind": "skill_execution", "skill_id": s["skill_id"], "content_sha256": s["content_sha256"]}
                      for s in executed_skills)
 
+    dataset_obj = resolved.get("dataset") or {}
+    if (
+        "verified_history" in tools
+        and resolved["provenance"].get("provider") == "yahoo-us-equities"
+        and dataset_obj.get("data_origin") == "read_only_provider_fetch_no_db_write"
+    ):
+        from .agent_market_session import market_session_evidence
+
+        try:
+            session = market_session_evidence(str(resolved["provenance"].get("symbol") or ""))
+            diagnostics["market_session"] = session
+            classifications["market_session"] = session.get("observed_classification", "UNAVAILABLE")
+            classifications["market_state"] = session.get("market_state_classification", "UNAVAILABLE")
+            if session.get("provenance"):
+                citations.append({"kind": "market_session", **session["provenance"]})
+        except Exception as exc:  # noqa: BLE001 - market session is supplementary evidence
+            diagnostics["market_session"] = {"status": "UNAVAILABLE", "reason": str(exc)[:200]}
     if returns is not None and returns.size >= 30:
         daily_vol = float(np.std(returns, ddof=1))
         diagnostics["observation_count"] = int(returns.size)

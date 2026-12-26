@@ -5,6 +5,7 @@ actual skill executions, independent agent state, heartbeats, duplicate-task
 protection, unauthorized tool rejection, explicit provider failures,
 provenance preservation, delegation and auth.
 """
+import json
 import os
 import tempfile
 import unittest
@@ -207,6 +208,63 @@ class AgentLiveRuntimeTests(unittest.TestCase):
             bad = live.execute_skill("worker_001", "trader-scanner")
         self.assertEqual(bad["status"], "FAILED")
         self.assertIn("prohibited tools", bad["reason"])
+
+    def test_reverse_engineered_market_session_evidence(self):
+        from app import agent_market_session
+
+        chart = json.dumps({"chart": {"result": [{"meta": {
+            "exchangeName": "NMS", "exchangeTimezoneName": "America/New_York",
+            "currency": "USD", "regularMarketTime": 1798135201, "chartPreviousClose": 176.28,
+        }}]}}).encode("utf-8")
+        quote = json.dumps({"quoteResponse": {"result": [{"marketState": "CLOSED"}]}}).encode("utf-8")
+
+        class _Resp:
+            def __init__(self, body, set_cookie=None):
+                self.body = body
+                self.headers = {"Set-Cookie": [set_cookie]} if set_cookie else {}
+            def read(self, _n):
+                return self.body
+            def __enter__(self):
+                return self
+            def __exit__(self, *_a):
+                return False
+
+        def fake_opener(request, *, timeout):
+            url = request.full_url
+            if "fc.yahoo.com" in url:
+                return _Resp(b"ok", "A3=abc; Path=/")
+            if "getcrumb" in url:
+                return _Resp(b"crumb-token")
+            if "/v7/finance/quote" in url:
+                self.assertIn("crumb=crumb-token", url)
+                return _Resp(quote)
+            if "/v8/finance/chart" in url:
+                return _Resp(chart)
+            raise AssertionError(url)
+
+        evidence = agent_market_session.market_session_evidence("AAPL", opener=fake_opener)
+        self.assertEqual(evidence["status"], "OBSERVED")
+        self.assertEqual(evidence["observed"]["exchange_name"], "NMS")
+        self.assertEqual(evidence["observed"]["previous_close"], 176.28)
+        self.assertEqual(evidence["market_state"], "CLOSED")
+        self.assertEqual(evidence["market_state_classification"], "OBSERVED")
+        self.assertEqual(evidence["provenance"]["provider"], "yahoo-us-equities")
+
+        def blocked(request, *, timeout):
+            if "getcrumb" in request.full_url:
+                raise RuntimeError("HTTP 404 crumb blocked")
+            return fake_opener(request, timeout=timeout)
+
+        class _NoCacheLimiter:
+            def call(self, _provider, _key, fn):
+                return fn()
+
+        with patch("app.provider_policy.LIMITER", _NoCacheLimiter()):
+            degraded = agent_market_session.market_session_evidence("AAPL", opener=blocked)
+        self.assertEqual(degraded["status"], "OBSERVED")
+        self.assertEqual(degraded["market_state"], "UNAVAILABLE")
+        self.assertEqual(degraded["market_state_classification"], "UNAVAILABLE")
+        self.assertIn("RuntimeError", degraded["market_state_reason"])
 
     def test_no_trading_permissions_on_templates(self):
         for worker in live.WORKERS.values():

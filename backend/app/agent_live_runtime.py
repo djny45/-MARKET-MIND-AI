@@ -241,17 +241,33 @@ def execute_skill(worker_id: str, skill_id: str, *, task_id: str | None = None) 
         meta = frontmatter(content)
         if not content.strip():
             raise ValueError("empty skill content")
+        if loaded.get("broker_execution"):
+            raise ValueError("skill declares broker execution")
+        forbidden = {"shell", "order", "broker", "wallet", "sign", "private_key"}
+        declared_tools = {t.strip().lower() for t in meta.get("tools", "").split(",") if t.strip()}
+        if declared_tools & forbidden:
+            raise ValueError(f"skill declares prohibited tools: {sorted(declared_tools & forbidden)}")
+        license_value = meta.get("license", "")
+        if license_value.startswith('"') and license_value.endswith('"'):
+            license_value = license_value[1:-1]
         digest = hashlib.sha256(content.encode("utf-8")).hexdigest()
+        requires_external = bool(loaded.get("requires_external_tools"))
         output = {
             "skill_id": skill_id,
             "status": "EXECUTED",
             "execution_mode": "allowlisted_playbook_load_and_validation",
             "description": loaded.get("description"),
             "mode": loaded.get("mode"),
-            "frontmatter": {k: meta[k] for k in ("name", "description", "license") if k in meta},
+            "frontmatter": {k: meta[k] for k in ("name", "description", "license", "tools") if k in meta},
+            "license": license_value or "UNDECLARED_RESEARCH_PLAYBOOK",
+            "declared_tools": sorted(declared_tools),
+            "dependency_policy": (
+                "external_tools_required_not_invoked_by_agent_runtime"
+                if requires_external else "no_external_tools_required"
+            ),
             "content_sha256": digest,
             "content_chars": len(content),
-            "required_external_tools": bool(loaded.get("requires_external_tools")),
+            "required_external_tools": requires_external,
             "broker_execution": False,
             "instructions_excerpt": content[:400],
         }
@@ -820,6 +836,72 @@ def agent_runtime_telemetry(worker_id: str | None = None, *, limit: int = 50) ->
         "skill_executions": [dict(r) for r in skill_rows],
         "dead_letters": [dict(r) for r in dead_letters],
         "research_boundary": "research_only_no_broker_no_order_execution",
+    }
+
+
+def recover_stale_live_workers(stale_after_seconds: int = STALE_HEARTBEAT_SECONDS) -> dict[str, Any]:
+    """Mark stale heartbeats and requeue interrupted live tasks via existing recovery."""
+    from .analytical_agent_tasks import recover_interrupted_research_tasks
+
+    if isinstance(stale_after_seconds, bool) or not isinstance(stale_after_seconds, int) or not 1 <= stale_after_seconds <= 86_400:
+        raise AgentLiveError("stale_after_seconds must be between 1 and 86400")
+    cutoff = _iso(_utc_now() - timedelta(seconds=stale_after_seconds))
+    with _connect() as db:
+        stale = db.execute(
+            "SELECT * FROM agent_live_heartbeats WHERE heartbeat_at < ?", (cutoff,)
+        ).fetchall()
+        stale_ids = [row["worker_id"] for row in stale]
+        for row in stale:
+            db.execute(
+                "UPDATE agent_live_heartbeats SET state='stopped',active_task_id=NULL WHERE worker_id=?",
+                (row["worker_id"],),
+            )
+            _event(db, row["active_task_id"] or "worker-heartbeat", row["worker_id"],
+                   "worker_heartbeat_stale", {"last_heartbeat_at": row["heartbeat_at"],
+                                              "process_id": row["process_id"]})
+    recovered = recover_interrupted_research_tasks(stale_after_seconds=stale_after_seconds)
+    return {
+        "stale_heartbeat_workers": stale_ids,
+        "stale_heartbeat_count": len(stale_ids),
+        "interrupted_task_recovery": recovered,
+        "dispatch_performed": False,
+        "note": "Stale workers are marked offline and interrupted tasks are requeued; explicit dispatch remains separate.",
+    }
+
+
+def live_task_diagnostics(task_id: str) -> dict[str, Any]:
+    """Return lifecycle events, retry/dead-letter state and failure diagnostics."""
+    from .analytical_agent_tasks import get_research_task, list_task_audit_events
+
+    task = get_research_task(task_id)
+    if task is None:
+        raise AgentLiveError("task not found")
+    with _connect() as db:
+        live_events = db.execute(
+            "SELECT * FROM agent_live_task_events WHERE task_id=? ORDER BY event_id", (task_id,)
+        ).fetchall()
+        dead = db.execute(
+            "SELECT * FROM agent_live_deadletter WHERE task_id=?", (task_id,)
+        ).fetchone()
+        retries = db.execute(
+            "SELECT * FROM analytical_agent_task_retries WHERE original_task_id=? OR retry_task_id=?",
+            (task_id, task_id),
+        ).fetchall()
+    audit = list_task_audit_events(task_id, limit=100)
+    result = task.get("result") or {}
+    return {
+        "task_id": task_id, "worker_id": task["worker_id"], "status": task["status"],
+        "execution_attempts": task["execution_attempts"],
+        "lifecycle": list(LIFECYCLE),
+        "result_status": result.get("status"),
+        "error_type": result.get("error_type"),
+        "detail": result.get("detail"),
+        "dead_letter": dict(dead) if dead else None,
+        "retry_records": [dict(r) for r in retries],
+        "live_events": [{"event_type": r["event_type"], "detail": json.loads(r["detail_json"]),
+                         "occurred_at": r["occurred_at"]} for r in live_events],
+        "supervisor_events": audit.get("events", []),
+        "boundary": "research_only_no_broker_no_order_execution",
     }
 
 

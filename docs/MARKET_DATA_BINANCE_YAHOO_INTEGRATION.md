@@ -341,4 +341,9 @@ Authenticated endpoints under `/api/agent-live/*` and the existing
 task records, dead letters), never derived or fabricated agent activity.
 A reproducible real-provider activation snapshot with health-check results,
 persisted task IDs, supervisor dispatch, heartbeat and skill execution records
-is stored in `artifacts/agent-live-activation-evidence.json`.
+is stored in `artifacts/agent-live-activation-evidence.json`. Live research
+enforces one running task per agent inside the claim transaction, records
+skill frontmatter license/tools/dependency policy (rejecting prohibited tool
+declarations), marks stale heartbeats offline and requeues interrupted tasks
+via `/api/agent-live/recover`, and exposes lifecycle/error/retry/dead-letter
+diagnostics at `/api/agent-live/tasks/{task_id}/diagnostics`.

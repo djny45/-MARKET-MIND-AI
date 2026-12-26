@@ -131,6 +131,22 @@ def agent_live_task_detail(task_id: str):
     return task
 
 
+@router.post("/api/agent-live/recover")
+def agent_live_recover(_actor: Any = Depends(require_role("analyst"))):
+    try:
+        return live.recover_stale_live_workers()
+    except live.AgentLiveError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/api/agent-live/tasks/{task_id}/diagnostics", dependencies=[Depends(require_role("viewer"))])
+def agent_live_task_diagnostics(task_id: str):
+    try:
+        return live.live_task_diagnostics(task_id)
+    except live.AgentLiveError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/api/agent-live/supervisor/{task_id}/delegate")
 def agent_live_delegate(task_id: str, request: DelegationRequest,
                         _actor: Any = Depends(require_role("analyst"))):

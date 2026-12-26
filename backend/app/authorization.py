@@ -70,7 +70,7 @@ SENSITIVE_ROUTE_POLICY: tuple[tuple[re.Pattern[str], str, str], ...] = (
     ),
     (re.compile(r"^/api/research/capacity/calibrate/?$"), "analyst", "capacity_calibration"),
     (re.compile(r"^/api/quant/(run|method/[^/]+)/?$"), "analyst", "quant_research_dispatch"),
-    (re.compile(r"^/api/agent-live/(workers/[^/]+/(health|heartbeat)|tasks(?:/dispatch)?|supervisor/[^/]+/delegate)/?$"), "analyst", "agent_live_execution"),
+    (re.compile(r"^/api/agent-live/(workers/[^/]+/(health|heartbeat)|tasks(?:/dispatch)?|recover|supervisor/[^/]+/delegate)/?$"), "analyst", "agent_live_execution"),
 )
 
 

@@ -423,6 +423,19 @@ def execute_queued_research_task(task_id: str) -> bool:
         row = db.execute("SELECT * FROM analytical_agent_tasks WHERE task_id=?", (task_id,)).fetchone()
         if row is None or row["status"] != "queued":
             return False
+        # Enforce per-agent concurrency for activated live research inside the
+        # same claim transaction: one RUNNING live task per agent at a time.
+        if row["task_type"] == "agent_live_research":
+            from .agent_live_runtime import MAX_CONCURRENT_PER_AGENT
+
+            active = db.execute(
+                """SELECT COUNT(*) FROM analytical_agent_tasks
+                   WHERE worker_id=? AND task_type='agent_live_research' AND status='running'
+                   AND task_id<>?""",
+                (row["worker_id"], task_id),
+            ).fetchone()[0]
+            if active >= MAX_CONCURRENT_PER_AGENT:
+                return False
         # Claim atomically so duplicate dispatches cannot execute the same queued row.
         now = datetime.now(timezone.utc).isoformat()
         execution_token = str(uuid.uuid4())

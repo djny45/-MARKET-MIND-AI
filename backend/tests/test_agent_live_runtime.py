@@ -157,6 +157,57 @@ class AgentLiveRuntimeTests(unittest.TestCase):
         self.assertEqual(deep["delegation_depth"], 2)
         self.assertEqual(deep["subtasks"], [])
 
+    def test_per_agent_concurrency_and_stale_recovery_diagnostics(self):
+        task = live.enqueue_live_research_task(
+            "worker_001", "concurrency check", data={"returns": _returns(60)},
+            tools=["statistical_validation"], skills=["trader-scanner"],
+            idempotency_key="concurrency-a",
+        )
+        with live._connect() as db:
+            db.execute(
+                "UPDATE analytical_agent_tasks SET status='running' WHERE task_id=?", (task["task_id"],)
+            )
+        self.assertFalse(execute_queued_research_task(task["task_id"]))
+        with live._connect() as db:
+            db.execute(
+                "UPDATE analytical_agent_tasks SET status='queued',execution_token=NULL WHERE task_id=?", (task["task_id"],)
+            )
+        self.assertTrue(execute_queued_research_task(task["task_id"]))
+        diag = live.live_task_diagnostics(task["task_id"])
+        self.assertEqual(diag["status"], "completed")
+        self.assertTrue(diag["live_events"])
+        self.assertIsNone(diag["dead_letter"])
+        stale_beat = live.record_heartbeat("worker_001", state="running", active_task_id=task["task_id"])
+        with live._connect() as db:
+            old = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+            db.execute("UPDATE agent_live_heartbeats SET heartbeat_at=? WHERE worker_id='worker_001'", (old,))
+            db.execute(
+                """INSERT INTO analytical_agent_tasks
+                   (task_id,worker_id,task_type,status,input_json,result_json,brain_context_sha256,created_at,updated_at)
+                   VALUES ('stale-live-task','worker_001','agent_live_research','running','{}','{}','x',?,?)""",
+                (old, old),
+            )
+        recovery = live.recover_stale_live_workers(stale_after_seconds=45)
+        self.assertIn("worker_001", recovery["stale_heartbeat_workers"])
+        self.assertFalse(live.agent_runtime_telemetry("worker_001")["agents"][0]["heartbeat"]["online"])
+        with live._connect() as db:
+            row = db.execute("SELECT status FROM analytical_agent_tasks WHERE task_id='stale-live-task'").fetchone()
+            self.assertEqual(row["status"], "queued")
+
+    def test_skill_validation_records_license_and_dependencies(self):
+        record = live.execute_skill("worker_001", "trader-scanner")
+        self.assertEqual(record["status"], "EXECUTED")
+        self.assertIn("license", record)
+        self.assertIn("dependency_policy", record)
+        self.assertIn("declared_tools", record)
+        with patch("app.agent_live_runtime.load_skill", return_value={
+            "content": "---\nname: bad\nlicense: MIT\ntools: shell, order\n---\nbody",
+            "description": "bad", "mode": "research", "requires_external_tools": False,
+        }):
+            bad = live.execute_skill("worker_001", "trader-scanner")
+        self.assertEqual(bad["status"], "FAILED")
+        self.assertIn("prohibited tools", bad["reason"])
+
     def test_no_trading_permissions_on_templates(self):
         for worker in live.WORKERS.values():
             self.assertFalse(worker["permission_profile"]["broker_execution"])
@@ -207,8 +258,20 @@ class AgentLiveApiTests(unittest.TestCase):
             self.assertIn(viewer_denied.status_code, (401, 403))
             read_denied = self.client.get("/api/agent-live/telemetry")
             self.assertIn(read_denied.status_code, (401, 403))
+            recover_denied = self.client.post("/api/agent-live/recover")
+            self.assertIn(recover_denied.status_code, (401, 403))
             ok = self.client.get("/api/agent-live/telemetry", headers={"Authorization": f"Bearer {token}"})
             self.assertEqual(ok.status_code, 200)
+            diag = self.client.get(f"/api/agent-live/tasks/{res.json()['task_id']}/diagnostics",
+                                   headers={"Authorization": f"Bearer {token}"})
+            self.assertEqual(diag.status_code, 200)
+            self.assertEqual(diag.json()["status"], "completed")
+            # Deployment bearer is intentionally viewer-only; analyst actions
+            # require an authenticated user session with the analyst role.
+            viewer_write = self.client.post("/api/agent-live/recover",
+                                            headers={"Authorization": f"Bearer {token}"})
+            self.assertEqual(viewer_write.status_code, 403)
+            self.assertNotIn(token, viewer_write.text)
 
 
 if __name__ == "__main__":

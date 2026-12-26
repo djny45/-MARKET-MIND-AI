@@ -1,0 +1,594 @@
+{
+  "branch": "feat/quant-research-source-orchestration",
+  "evidence_type": "agent_live_runtime_activation",
+  "generated_by": "health_check_agent + enqueue_live_research_task + dispatch_queued_research_tasks + record_heartbeat",
+  "health_checks": [
+    {
+      "checked_at": "2026-12-26T05:49:10.099509+00:00",
+      "checks": {
+        "brain": {
+          "core_id": "shared_central_intelligence",
+          "sha256": "bc6f8d6ea0d8988c3571879263b46557dbba271ee15632a0cfeab8f659e22ff2",
+          "status": "ok"
+        },
+        "research_probe": {
+          "observation_count": 59,
+          "skills_executed": [
+            "trader-scanner",
+            "mm-skill-001"
+          ],
+          "source_classification": "OBSERVED",
+          "status": "completed",
+          "task_id": "fd874273-86d4-4daf-8db4-40cc30201784"
+        },
+        "shared_core": {
+          "network_called": false,
+          "provider": "none",
+          "status": "not_configured"
+        },
+        "skills": {
+          "referenced": 3,
+          "status": "ok"
+        }
+      },
+      "duration_ms": 1262.31,
+      "error": null,
+      "last_task_id": "fd874273-86d4-4daf-8db4-40cc30201784",
+      "status": "READY",
+      "worker_id": "worker_001"
+    },
+    {
+      "checked_at": "2026-12-26T05:49:11.371326+00:00",
+      "checks": {
+        "brain": {
+          "core_id": "shared_central_intelligence",
+          "sha256": "373abb7364cacc9e5120656429256b70c7c56ee0d4a5ca06c7de4daec7b944b3",
+          "status": "ok"
+        },
+        "research_probe": {
+          "observation_count": 59,
+          "skills_executed": [
+            "trader-scanner",
+            "mm-skill-003"
+          ],
+          "source_classification": "OBSERVED",
+          "status": "completed",
+          "task_id": "fd24fa1c-9aec-4d7b-8acc-061e503a3d98"
+        },
+        "shared_core": {
+          "network_called": false,
+          "provider": "none",
+          "status": "not_configured"
+        },
+        "skills": {
+          "referenced": 3,
+          "status": "ok"
+        }
+      },
+      "duration_ms": 90.66,
+      "error": null,
+      "last_task_id": "fd24fa1c-9aec-4d7b-8acc-061e503a3d98",
+      "status": "READY",
+      "worker_id": "worker_002"
+    },
+    {
+      "checked_at": "2026-12-26T05:49:11.470395+00:00",
+      "checks": {
+        "brain": {
+          "core_id": "shared_central_intelligence",
+          "sha256": "be45dc030d4dfb950b02be6787b6f1f202a6749784a7d8adf65369e448a307f9",
+          "status": "ok"
+        },
+        "research_probe": {
+          "observation_count": 59,
+          "skills_executed": [
+            "trader-news",
+            "mm-skill-017"
+          ],
+          "source_classification": "OBSERVED",
+          "status": "completed",
+          "task_id": "c07f6aa2-455a-4724-ab92-36782b802584"
+        },
+        "shared_core": {
+          "network_called": false,
+          "provider": "none",
+          "status": "not_configured"
+        },
+        "skills": {
+          "referenced": 3,
+          "status": "ok"
+        }
+      },
+      "duration_ms": 3448.19,
+      "error": null,
+      "last_task_id": "c07f6aa2-455a-4724-ab92-36782b802584",
+      "status": "READY",
+      "worker_id": "worker_009"
+    },
+    {
+      "checked_at": "2026-12-26T05:49:14.922797+00:00",
+      "checks": {
+        "brain": {
+          "core_id": "shared_central_intelligence",
+          "sha256": "a26257719ca082c9d17731ba9de44be88838fa74953bff74fca8357a9d1c4d20",
+          "status": "ok"
+        },
+        "research_probe": {
+          "observation_count": null,
+          "skills_executed": [
+            "trader-news",
+            "mm-skill-019"
+          ],
+          "source_classification": "UNAVAILABLE",
+          "status": "completed",
+          "task_id": "fb804654-977c-4cfe-8782-582c09419151"
+        },
+        "shared_core": {
+          "network_called": false,
+          "provider": "none",
+          "status": "not_configured"
+        },
+        "skills": {
+          "referenced": 3,
+          "status": "ok"
+        }
+      },
+      "duration_ms": 94.72,
+      "error": "verified historical provider unavailable (QuantDataUnavailable: market_group must be one of us, india, forex, crypto)",
+      "last_task_id": "fb804654-977c-4cfe-8782-582c09419151",
+      "status": "FAILED",
+      "worker_id": "worker_010"
+    },
+    {
+      "checked_at": "2026-12-26T05:49:15.020857+00:00",
+      "checks": {
+        "brain": {
+          "core_id": "shared_central_intelligence",
+          "sha256": "4f3947bbe8327971537519b6acab092174ac46ebdc7d7db133e5db42e1655651",
+          "status": "ok"
+        },
+        "research_probe": {
+          "observation_count": 59,
+          "skills_executed": [
+            "trader-news",
+            "trader-scanner"
+          ],
+          "source_classification": "OBSERVED",
+          "status": "completed",
+          "task_id": "f338fc66-99b7-40d6-ba33-a537afaf5b8d"
+        },
+        "shared_core": {
+          "network_called": false,
+          "provider": "none",
+          "status": "not_configured"
+        },
+        "skills": {
+          "referenced": 4,
+          "status": "ok"
+        }
+      },
+      "duration_ms": 561.47,
+      "error": null,
+      "last_task_id": "f338fc66-99b7-40d6-ba33-a537afaf5b8d",
+      "status": "READY",
+      "worker_id": "worker_012"
+    }
+  ],
+  "heartbeat": {
+    "active_task_id": "23b74ff6-c7c9-44d4-adc6-c80801c73c3e",
+    "heartbeat_at": "2026-12-26T05:49:15.883230+00:00",
+    "process_id": 3512,
+    "state": "running",
+    "worker_id": "worker_001"
+  },
+  "registered_agent_profiles": 550,
+  "runtime_telemetry": {
+    "agents": [
+      {
+        "department": "technical_analysis",
+        "health": {
+          "checked_at": "2026-12-26T05:49:15.625266+00:00",
+          "checks_json": "{\"brain\":{\"core_id\":\"shared_central_intelligence\",\"sha256\":\"bc6f8d6ea0d8988c3571879263b46557dbba271ee15632a0cfeab8f659e22ff2\",\"status\":\"ok\"},\"research_probe\":{\"observation_count\":59,\"skills_executed\":[\"trader-scanner\",\"mm-skill-001\"],\"source_classification\":\"OBSERVED\",\"status\":\"completed\",\"task_id\":\"fd874273-86d4-4daf-8db4-40cc30201784\"},\"shared_core\":{\"network_called\":false,\"provider\":\"none\",\"status\":\"not_configured\"},\"skills\":{\"referenced\":3,\"status\":\"ok\"}}",
+          "duration_ms": 1262.31,
+          "error": null,
+          "last_task_id": "23b74ff6-c7c9-44d4-adc6-c80801c73c3e",
+          "status": "READY",
+          "worker_id": "worker_001"
+        },
+        "heartbeat": {
+          "active_task_id": "23b74ff6-c7c9-44d4-adc6-c80801c73c3e",
+          "heartbeat_age_seconds": 18.86,
+          "heartbeat_at": "2026-12-26T05:49:15.883230+00:00",
+          "online": false,
+          "process_alive": false,
+          "process_id": 3512,
+          "state": "running",
+          "worker_id": "worker_001"
+        },
+        "permitted_tools": [
+          "verified_history",
+          "statistical_validation",
+          "volatility",
+          "skill_catalog"
+        ],
+        "registered_template": true,
+        "specialty": "trend",
+        "status": "READY",
+        "worker_id": "worker_001"
+      },
+      {
+        "department": "market_structure",
+        "health": {
+          "checked_at": "2026-12-26T05:49:11.371326+00:00",
+          "checks_json": "{\"brain\":{\"core_id\":\"shared_central_intelligence\",\"sha256\":\"373abb7364cacc9e5120656429256b70c7c56ee0d4a5ca06c7de4daec7b944b3\",\"status\":\"ok\"},\"research_probe\":{\"observation_count\":59,\"skills_executed\":[\"trader-scanner\",\"mm-skill-003\"],\"source_classification\":\"OBSERVED\",\"status\":\"completed\",\"task_id\":\"fd24fa1c-9aec-4d7b-8acc-061e503a3d98\"},\"shared_core\":{\"network_called\":false,\"provider\":\"none\",\"status\":\"not_configured\"},\"skills\":{\"referenced\":3,\"status\":\"ok\"}}",
+          "duration_ms": 90.66,
+          "error": null,
+          "last_task_id": "fd24fa1c-9aec-4d7b-8acc-061e503a3d98",
+          "status": "READY",
+          "worker_id": "worker_002"
+        },
+        "heartbeat": {
+          "online": false,
+          "status": "absent"
+        },
+        "permitted_tools": [
+          "verified_history",
+          "statistical_validation",
+          "volatility",
+          "skill_catalog"
+        ],
+        "registered_template": true,
+        "specialty": "trend",
+        "status": "READY",
+        "worker_id": "worker_002"
+      },
+      {
+        "department": "foreign_exchange",
+        "health": {
+          "checked_at": "2026-12-26T05:49:11.470395+00:00",
+          "checks_json": "{\"brain\":{\"core_id\":\"shared_central_intelligence\",\"sha256\":\"be45dc030d4dfb950b02be6787b6f1f202a6749784a7d8adf65369e448a307f9\",\"status\":\"ok\"},\"research_probe\":{\"observation_count\":59,\"skills_executed\":[\"trader-news\",\"mm-skill-017\"],\"source_classification\":\"OBSERVED\",\"status\":\"completed\",\"task_id\":\"c07f6aa2-455a-4724-ab92-36782b802584\"},\"shared_core\":{\"network_called\":false,\"provider\":\"none\",\"status\":\"not_configured\"},\"skills\":{\"referenced\":3,\"status\":\"ok\"}}",
+          "duration_ms": 3448.19,
+          "error": null,
+          "last_task_id": "c07f6aa2-455a-4724-ab92-36782b802584",
+          "status": "READY",
+          "worker_id": "worker_009"
+        },
+        "heartbeat": {
+          "online": false,
+          "status": "absent"
+        },
+        "permitted_tools": [
+          "verified_history",
+          "volatility",
+          "statistical_validation",
+          "skill_catalog"
+        ],
+        "registered_template": true,
+        "specialty": "trend",
+        "status": "READY",
+        "worker_id": "worker_009"
+      },
+      {
+        "department": "commodities",
+        "health": {
+          "checked_at": "2026-12-26T05:49:14.922797+00:00",
+          "checks_json": "{\"brain\":{\"core_id\":\"shared_central_intelligence\",\"sha256\":\"a26257719ca082c9d17731ba9de44be88838fa74953bff74fca8357a9d1c4d20\",\"status\":\"ok\"},\"research_probe\":{\"observation_count\":null,\"skills_executed\":[\"trader-news\",\"mm-skill-019\"],\"source_classification\":\"UNAVAILABLE\",\"status\":\"completed\",\"task_id\":\"fb804654-977c-4cfe-8782-582c09419151\"},\"shared_core\":{\"network_called\":false,\"provider\":\"none\",\"status\":\"not_configured\"},\"skills\":{\"referenced\":3,\"status\":\"ok\"}}",
+          "duration_ms": 94.72,
+          "error": "verified historical provider unavailable (QuantDataUnavailable: market_group must be one of us, india, forex, crypto)",
+          "last_task_id": "fb804654-977c-4cfe-8782-582c09419151",
+          "status": "FAILED",
+          "worker_id": "worker_010"
+        },
+        "heartbeat": {
+          "online": false,
+          "status": "absent"
+        },
+        "permitted_tools": [
+          "verified_history",
+          "volatility",
+          "statistical_validation",
+          "skill_catalog"
+        ],
+        "registered_template": true,
+        "specialty": "trend",
+        "status": "FAILED",
+        "worker_id": "worker_010"
+      },
+      {
+        "department": "crypto_markets",
+        "health": {
+          "checked_at": "2026-12-26T05:49:15.020857+00:00",
+          "checks_json": "{\"brain\":{\"core_id\":\"shared_central_intelligence\",\"sha256\":\"4f3947bbe8327971537519b6acab092174ac46ebdc7d7db133e5db42e1655651\",\"status\":\"ok\"},\"research_probe\":{\"observation_count\":59,\"skills_executed\":[\"trader-news\",\"trader-scanner\"],\"source_classification\":\"OBSERVED\",\"status\":\"completed\",\"task_id\":\"f338fc66-99b7-40d6-ba33-a537afaf5b8d\"},\"shared_core\":{\"network_called\":false,\"provider\":\"none\",\"status\":\"not_configured\"},\"skills\":{\"referenced\":4,\"status\":\"ok\"}}",
+          "duration_ms": 561.47,
+          "error": null,
+          "last_task_id": "f338fc66-99b7-40d6-ba33-a537afaf5b8d",
+          "status": "READY",
+          "worker_id": "worker_012"
+        },
+        "heartbeat": {
+          "online": false,
+          "status": "absent"
+        },
+        "permitted_tools": [
+          "verified_history",
+          "volatility",
+          "capacity_calibration",
+          "microstructure",
+          "skill_catalog"
+        ],
+        "registered_template": true,
+        "specialty": "trend",
+        "status": "READY",
+        "worker_id": "worker_012"
+      }
+    ],
+    "dead_letters": [],
+    "lifecycle": [
+      "registered",
+      "ready",
+      "queued",
+      "running",
+      "completed",
+      "failed"
+    ],
+    "offline_workers": 550,
+    "queue": "existing_sqlite_supervisor",
+    "recent_tasks": [
+      {
+        "created_at": "2026-12-26T05:49:15.591531+00:00",
+        "status": "completed",
+        "task_id": "23b74ff6-c7c9-44d4-adc6-c80801c73c3e",
+        "updated_at": "2026-12-26T05:49:15.625266+00:00",
+        "worker_id": "worker_001"
+      },
+      {
+        "created_at": "2026-12-26T05:49:15.573264+00:00",
+        "status": "completed",
+        "task_id": "f338fc66-99b7-40d6-ba33-a537afaf5b8d",
+        "updated_at": "2026-12-26T05:49:15.573264+00:00",
+        "worker_id": "worker_012"
+      },
+      {
+        "created_at": "2026-12-26T05:49:15.006779+00:00",
+        "status": "completed",
+        "task_id": "fb804654-977c-4cfe-8782-582c09419151",
+        "updated_at": "2026-12-26T05:49:15.006779+00:00",
+        "worker_id": "worker_010"
+      },
+      {
+        "created_at": "2026-12-26T05:49:14.912110+00:00",
+        "status": "completed",
+        "task_id": "c07f6aa2-455a-4724-ab92-36782b802584",
+        "updated_at": "2026-12-26T05:49:14.912110+00:00",
+        "worker_id": "worker_009"
+      },
+      {
+        "created_at": "2026-12-26T05:49:11.450093+00:00",
+        "status": "completed",
+        "task_id": "fd24fa1c-9aec-4d7b-8acc-061e503a3d98",
+        "updated_at": "2026-12-26T05:49:11.450093+00:00",
+        "worker_id": "worker_002"
+      },
+      {
+        "created_at": "2026-12-26T05:49:11.350363+00:00",
+        "status": "completed",
+        "task_id": "fd874273-86d4-4daf-8db4-40cc30201784",
+        "updated_at": "2026-12-26T05:49:11.350363+00:00",
+        "worker_id": "worker_001"
+      }
+    ],
+    "registered_agent_profiles": 550,
+    "research_boundary": "research_only_no_broker_no_order_execution",
+    "runtime_version": "agent-live-runtime-1.0.0",
+    "shared_intelligence_core": {
+      "core_id": "shared_central_intelligence",
+      "network_called": false,
+      "note": "Deterministic offline mode remains fully usable.",
+      "provider": "none",
+      "status": "not_configured"
+    },
+    "skill_executions": [
+      {
+        "duration_ms": 0.41,
+        "error": null,
+        "executed_at": "2026-12-26T05:49:15.617327+00:00",
+        "execution_id": 11,
+        "output_json": "{\"broker_execution\":false,\"content_chars\":10940,\"content_sha256\":\"8db022339f3ddd3a5f0574152040d154c484ef4c56f5dbc4a4d6c5768b8c92f7\",\"description\":\"Market and instrument screening.\",\"execution_mode\":\"allowlisted_playbook_load_and_validation\",\"frontmatter\":{\"description\":\">-\",\"name\":\"trader-scanner\"},\"instructions_excerpt\":\"---\\nname: trader-scanner\\ndescription: >-\\n  Chart Scanner. Scans thousands of charts for setups: opening-range\\n  breakouts, flags, oversold bounces. Builds the list of US-listed common\\n  stocks, ordinary shares and ADRs from Nasdaq Trader's symbol directories,\\n  runs a pre-market scan of daily closes (20-day closing-high breakout, bull\\n  flag, reclaimed the 20-day average, oversold, oversold bounce\",\"mode\":\"research_and_paper_only\",\"required_external_tools\":false,\"skill_id\":\"trader-scanner\",\"status\":\"EXECUTED\"}",
+        "output_sha256": "8db022339f3ddd3a5f0574152040d154c484ef4c56f5dbc4a4d6c5768b8c92f7",
+        "skill_id": "trader-scanner",
+        "status": "EXECUTED",
+        "task_id": "23b74ff6-c7c9-44d4-adc6-c80801c73c3e",
+        "worker_id": "worker_001"
+      },
+      {
+        "duration_ms": 0.5,
+        "error": null,
+        "executed_at": "2026-12-26T05:49:15.024302+00:00",
+        "execution_id": 10,
+        "output_json": "{\"broker_execution\":false,\"content_chars\":10940,\"content_sha256\":\"8db022339f3ddd3a5f0574152040d154c484ef4c56f5dbc4a4d6c5768b8c92f7\",\"description\":\"Market and instrument screening.\",\"execution_mode\":\"allowlisted_playbook_load_and_validation\",\"frontmatter\":{\"description\":\">-\",\"name\":\"trader-scanner\"},\"instructions_excerpt\":\"---\\nname: trader-scanner\\ndescription: >-\\n  Chart Scanner. Scans thousands of charts for setups: opening-range\\n  breakouts, flags, oversold bounces. Builds the list of US-listed common\\n  stocks, ordinary shares and ADRs from Nasdaq Trader's symbol directories,\\n  runs a pre-market scan of daily closes (20-day closing-high breakout, bull\\n  flag, reclaimed the 20-day average, oversold, oversold bounce\",\"mode\":\"research_and_paper_only\",\"required_external_tools\":false,\"skill_id\":\"trader-scanner\",\"status\":\"EXECUTED\"}",
+        "output_sha256": "8db022339f3ddd3a5f0574152040d154c484ef4c56f5dbc4a4d6c5768b8c92f7",
+        "skill_id": "trader-scanner",
+        "status": "EXECUTED",
+        "task_id": null,
+        "worker_id": "worker_012"
+      },
+      {
+        "duration_ms": 0.41,
+        "error": null,
+        "executed_at": "2026-12-26T05:49:15.021140+00:00",
+        "execution_id": 9,
+        "output_json": "{\"broker_execution\":false,\"content_chars\":5346,\"content_sha256\":\"6a26283452c15ac9001c8f41633cab829abd2e6d6c7ccc95d7d26af39ec6319b\",\"description\":\"News and event context analysis.\",\"execution_mode\":\"allowlisted_playbook_load_and_validation\",\"frontmatter\":{\"description\":\">-\",\"name\":\"trader-news\"},\"instructions_excerpt\":\"---\\nname: trader-news\\ndescription: >-\\n  News Monitor. Tracks breaking news on every stock you watch and flags what\\n  moves it: Yahoo Finance headlines per ticker, each company's 8-K filings on\\n  SEC EDGAR (earnings, CEO changes, deals, restatements, bankruptcy) and how\\n  far each stock is from yesterday's close. Shows only what is new since the\\n  last check, newest first, in New York time, tags ea\",\"mode\":\"research_and_paper_only\",\"required_external_tools\":false,\"skill_id\":\"trader-news\",\"status\":\"EXECUTED\"}",
+        "output_sha256": "6a26283452c15ac9001c8f41633cab829abd2e6d6c7ccc95d7d26af39ec6319b",
+        "skill_id": "trader-news",
+        "status": "EXECUTED",
+        "task_id": null,
+        "worker_id": "worker_012"
+      },
+      {
+        "duration_ms": 64.92,
+        "error": null,
+        "executed_at": "2026-12-26T05:49:14.926507+00:00",
+        "execution_id": 8,
+        "output_json": "{\"broker_execution\":false,\"content_chars\":642,\"content_sha256\":\"ad700ba9d03050dca62332d3e0ccd2014191f15af087ca38e0cae97333f11b7c\",\"description\":\"Research skill: Dataset Versioning.\",\"execution_mode\":\"allowlisted_playbook_load_and_validation\",\"frontmatter\":{},\"instructions_excerpt\":\"### 019. Dataset Versioning\\n\\n**Purpose:** Provide a focused, reusable MARKET-MIND-AI research capability for dataset versioning.\\n\\n**Workflow:** Validate inputs and provenance \\u2192 apply documented methods \\u2192 report results with units, timestamps, limitations, and reproducibility notes. Use deterministic code for numerical work; use the shared LLM core only for bounded explanation or summarization. Nev\",\"mode\":\"research_evaluation_only\",\"required_external_tools\":false,\"skill_id\":\"mm-skill-019\",\"status\":\"EXECUTED\"}",
+        "output_sha256": "ad700ba9d03050dca62332d3e0ccd2014191f15af087ca38e0cae97333f11b7c",
+        "skill_id": "mm-skill-019",
+        "status": "EXECUTED",
+        "task_id": null,
+        "worker_id": "worker_010"
+      },
+      {
+        "duration_ms": 0.4,
+        "error": null,
+        "executed_at": "2026-12-26T05:49:14.923064+00:00",
+        "execution_id": 7,
+        "output_json": "{\"broker_execution\":false,\"content_chars\":5346,\"content_sha256\":\"6a26283452c15ac9001c8f41633cab829abd2e6d6c7ccc95d7d26af39ec6319b\",\"description\":\"News and event context analysis.\",\"execution_mode\":\"allowlisted_playbook_load_and_validation\",\"frontmatter\":{\"description\":\">-\",\"name\":\"trader-news\"},\"instructions_excerpt\":\"---\\nname: trader-news\\ndescription: >-\\n  News Monitor. Tracks breaking news on every stock you watch and flags what\\n  moves it: Yahoo Finance headlines per ticker, each company's 8-K filings on\\n  SEC EDGAR (earnings, CEO changes, deals, restatements, bankruptcy) and how\\n  far each stock is from yesterday's close. Shows only what is new since the\\n  last check, newest first, in New York time, tags ea\",\"mode\":\"research_and_paper_only\",\"required_external_tools\":false,\"skill_id\":\"trader-news\",\"status\":\"EXECUTED\"}",
+        "output_sha256": "6a26283452c15ac9001c8f41633cab829abd2e6d6c7ccc95d7d26af39ec6319b",
+        "skill_id": "trader-news",
+        "status": "EXECUTED",
+        "task_id": null,
+        "worker_id": "worker_010"
+      },
+      {
+        "duration_ms": 30.58,
+        "error": null,
+        "executed_at": "2026-12-26T05:49:11.480402+00:00",
+        "execution_id": 6,
+        "output_json": "{\"broker_execution\":false,\"content_chars\":634,\"content_sha256\":\"588e466bf569c7a204e9e93d883e6d1f27c8599e726b4dd1f75860355a604aab\",\"description\":\"Research skill: Cache Strategy.\",\"execution_mode\":\"allowlisted_playbook_load_and_validation\",\"frontmatter\":{},\"instructions_excerpt\":\"### 017. Cache Strategy\\n\\n**Purpose:** Provide a focused, reusable MARKET-MIND-AI research capability for cache strategy.\\n\\n**Workflow:** Validate inputs and provenance \\u2192 apply documented methods \\u2192 report results with units, timestamps, limitations, and reproducibility notes. Use deterministic code for numerical work; use the shared LLM core only for bounded explanation or summarization. Never gener\",\"mode\":\"research_evaluation_only\",\"required_external_tools\":false,\"skill_id\":\"mm-skill-017\",\"status\":\"EXECUTED\"}",
+        "output_sha256": "588e466bf569c7a204e9e93d883e6d1f27c8599e726b4dd1f75860355a604aab",
+        "skill_id": "mm-skill-017",
+        "status": "EXECUTED",
+        "task_id": null,
+        "worker_id": "worker_009"
+      },
+      {
+        "duration_ms": 0.4,
+        "error": null,
+        "executed_at": "2026-12-26T05:49:11.470671+00:00",
+        "execution_id": 5,
+        "output_json": "{\"broker_execution\":false,\"content_chars\":5346,\"content_sha256\":\"6a26283452c15ac9001c8f41633cab829abd2e6d6c7ccc95d7d26af39ec6319b\",\"description\":\"News and event context analysis.\",\"execution_mode\":\"allowlisted_playbook_load_and_validation\",\"frontmatter\":{\"description\":\">-\",\"name\":\"trader-news\"},\"instructions_excerpt\":\"---\\nname: trader-news\\ndescription: >-\\n  News Monitor. Tracks breaking news on every stock you watch and flags what\\n  moves it: Yahoo Finance headlines per ticker, each company's 8-K filings on\\n  SEC EDGAR (earnings, CEO changes, deals, restatements, bankruptcy) and how\\n  far each stock is from yesterday's close. Shows only what is new since the\\n  last check, newest first, in New York time, tags ea\",\"mode\":\"research_and_paper_only\",\"required_external_tools\":false,\"skill_id\":\"trader-news\",\"status\":\"EXECUTED\"}",
+        "output_sha256": "6a26283452c15ac9001c8f41633cab829abd2e6d6c7ccc95d7d26af39ec6319b",
+        "skill_id": "trader-news",
+        "status": "EXECUTED",
+        "task_id": null,
+        "worker_id": "worker_009"
+      },
+      {
+        "duration_ms": 29.86,
+        "error": null,
+        "executed_at": "2026-12-26T05:49:11.379983+00:00",
+        "execution_id": 4,
+        "output_json": "{\"broker_execution\":false,\"content_chars\":638,\"content_sha256\":\"2655af1ec2f534b26da5b2ac007a024bf49d78ca3846d7bed4e85d2782c65bb1\",\"description\":\"Research skill: OHLCV Validation.\",\"execution_mode\":\"allowlisted_playbook_load_and_validation\",\"frontmatter\":{},\"instructions_excerpt\":\"### 003. OHLCV Validation\\n\\n**Purpose:** Provide a focused, reusable MARKET-MIND-AI research capability for ohlcv validation.\\n\\n**Workflow:** Validate inputs and provenance \\u2192 apply documented methods \\u2192 report results with units, timestamps, limitations, and reproducibility notes. Use deterministic code for numerical work; use the shared LLM core only for bounded explanation or summarization. Never g\",\"mode\":\"research_evaluation_only\",\"required_external_tools\":false,\"skill_id\":\"mm-skill-003\",\"status\":\"EXECUTED\"}",
+        "output_sha256": "2655af1ec2f534b26da5b2ac007a024bf49d78ca3846d7bed4e85d2782c65bb1",
+        "skill_id": "mm-skill-003",
+        "status": "EXECUTED",
+        "task_id": null,
+        "worker_id": "worker_002"
+      },
+      {
+        "duration_ms": 0.48,
+        "error": null,
+        "executed_at": "2026-12-26T05:49:11.371566+00:00",
+        "execution_id": 3,
+        "output_json": "{\"broker_execution\":false,\"content_chars\":10940,\"content_sha256\":\"8db022339f3ddd3a5f0574152040d154c484ef4c56f5dbc4a4d6c5768b8c92f7\",\"description\":\"Market and instrument screening.\",\"execution_mode\":\"allowlisted_playbook_load_and_validation\",\"frontmatter\":{\"description\":\">-\",\"name\":\"trader-scanner\"},\"instructions_excerpt\":\"---\\nname: trader-scanner\\ndescription: >-\\n  Chart Scanner. Scans thousands of charts for setups: opening-range\\n  breakouts, flags, oversold bounces. Builds the list of US-listed common\\n  stocks, ordinary shares and ADRs from Nasdaq Trader's symbol directories,\\n  runs a pre-market scan of daily closes (20-day closing-high breakout, bull\\n  flag, reclaimed the 20-day average, oversold, oversold bounce\",\"mode\":\"research_and_paper_only\",\"required_external_tools\":false,\"skill_id\":\"trader-scanner\",\"status\":\"EXECUTED\"}",
+        "output_sha256": "8db022339f3ddd3a5f0574152040d154c484ef4c56f5dbc4a4d6c5768b8c92f7",
+        "skill_id": "trader-scanner",
+        "status": "EXECUTED",
+        "task_id": null,
+        "worker_id": "worker_002"
+      },
+      {
+        "duration_ms": 31.14,
+        "error": null,
+        "executed_at": "2026-12-26T05:49:10.996072+00:00",
+        "execution_id": 2,
+        "output_json": "{\"broker_execution\":false,\"content_chars\":652,\"content_sha256\":\"a44cc093f331e209e51b4a8aa280a8dcb9960a634c1dc88c1491945a6ad01678\",\"description\":\"Research skill: Provider Adapter Design.\",\"execution_mode\":\"allowlisted_playbook_load_and_validation\",\"frontmatter\":{},\"instructions_excerpt\":\"### 001. Provider Adapter Design\\n\\n**Purpose:** Provide a focused, reusable MARKET-MIND-AI research capability for provider adapter design.\\n\\n**Workflow:** Validate inputs and provenance \\u2192 apply documented methods \\u2192 report results with units, timestamps, limitations, and reproducibility notes. Use deterministic code for numerical work; use the shared LLM core only for bounded explanation or summariz\",\"mode\":\"research_evaluation_only\",\"required_external_tools\":false,\"skill_id\":\"mm-skill-001\",\"status\":\"EXECUTED\"}",
+        "output_sha256": "a44cc093f331e209e51b4a8aa280a8dcb9960a634c1dc88c1491945a6ad01678",
+        "skill_id": "mm-skill-001",
+        "status": "EXECUTED",
+        "task_id": null,
+        "worker_id": "worker_001"
+      },
+      {
+        "duration_ms": 0.43,
+        "error": null,
+        "executed_at": "2026-12-26T05:49:10.957308+00:00",
+        "execution_id": 1,
+        "output_json": "{\"broker_execution\":false,\"content_chars\":10940,\"content_sha256\":\"8db022339f3ddd3a5f0574152040d154c484ef4c56f5dbc4a4d6c5768b8c92f7\",\"description\":\"Market and instrument screening.\",\"execution_mode\":\"allowlisted_playbook_load_and_validation\",\"frontmatter\":{\"description\":\">-\",\"name\":\"trader-scanner\"},\"instructions_excerpt\":\"---\\nname: trader-scanner\\ndescription: >-\\n  Chart Scanner. Scans thousands of charts for setups: opening-range\\n  breakouts, flags, oversold bounces. Builds the list of US-listed common\\n  stocks, ordinary shares and ADRs from Nasdaq Trader's symbol directories,\\n  runs a pre-market scan of daily closes (20-day closing-high breakout, bull\\n  flag, reclaimed the 20-day average, oversold, oversold bounce\",\"mode\":\"research_and_paper_only\",\"required_external_tools\":false,\"skill_id\":\"trader-scanner\",\"status\":\"EXECUTED\"}",
+        "output_sha256": "8db022339f3ddd3a5f0574152040d154c484ef4c56f5dbc4a4d6c5768b8c92f7",
+        "skill_id": "trader-scanner",
+        "status": "EXECUTED",
+        "task_id": null,
+        "worker_id": "worker_001"
+      }
+    ],
+    "status_counts": {
+      "COMPLETED": 0,
+      "FAILED": 1,
+      "QUEUED": 0,
+      "READY": 4,
+      "REGISTERED": 545,
+      "RUNNING": 0
+    },
+    "task_type": "agent_live_research",
+    "workers_with_heartbeat": 0
+  },
+  "shared_intelligence_core": {
+    "architecture": "one_shared_core_for_logical_worker_profiles",
+    "capabilities": {
+      "autonomous_learning": false,
+      "broker_execution": false,
+      "market_data_fetch": false,
+      "research_synthesis": false,
+      "worker_specific_models": false
+    },
+    "core_id": "shared_central_intelligence",
+    "enabled": false,
+    "model": null,
+    "provider": "none",
+    "status": "disabled_or_not_configured"
+  },
+  "submitted_task_id": "23b74ff6-c7c9-44d4-adc6-c80801c73c3e",
+  "supervisor_dispatch": {
+    "dispatch_error_count": 0,
+    "dispatch_errors": [],
+    "dispatch_mode": "bounded_sqlite_queue_snapshot",
+    "dispatched": 1,
+    "lease_lost_during_dispatch": false,
+    "lease_renewal_error_type": null,
+    "max_concurrency": 1,
+    "note": "Tasks are persisted in the shared SQLite queue; this bounded dispatch runs in the supervisor process. The queue is single-host, not a distributed broker.",
+    "selected": 1,
+    "status": "completed",
+    "task_ids": [
+      "23b74ff6-c7c9-44d4-adc6-c80801c73c3e"
+    ]
+  },
+  "worker_runtime": {
+    "broker_execution": false,
+    "execution_mode": "deterministic_analytical_handlers",
+    "intelligence_core": "shared_central_intelligence",
+    "llm_inference_enabled": false,
+    "note": "Workflow nodes are routed to specialist worker profiles and existing deterministic handlers. Profiles are not independent models; LLM inference and autonomous learning are not enabled.",
+    "routable_node_types": [
+      "bollinger",
+      "data_quality",
+      "ema",
+      "macd",
+      "market_input",
+      "market_structure",
+      "research_summary",
+      "returns",
+      "rsi",
+      "sma",
+      "volatility"
+    ],
+    "routed_departments": [
+      "data_quality",
+      "market_structure",
+      "quantitative_research",
+      "research_validation",
+      "technical_analysis"
+    ],
+    "worker_profile_count": 550
+  }
+}

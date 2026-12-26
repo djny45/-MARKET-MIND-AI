@@ -339,3 +339,6 @@ Authenticated endpoints under `/api/agent-live/*` and the existing
 `/quant-research` Agent Runtime tab display only real backend telemetry
 (registered/ready/queued/running/completed/failed, heartbeats, executed skills,
 task records, dead letters), never derived or fabricated agent activity.
+A reproducible real-provider activation snapshot with health-check results,
+persisted task IDs, supervisor dispatch, heartbeat and skill execution records
+is stored in `artifacts/agent-live-activation-evidence.json`.

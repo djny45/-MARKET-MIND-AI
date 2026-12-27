@@ -34,7 +34,12 @@ The `agent-supervisor` service shares the `market_mind_data` volume with the API
 PID liveness and SQLite quick_check), optional `backend/.env` provider settings,
 a 30s graceful-stop window, bounded JSON log rotation and secret-redacting
 structured logs. `bash scripts/deploy_check.sh` verifies the heartbeat health
-in addition to process state. Check `docker compose ps` and local
+in addition to process state. The optional daily research cycle runs in a
+bounded daemon thread after dispatch so external provider or Zulip latency
+cannot stall heartbeats, and is disabled in Compose by default
+(`MARKET_MIND_DAILY_CYCLE_ENABLED=false`). The backend image bundles the
+allowlisted `.agents/skills` playbooks so specialist agents can actually load
+and use them in-container. Check `docker compose ps` and local
 `docker compose logs agent-supervisor` for diagnostics; never share raw logs.
 
 ## Optional n8n workflow review and import service

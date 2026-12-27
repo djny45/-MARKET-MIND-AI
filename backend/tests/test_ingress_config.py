@@ -124,6 +124,13 @@ class IngressRateLimitTests(unittest.TestCase):
         self.assertEqual(supervisor["restart"], "unless-stopped")
         self.assertEqual(supervisor["stop_grace_period"], "30s")
         self.assertEqual(supervisor["logging"]["driver"], "json-file")
+        self.assertEqual(supervisor["build"]["context"], ".")
+        self.assertEqual(supervisor["build"]["dockerfile"], "backend/Dockerfile")
+        self.assertEqual(services["backend"]["build"]["context"], ".")
+        dockerfile = (ROOT / "backend" / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("COPY .agents/skills /app/.agents/skills", dockerfile)
+        workflow = (ROOT / ".github" / "workflows" / "quality.yml").read_text(encoding="utf-8")
+        self.assertIn("docker build -t market-mind-backend:ci -f backend/Dockerfile .", workflow)
         for name, service in services.items():
             self.assertEqual(service.get("security_opt"), ["no-new-privileges:true"], name)
             self.assertEqual(service.get("cap_drop"), ["ALL"], name)

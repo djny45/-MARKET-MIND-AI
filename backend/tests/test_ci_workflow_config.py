@@ -61,7 +61,7 @@ class TrivyWorkflowConfigTest(unittest.TestCase):
 
     def test_container_image_scans_fail_closed_with_actionable_reports(self):
         job = self._job("container-security")
-        self.assertIn("docker build -t market-mind-backend:ci ./backend", job)
+        self.assertIn("docker build -t market-mind-backend:ci -f backend/Dockerfile .", job)
         self.assertIn("docker build -t market-mind-frontend:ci ./frontend", job)
         self.assertGreaterEqual(job.count("scan-type: image"), 2)
         self.assertGreaterEqual(job.count("image-ref: market-mind-"), 2)

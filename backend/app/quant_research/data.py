@@ -404,10 +404,49 @@ _GROUP_CURRENCY_UNITS = {
     "us": ("USD", "USD per share"),
     "india": ("INR", "INR per share"),
     "crypto": ("USDT", "USDT per unit"),
+    # Futures continuous-contract prices from the reverse-engineered Yahoo
+    # chart v8 endpoint; NOT EIA daily spot or MCX contract-month futures.
+    "commodities": ("USD", "USD per futures contract unit"),
     # ECB fixings are published as <quote> per 1 EUR; the provider batch does
     # not declare a single currency/unit field, so we never invent one.
     "forex": (None, None),
 }
+
+_COMMODITY_FUTURES_MAP = {
+    "WTI": "CL=F", "CL=F": "CL=F", "WTIUSD": "CL=F",
+    "BRENT": "BZ=F", "BZ=F": "BZ=F", "UKOUSD": "BZ=F",
+    "GOLD": "GC=F", "GC=F": "GC=F", "XAUUSD": "GC=F",
+    "SILVER": "SI=F", "SI=F": "SI=F", "XAGUSD": "SI=F",
+    "NATGAS": "NG=F", "NG=F": "NG=F",
+}
+
+
+def _yahoo_commodity_bars(symbol: str, interval: str, limit: int):
+    """Read-only commodity futures OHLCV via the reverse-engineered Yahoo chart v8 endpoint.
+
+    Only explicitly mapped continuous futures contracts are resolved. EIA daily
+    spot quotations are never converted into OHLCV, and MCX/contract-month
+    futures remain unavailable without a verified mapping.
+    """
+    from ..market_data import DataStatus, MarketDataBatch
+    from ..yahoo_finance_adapter import YahooFinanceAdapter
+
+    normalized = symbol.strip().upper()
+    provider_symbol = _COMMODITY_FUTURES_MAP.get(normalized)
+    if provider_symbol is None:
+        raise QuantDataUnavailable(
+            f"no verified commodity futures OHLCV mapping for {normalized}; EIA spot and MCX contracts remain unavailable"
+        )
+    batch = YahooFinanceAdapter().get_bars_sync(provider_symbol, interval, limit)
+    return MarketDataBatch(
+        symbol=normalized, interval=interval, status=DataStatus.HISTORICAL,
+        source="yahoo-commodity-futures", provider_symbol=provider_symbol,
+        retrieved_at=batch.retrieved_at, bars=batch.bars,
+        warnings=batch.warnings + [
+            f"Mapped to continuous futures contract {provider_symbol}; not EIA daily spot or MCX contract-month futures.",
+            "Unofficial public Yahoo chart endpoint; research only, no redistribution claim.",
+        ],
+    )
 
 
 def fetch_provider_history(
@@ -426,14 +465,18 @@ def fetch_provider_history(
     from .. import four_market_bars
     group = str(market_group or "").strip().lower()
     if group not in _GROUP_CURRENCY_UNITS:
-        raise QuantDataUnavailable("market_group must be one of us, india, forex, crypto")
+        raise QuantDataUnavailable("market_group must be one of us, india, forex, crypto, commodities")
     if interval not in ALLOWED_INTERVAL_SECONDS:
         raise QuantDataUnavailable("unsupported interval")
     if not isinstance(symbol, str) or not symbol.strip() or len(symbol) > 32:
         raise QuantDataUnavailable("symbol must contain 1 to 32 characters")
+    if not isinstance(limit, bool) and isinstance(limit, int) and not 1 <= limit <= 5000:
+        raise QuantDataUnavailable("limit must be between 1 and 5000")
     try:
         if group in ("us", "india"):
             batch = four_market_bars._yahoo_bars(symbol, interval, group, "", limit)
+        elif group == "commodities":
+            batch = _yahoo_commodity_bars(symbol, interval, limit)
         elif group == "forex":
             batch = four_market_bars._ecb_bars(symbol, interval, limit)
         else:
@@ -452,7 +495,7 @@ def fetch_provider_history(
         "open": bar.open, "high": bar.high, "low": bar.low,
         "close": bar.close, "volume": bar.volume,
         "status": batch.status.value.upper(), "source": batch.source,
-        "currency": currency, "unit": units, "provider_symbol": batch.symbol,
+        "currency": currency, "unit": units, "provider_symbol": batch.provider_symbol or batch.symbol,
     } for bar in batch.bars]
     return {"symbol": batch.symbol, "interval": batch.interval, "count": len(rows), "bars": rows}
 

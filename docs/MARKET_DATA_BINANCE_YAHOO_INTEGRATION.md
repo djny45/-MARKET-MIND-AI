@@ -355,6 +355,21 @@ declarations), marks stale heartbeats offline and requeues interrupted tasks
 via `/api/agent-live/recover`, and exposes lifecycle/error/retry/dead-letter
 diagnostics at `/api/agent-live/tasks/{task_id}/diagnostics`.
 
+### Reverse-engineered commodity futures OHLCV (opt-in)
+
+A new `reverse-api-engineer` capture was attempted for Yahoo Gold futures
+history, but its browser-agent SDK dependency (`npx opencode-ai serve`) failed
+in this shell. Applying the already-reverse-engineered chart v8 endpoint
+contract (`3536db551f87`) directly verified genuine daily OHLCV with positive
+volume for `GC=F`, `CL=F` and `BZ=F`. `quant_research/data.py` now maps
+explicit opt-in commodity symbols (`WTI`→`CL=F`, `BRENT`→`BZ=F`, `GOLD`→`GC=F`,
+`SILVER`→`SI=F`, `NATGAS`→`NG=F`) through the existing Yahoo adapter with
+`yahoo-commodity-futures` provenance, `provider_symbol`, `USD` / `USD per futures
+contract unit` and explicit warnings that these are continuous futures, not EIA
+daily spot or MCX contract-month futures. Unmapped commodities remain
+`UNAVAILABLE`; EIA remains key-gated quote-only and is never converted into
+OHLCV. Square-root/Almgren-Chriss coefficients remain uncalibrated.
+
 `agent_market_session.py` applies the endpoint contract documented by the
 repository's `reverse-api-engineer` capture of Yahoo Finance's public quote
 page (run `3536db551f87`) without copying any generated client: chart v8 meta

@@ -325,13 +325,21 @@ def _verified_dataset(worker_id: str, tools: tuple[str, ...], data: dict[str, An
                 "reason": "verified_history tool not permitted for this task"}
     group = (data or {}).get("market_group") if isinstance(data, dict) else None
     expected_group = DEPARTMENT_MARKETS.get(profile["department"])
+    # Non-geographic specialist departments may analyze explicitly scoped
+    # US/Indian equities when their allowlist grants verified_history.
+    if expected_group is None and group in {"us", "india"} and "verified_history" in tools:
+        expected_group = group
     if allow_health_probe_scope and expected_group is None:
         expected_group = "us"
     if group is not None and group != expected_group:
         return {"returns": None, "closes": None, "classification": "UNAVAILABLE",
                 "provenance": {"provider": None, "status": "UNAVAILABLE"},
                 "reason": f"market_group {group!r} outside {profile['department']} research scope"}
-    default_symbol = DEPARTMENT_SYMBOLS.get(profile["department"], "") or ("AAPL" if allow_health_probe_scope else "")
+    default_symbol = (
+        DEPARTMENT_SYMBOLS.get(profile["department"], "")
+        or {"us": "AAPL", "india": "RELIANCE"}.get(expected_group or "", "")
+        or ("AAPL" if allow_health_probe_scope else "")
+    )
     symbol = str((data or {}).get("symbol") or default_symbol).strip().upper() if isinstance(data, dict) else default_symbol
     if not symbol or expected_group is None:
         return {"returns": None, "closes": None, "classification": "UNAVAILABLE",

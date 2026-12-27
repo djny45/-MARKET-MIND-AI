@@ -117,6 +117,13 @@ class IngressRateLimitTests(unittest.TestCase):
         )
         self.assertNotIn("ports", services["backend"])
         self.assertNotIn("ports", services["agent-supervisor"])
+        supervisor = services["agent-supervisor"]
+        self.assertIn({"path": "./backend/.env", "required": False}, supervisor.get("env_file", []))
+        self.assertEqual(supervisor["depends_on"]["backend"]["condition"], "service_healthy")
+        self.assertIn("--health", " ".join(supervisor["healthcheck"]["test"]))
+        self.assertEqual(supervisor["restart"], "unless-stopped")
+        self.assertEqual(supervisor["stop_grace_period"], "30s")
+        self.assertEqual(supervisor["logging"]["driver"], "json-file")
         for name, service in services.items():
             self.assertEqual(service.get("security_opt"), ["no-new-privileges:true"], name)
             self.assertEqual(service.get("cap_drop"), ["ALL"], name)

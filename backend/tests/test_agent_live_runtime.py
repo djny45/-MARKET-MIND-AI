@@ -111,6 +111,20 @@ class AgentLiveRuntimeTests(unittest.TestCase):
         with self.assertRaisesRegex(live.AgentLiveError, "not assigned"):
             live.enqueue_live_research_task("worker_001", "bad skill", skills=["trader-news"])
 
+    def test_us_equity_scope_for_technical_analysis(self):
+        from tests.test_capacity_calibration import _dataset
+        with patch("app.quant_research.data.load_verified_history", return_value=_dataset(n=50)) as mock_hist:
+            task = live.enqueue_live_research_task(
+                "worker_001", "US equity volatility research",
+                data={"symbol": "AAPL", "market_group": "us", "limit": 40},
+                tools=["verified_history", "statistical_validation"],
+            )
+            self.assertTrue(execute_queued_research_task(task["task_id"]))
+        self.assertEqual(mock_hist.call_args.kwargs["market_group"], "us")
+        result = get_research_task(task["task_id"])["result"]
+        self.assertEqual(result["evidence_classifications"]["source_series"], "OBSERVED")
+        self.assertEqual(result["provenance"]["provider"], "yahoo-us-equities")
+
     def test_provider_failure_is_explicit_and_not_fabricated(self):
         with patch("app.quant_research.data.load_verified_history", side_effect=RuntimeError("upstream down")):
             task = live.enqueue_live_research_task("worker_012", "provider outage probe")

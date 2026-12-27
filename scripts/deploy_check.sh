@@ -108,6 +108,7 @@ check "Frontend responds" wait_http "http://127.0.0.1:8080/" 10
 check "Backend has no host-published ports" backend_has_no_published_ports
 check "Frontend binds only to loopback" is_loopback_binding frontend
 check "Agent supervisor process is running" agent_supervisor_running
+check "Agent supervisor heartbeat healthy" docker compose exec -T agent-supervisor python -m app.analytical_agent_tasks --health
 check "Persistent SQLite database integrity" sqlite_integrity_ok
 
 if (( WITH_N8N )); then

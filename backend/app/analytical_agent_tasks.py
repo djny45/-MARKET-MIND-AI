@@ -7,8 +7,10 @@ scheduler or continuously running autonomous agent.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
+import sys
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -1469,6 +1471,27 @@ def run_supervisor(
     }
 
 
+class _SafeJsonLogFormatter(logging.Formatter):
+    """Structured single-line JSON logs with bounded, secret-free fields."""
+
+    _REDACT = ("api_key", "token", "secret", "password", "authorization", "cookie")
+
+    def format(self, record: logging.LogRecord) -> str:
+        message = record.getMessage()
+        lower = message.lower()
+        for marker in self._REDACT:
+            if marker in lower:
+                message = "[redacted log message]"
+                break
+        payload = {
+            "ts": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
+            "level": record.levelname,
+            "service": "agent-supervisor",
+            "event": message[:300],
+        }
+        return json.dumps(payload, sort_keys=True, allow_nan=False)
+
+
 def _supervisor_main() -> None:
     """CLI entry point for the dedicated Compose supervisor service."""
     import argparse
@@ -1480,19 +1503,31 @@ def _supervisor_main() -> None:
     parser.add_argument("--poll-seconds", type=float, default=float(os.getenv("AGENT_SUPERVISOR_POLL_SECONDS", "2")))
     parser.add_argument("--batch-size", type=int, default=int(os.getenv("AGENT_SUPERVISOR_BATCH_SIZE", "50")))
     parser.add_argument("--max-concurrency", type=int, default=int(os.getenv("AGENT_SUPERVISOR_MAX_CONCURRENCY", "4")))
+    parser.add_argument("--health", action="store_true", help="Run a bounded health check and exit 0/1")
     args = parser.parse_args()
 
-    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+    if args.health:
+        from .agent_supervisor_health import main as health_main
+
+        raise SystemExit(health_main())
+
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(_SafeJsonLogFormatter())
+    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), handlers=[handler], force=True)
     stop_event = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop_event.set())
     signal.signal(signal.SIGINT, lambda *_: stop_event.set())
     logging.info("Starting persistent SQLite research-task supervisor")
-    result = run_supervisor(
-        stop_event,
-        poll_interval_seconds=args.poll_seconds,
-        batch_size=args.batch_size,
-        max_concurrency=args.max_concurrency,
-    )
+    try:
+        result = run_supervisor(
+            stop_event,
+            poll_interval_seconds=args.poll_seconds,
+            batch_size=args.batch_size,
+            max_concurrency=args.max_concurrency,
+        )
+    except Exception as exc:  # noqa: BLE001 - fatal startup error reported as structured log
+        logging.error("Supervisor exited with error: %s", type(exc).__name__)
+        raise SystemExit(1)
     if result.get("status") == "recovery_failed":
         logging.error("Supervisor startup recovery failed: %s", result.get("error_type"))
         raise SystemExit(1)

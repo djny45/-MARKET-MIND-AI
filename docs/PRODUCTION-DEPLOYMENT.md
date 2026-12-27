@@ -28,7 +28,14 @@ The named `market_mind_data` volume persists SQLite data when containers are rec
 
 ## Persistent research-task supervisor
 
-The `agent-supervisor` service shares the `market_mind_data` volume with the API. Queue submissions are committed to SQLite before returning; the supervisor polls every 2 seconds by default, recovers stale `running` tasks at startup after a 15-minute grace period, and dispatches up to 50 queued tasks per cycle with a maximum concurrency of 4. Tune with `AGENT_SUPERVISOR_POLL_SECONDS`, `AGENT_SUPERVISOR_BATCH_SIZE`, and `AGENT_SUPERVISOR_MAX_CONCURRENCY` in `docker-compose.yml`. The API no longer schedules queued work in its own process. Atomic SQLite claims and execution-token fencing prevent duplicate workers from finalizing the same attempt. This is durable single-host queueing on the shared SQLite volume, not a distributed broker or multi-host queue. The API status endpoint reports that a separate supervisor is required; it does not independently attest to the supervisor container's health. Check `docker compose ps` and `docker compose logs agent-supervisor` for process status.
+The `agent-supervisor` service shares the `market_mind_data` volume with the API. Queue submissions are committed to SQLite before returning; the supervisor polls every 2 seconds by default, recovers stale `running` tasks at startup after a 15-minute grace period, and dispatches up to 50 queued tasks per cycle with a maximum concurrency of 4. Tune with `AGENT_SUPERVISOR_POLL_SECONDS`, `AGENT_SUPERVISOR_BATCH_SIZE`, and `AGENT_SUPERVISOR_MAX_CONCURRENCY` in `docker-compose.yml`. The API no longer schedules queued work in its own process. Atomic SQLite claims and execution-token fencing prevent duplicate workers from finalizing the same attempt. This is durable single-host queueing on the shared SQLite volume, not a distributed broker or multi-host queue. The API status endpoint reports supervisor heartbeat state; the dedicated
+`agent-supervisor` Compose service now also carries an active healthcheck
+(`python -m app.analytical_agent_tasks --health`, checking heartbeat freshness,
+PID liveness and SQLite quick_check), optional `backend/.env` provider settings,
+a 30s graceful-stop window, bounded JSON log rotation and secret-redacting
+structured logs. `bash scripts/deploy_check.sh` verifies the heartbeat health
+in addition to process state. Check `docker compose ps` and local
+`docker compose logs agent-supervisor` for diagnostics; never share raw logs.
 
 ## Optional n8n workflow review and import service
 

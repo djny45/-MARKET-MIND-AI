@@ -49,9 +49,15 @@ services:
   agent-supervisor:
     build:
       context: ./backend
+    # Same optional provider credential/attestation env file as the API so
+    # live research tasks can use read-only provider adapters; no secrets inlined.
+    env_file:
+      - path: ./backend/.env
+        required: false
     command: ["python", "-m", "app.analytical_agent_tasks"]
     environment:
       MARKET_MIND_DB: /data/market_mind.db
+      APP_ENV: ${APP_ENV:-development}
       AGENT_SUPERVISOR_POLL_SECONDS: "2"
       AGENT_SUPERVISOR_BATCH_SIZE: "50"
       AGENT_SUPERVISOR_MAX_CONCURRENCY: "4"
@@ -60,7 +66,19 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.analytical_agent_tasks", "--health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    stop_grace_period: 30s
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     security_opt:
       - no-new-privileges:true
     cap_drop:

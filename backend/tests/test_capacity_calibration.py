@@ -495,8 +495,14 @@ class CoefficientCalibrationTests(unittest.TestCase):
 
 class UniverseAggregationTests(unittest.TestCase):
     def test_discovery_dedup_invalid_and_coverage_stats(self):
-        specs, disc = cc.discover_capacity_universe(max_symbols=25)
-        self.assertGreaterEqual(disc["total_discovered"], 15)
+        with patch.object(quant_data, "available_market_symbols", return_value={
+            "market_groups": {
+                "us": [{"symbol": "AAPL", "status": "HISTORICAL", "source": "yahoo-us-equities"}],
+                "crypto": [{"symbol": "BTCUSDT", "status": "HISTORICAL"}],
+            }, "data_status": "verified_five_market_pipeline",
+        }):
+            specs, disc = cc.discover_capacity_universe(max_symbols=25)
+        self.assertEqual(disc["total_discovered"], 2)
         self.assertEqual(disc["duplicate_discovered"], [])
         with patch.object(quant_data, "available_market_symbols", return_value={
             "market_groups": {

@@ -47,6 +47,14 @@ class CohortActivationRequest(BaseModel):
     max_concurrency: int = Field(default=2, ge=1, le=4)
 
 
+class CollaborationRequest(BaseModel):
+    brief: str = Field(min_length=1, max_length=live.MAX_BRIEF_CHARS)
+    specialist_ids: list[str] = Field(min_length=2, max_length=5)
+    data: dict[str, Any] | None = None
+    validation_worker_id: str = "worker_019"
+    max_concurrency: int = Field(default=2, ge=1, le=4)
+
+
 class DelegationRequest(BaseModel):
     brief: str = Field(min_length=1, max_length=live.MAX_BRIEF_CHARS)
     max_subtasks: int = Field(default=2, ge=1, le=live.MAX_SUBTASKS)
@@ -157,6 +165,19 @@ def agent_live_recover(_actor: Any = Depends(require_role("analyst"))):
 def agent_live_task_diagnostics(task_id: str):
     try:
         return live.live_task_diagnostics(task_id)
+    except live.AgentLiveError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/api/agent-live/collaborate")
+def agent_live_collaborate(request: CollaborationRequest,
+                           _actor: Any = Depends(require_role("analyst"))):
+    try:
+        return live.run_collaborative_research(
+            request.brief, specialist_ids=request.specialist_ids,
+            data=request.data, validation_worker_id=request.validation_worker_id,
+            max_concurrency=request.max_concurrency,
+        )
     except live.AgentLiveError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

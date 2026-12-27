@@ -311,6 +311,74 @@ class AgentLiveRuntimeTests(unittest.TestCase):
         with self.assertRaises(live.AgentLiveError):
             live.activate_agent_cohort(max_concurrency=9)
 
+    def test_cross_specialist_collaboration_and_skill_usage(self):
+        from tests.test_capacity_calibration import _dataset
+        with patch("app.quant_research.data.load_verified_history", side_effect=lambda **kw: _dataset(n=50, seed=len(kw.get("symbol", "")))):
+            result = live.run_collaborative_research(
+                "compare volatility evidence across specialists",
+                specialist_ids=["worker_001", "worker_005", "worker_010"],
+                data={"symbol": "AAPL", "market_group": "us", "limit": 40},
+                max_concurrency=2,
+            )
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(len(result["specialist_outputs"]), 3)
+        self.assertTrue(all(o["task_id"] and o["claimed"] for o in result["specialist_outputs"]))
+        self.assertTrue(all(o["skills_used"] for o in result["specialist_outputs"]))
+        self.assertTrue(result["collaboration_brief"]["finding_comparisons"])
+        self.assertEqual(result["validation"]["status"], "completed")
+        self.assertEqual(result["validation"]["evaluation_status"], "evaluated")
+        self.assertEqual(result["validation"]["result"]["evaluation_type"], "deterministic_research_traceability_check")
+        self.assertGreaterEqual(result["final_synthesis"]["confirmed_observations"], 2)
+        self.assertGreaterEqual(result["final_synthesis"]["unavailable_input_count"], 1)
+        self.assertIn("consensus is not proof", result["final_synthesis"]["finding"].lower())
+
+    def test_skill_usage_and_reliability_timeout_duplicate_provider_failure(self):
+        record = live.execute_skill("worker_001", "trader-scanner")
+        self.assertEqual(record["validation"]["status"], "PASSED")
+        self.assertEqual(record["output"]["content_sha256"], record["content_sha256"])
+        data = {"returns": _returns(60)}
+        t = live.enqueue_live_research_task(
+            "worker_001", "skill usage and reliability", data=data,
+            tools=["statistical_validation"], skills=["trader-scanner"],
+            idempotency_key="reliability-1", timeout_seconds=1,
+        )
+        duplicate = live.enqueue_live_research_task(
+            "worker_001", "skill usage and reliability", data=data,
+            tools=["statistical_validation"], skills=["trader-scanner"],
+            idempotency_key="reliability-1", timeout_seconds=1,
+        )
+        self.assertEqual(t["task_id"], duplicate["task_id"])
+        self.assertTrue(duplicate["duplicate_suppressed"])
+        # Timeout enforced inside pipeline before persistence.
+        with patch("app.agent_live_runtime.run_research_pipeline", side_effect=TimeoutError("execution budget")):
+            self.assertTrue(execute_queued_research_task(t["task_id"]))
+        self.assertEqual(get_research_task(t["task_id"])["status"], "failed")
+        self.assertEqual(get_research_task(t["task_id"])["result"]["error_type"], "TimeoutError")
+        # Run cleanly once with real skill usage.
+        with live._connect() as db:
+            db.execute("UPDATE analytical_agent_tasks SET status='queued',execution_token=NULL WHERE task_id=?", (t["task_id"],))
+        self.assertTrue(execute_queued_research_task(t["task_id"]))
+        result = get_research_task(t["task_id"])["result"]
+        self.assertEqual(result["skill_usage"]["skills_assigned"], ["trader-scanner"])
+        self.assertEqual(result["skill_usage"]["skills_loaded"], ["trader-scanner"])
+        self.assertEqual(result["skill_usage"]["skills_used"], ["trader-scanner"])
+        self.assertEqual(result["skill_usage"]["validation"]["trader-scanner"]["status"], "PASSED")
+        self.assertIsNotNone(result["skill_usage"]["outputs"]["trader-scanner"])
+        # Concurrent bounded submissions for distinct agents execute independently.
+        tasks = [
+            live.enqueue_live_research_task(
+                wid, "concurrent bounded research", data={"returns": _returns(50, seed=idx)},
+                tools=[live.validate_tool_permissions(wid, None)[0]],
+                skills=[live.validate_skill_permissions(wid, None)[0]],
+                idempotency_key=f"concurrent-{idx}",
+            )
+            for idx, wid in enumerate(("worker_001", "worker_002", "worker_003"))
+        ]
+        with __import__("concurrent.futures", fromlist=["ThreadPoolExecutor"]).ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(execute_queued_research_task, [x["task_id"] for x in tasks]))
+        self.assertEqual(outcomes, [True, True, True])
+        self.assertTrue(all(get_research_task(x["task_id"])["status"] == "completed" for x in tasks))
+
     def test_no_trading_permissions_on_templates(self):
         for worker in live.WORKERS.values():
             self.assertFalse(worker["permission_profile"]["broker_execution"])

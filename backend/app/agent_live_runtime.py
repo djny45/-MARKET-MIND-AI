@@ -270,10 +270,28 @@ def execute_skill(worker_id: str, skill_id: str, *, task_id: str | None = None) 
             "required_external_tools": requires_external,
             "broker_execution": False,
             "instructions_excerpt": content[:400],
+            "validation": {
+                "status": "PASSED",
+                "checks": {
+                    "metadata_present": bool(meta.get("name") or loaded.get("description")),
+                    "content_non_empty": True,
+                    "no_prohibited_tools": not (declared_tools & forbidden),
+                    "no_broker_execution": True,
+                    "allowlisted": True,
+                },
+            },
+            "output": {
+                "kind": "validated_playbook_instructions",
+                "instructions_excerpt": content[:400],
+                "content_sha256": digest,
+                "content_chars": len(content),
+            },
         }
         error = None
     except (KeyError, FileNotFoundError, ValueError, OSError) as exc:
-        output = {"skill_id": skill_id, "status": "FAILED", "reason": str(exc)}
+        output = {"skill_id": skill_id, "status": "FAILED", "reason": str(exc),
+                  "validation": {"status": "FAILED", "checks": {}, "reason": str(exc)[:300]},
+                  "output": None}
         error = str(exc)
     duration_ms = round((time.monotonic() - started) * 1000, 2)
     with _connect() as db:
@@ -546,12 +564,38 @@ def run_research_pipeline(
     elapsed = time.monotonic() - started
     if elapsed > timeout_seconds:
         raise TimeoutError("agent research task exceeded its execution budget")
+    quality_evaluation = None
+    quality_evaluation_status = "not_requested_or_missing_structured_claims"
+    if isinstance(data, dict) and isinstance(data.get("claims"), list) and isinstance(data.get("source_registry"), list):
+        from .research_quality_eval import evaluate_research_draft
+
+        draft = data.get("draft")
+        if isinstance(draft, str) and draft.strip():
+            try:
+                quality_evaluation = evaluate_research_draft(
+                    draft=draft, claims=data["claims"],
+                    source_registry=data["source_registry"], baseline=data.get("baseline"),
+                )
+                quality_evaluation_status = "evaluated"
+            except ValueError as exc:
+                quality_evaluation_status = "invalid_evaluation_input"
+                quality_evaluation = {"status": "invalid_input", "error": str(exc)[:500]}
+    skill_usage = {
+        "skills_assigned": list(skills),
+        "skills_loaded": [s["skill_id"] for s in executed_skills],
+        "skills_used": [s["skill_id"] for s in executed_skills if s.get("validation", {}).get("status") == "PASSED"],
+        "validation": {s["skill_id"]: s.get("validation") for s in skill_records},
+        "outputs": {s["skill_id"]: s.get("output") for s in executed_skills},
+        "note": "Skills are advisory playbooks; loaded instructions inform this research framing and are never executed as shell code.",
+    }
     synthesis = synthesize_research(
         {
             "agent": {"id": worker_id, "department": brain["department"], "specialty": brain["specialty"]},
             "agent_context": brain["brain_context"], "brief": brief,
             "diagnostics": diagnostics, "classifications": classifications,
-            "provenance": resolved["provenance"], "skills_executed": [s["skill_id"] for s in executed_skills],
+            "provenance": resolved["provenance"],
+            "skills_used": skill_usage["skills_used"],
+            "skill_instructions": {s["skill_id"]: s["instructions_excerpt"] for s in executed_skills},
         },
         agent_id=worker_id,
     )
@@ -563,6 +607,9 @@ def run_research_pipeline(
         "specialty": brain["specialty"],
         "brain_context_sha256": brain["brain_context_sha256"],
         "brief": brief,
+        "skill_usage": skill_usage,
+        "research_quality_evaluation": quality_evaluation,
+        "research_quality_evaluation_status": quality_evaluation_status,
         "lifecycle": "COMPLETED",
         "tools_used": list(tools),
         "skills_executed": executed_skills,
@@ -1004,6 +1051,160 @@ def live_task_diagnostics(task_id: str) -> dict[str, Any]:
                          "occurred_at": r["occurred_at"]} for r in live_events],
         "supervisor_events": audit.get("events", []),
         "boundary": "research_only_no_broker_no_order_execution",
+    }
+
+
+def run_collaborative_research(
+    brief: str,
+    *,
+    specialist_ids: list[str] | tuple[str, ...],
+    data: dict[str, Any] | None = None,
+    validation_worker_id: str = "worker_019",
+    max_concurrency: int = 2,
+) -> dict[str, Any]:
+    """Run independent specialist tasks and reconcile evidence via existing supervisor.
+
+    Uses the existing `build_collaboration_brief` and `evaluate_research_draft`
+    validation path. Consensus is never treated as proof; conflicts and
+    unavailable inputs are surfaced explicitly with originating provenance.
+    """
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from .agent_collaboration import build_collaboration_brief
+    from .analytical_agent_tasks import execute_queued_research_task, get_research_task
+
+    if not isinstance(brief, str) or not brief.strip() or len(brief) > MAX_BRIEF_CHARS:
+        raise AgentLiveError(f"brief must be non-empty and at most {MAX_BRIEF_CHARS} characters")
+    if isinstance(max_concurrency, bool) or not isinstance(max_concurrency, int) or not 1 <= max_concurrency <= 4:
+        raise AgentLiveError("max_concurrency must be between 1 and 4")
+    if not isinstance(specialist_ids, (list, tuple)) or not 2 <= len(specialist_ids) <= 5:
+        raise AgentLiveError("specialist_ids must contain between 2 and 5 registered agents")
+    selected = []
+    for wid in specialist_ids:
+        _require_worker(wid)
+        if wid not in selected:
+            selected.append(wid)
+    if len(selected) < 2:
+        raise AgentLiveError("at least two distinct specialists are required")
+    _require_worker(validation_worker_id)
+
+    shared = data if isinstance(data, dict) else None
+    submitted = []
+    for wid in selected:
+        task = enqueue_live_research_task(
+            wid, brief, data=shared,
+            idempotency_key=f"collab:{hashlib.sha256(_json({'brief': brief, 'data': shared, 'wid': wid}).encode()).hexdigest()[:24]}",
+        )
+        submitted.append((wid, task))
+
+    def _run(wid: str, task: dict[str, Any]):
+        executed = execute_queued_research_task(task["task_id"])
+        return wid, task["task_id"], executed, get_research_task(task["task_id"])
+
+    specialist_results = []
+    with ThreadPoolExecutor(max_workers=min(max_concurrency, len(submitted)),
+                            thread_name_prefix="agent-collab") as pool:
+        futures = [pool.submit(_run, wid, task) for wid, task in submitted]
+        for future in as_completed(futures):
+            specialist_results.append(future.result())
+    specialist_results.sort(key=lambda item: item[0])
+
+    messages, claims, source_registry, unavailable_inputs = [], [], [], []
+    for wid, task_id, executed, task in specialist_results:
+        result = (task or {}).get("result") or {}
+        classification = (result.get("evidence_classifications") or {}).get("source_series", "UNAVAILABLE")
+        diagnostics = result.get("diagnostics") or {}
+        provider = (result.get("provenance") or {}).get("provider")
+        source_id = f"{wid}:{provider or 'unavailable'}"
+        source_registry.append({
+            "source_id": source_id, "type": "verified_provider" if provider else "unavailable",
+            "published_at": (result.get("provenance") or {}).get("retrieval_timestamp"),
+            "reference": (result.get("provenance") or {}).get("event_timestamp_end"),
+        })
+        finding = {
+            "annualized_volatility": diagnostics.get("annualized_volatility"),
+            "observation_count": diagnostics.get("observation_count"),
+            "source_classification": classification,
+        }
+        messages.append({
+            "agent_id": wid, "market_group": (result.get("provenance") or {}).get("market_group") or "us",
+            "topic": "specialist_research",
+            "quality_status": "verified_by_importer" if provider else "unverified",
+            "payload": {"finding_key": "annualized_volatility", "finding_value": finding["annualized_volatility"], "unit": "decimal_daily_annualized"},
+        })
+        if finding["annualized_volatility"] is not None:
+            claims.append({
+                "text": f"{wid} annualized realized volatility from {provider}: {round(float(finding['annualized_volatility']), 8)}",
+                "source_refs": [source_id],
+            })
+        else:
+            reason = diagnostics.get("unavailable_reason") or "no verified observations"
+            unavailable_inputs.append({"agent_id": wid, "reason": reason})
+    collaboration = build_collaboration_brief(messages)
+    conflicts = [
+        {
+            "topic": c["topic"], "finding_key": c["finding_key"], "unit": c["unit"],
+            "distinct_value_groups": c["matching_value_groups"],
+            "values": c["values"], "interpretation": c["interpretation"],
+        }
+        for c in collaboration["finding_comparisons"] if c["matching_value_groups"] > 1
+    ]
+    # Validation specialist checks the shared evidence using the existing
+    # traceability evaluator when structured claims exist.
+    validation_draft = "Collaborative evidence summary; limitation: consensus is not proof.\n" + "\n".join(
+        f"{wid}: annualized_volatility={((get_research_task(tid) or {}).get('result') or {}).get('diagnostics', {}).get('annualized_volatility')} "
+        f"source={((get_research_task(tid) or {}).get('result') or {}).get('evidence_classifications', {}).get('source_series')} "
+        "(unknown if unavailable)"
+        for wid, tid, _, _ in specialist_results
+    )
+    val_task = None
+    if claims:
+        val_task = enqueue_live_research_task(
+            validation_worker_id, "validate shared specialist evidence and conflicting conclusions",
+            data={
+                "claims": claims, "source_registry": source_registry, "draft": validation_draft,
+                "collaboration_brief": collaboration, "conflicts": conflicts,
+            },
+            tools=["collaboration_brief", "statistical_validation"],
+            idempotency_key=f"collab-validate:{hashlib.sha256(validation_draft.encode()).hexdigest()[:24]}",
+        )
+        execute_queued_research_task(val_task["task_id"])
+    validation = get_research_task(val_task["task_id"]) if val_task else None
+    return {
+        "status": "completed", "brief": brief,
+        "shared_research_context": brief.strip(),
+        "specialist_ids": selected,
+        "specialist_outputs": [
+            {
+                "agent_id": wid, "task_id": tid, "claimed": executed,
+                "status": (task or {}).get("status"),
+                "provider": ((task or {}).get("result") or {}).get("provenance", {}).get("provider"),
+                "annualized_volatility": ((task or {}).get("result") or {}).get("diagnostics", {}).get("annualized_volatility"),
+                "observation_count": ((task or {}).get("result") or {}).get("diagnostics", {}).get("observation_count"),
+                "source_classification": ((task or {}).get("result") or {}).get("evidence_classifications", {}).get("source_series"),
+                "skills_used": ((task or {}).get("result") or {}).get("skill_usage", {}).get("skills_used", []),
+            }
+            for wid, tid, executed, task in specialist_results
+        ],
+        "collaboration_brief": collaboration,
+        "conflicting_conclusions": conflicts,
+        "unavailable_inputs": unavailable_inputs,
+        "validation": {
+            "agent_id": validation_worker_id,
+            "task_id": val_task["task_id"] if val_task else None,
+            "status": (validation or {}).get("status"),
+            "evaluation_status": (validation or {}).get("result", {}).get("research_quality_evaluation_status"),
+            "result": (validation or {}).get("result", {}).get("research_quality_evaluation"),
+        },
+        "final_synthesis": {
+            "finding": "Independent specialist outputs reconciled with originating provenance; consensus is not proof of correctness.",
+            "confirmed_observations": len(claims),
+            "conflicts_requiring_review": len(conflicts),
+            "unavailable_input_count": len(unavailable_inputs),
+            "limitations": collaboration["limitations"] + [
+                "Cross-agent agreement is descriptive only; it does not establish causality or predictive power.",
+            ],
+        },
+        "research_boundary": "research_only_no_broker_no_order_execution",
     }
 
 

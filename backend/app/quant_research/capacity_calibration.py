@@ -359,7 +359,15 @@ def walk_forward_volatility_validation(
                 "reason": "fewer than 3 non-overlapping walk-forward windows", "minimum_required": 3}
     p_arr, r_arr = np.asarray(predicted), np.asarray(realized)
     errors = r_arr - p_arr
-    ratio_boot = sv.bootstrap_confidence_interval(r_arr / p_arr, n_boot=n_boot, alpha=0.05, seed=seed)
+    ratios = r_arr / p_arr
+    ratio_boot = (
+        sv.bootstrap_confidence_interval(ratios, n_boot=n_boot, alpha=0.05, seed=seed)
+        if ratios.size >= 5 else {
+            "lower": None, "upper": None, "method": "UNAVAILABLE_INSUFFICIENT_WINDOWS",
+            "observations": int(ratios.size),
+            "reason": "bootstrap CI requires at least 5 walk-forward windows",
+        }
+    )
     resid = (
         sv.residual_diagnostics(errors, lags=min(5, max(1, len(errors) // 3)),
                                 arch_lags=min(3, max(1, len(errors) // 5)),

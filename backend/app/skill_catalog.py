@@ -3,7 +3,12 @@ from pathlib import Path
 
 from app.research_skill_pack import list_pack_skills, load_pack_skill
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+_SOURCE_ROOT = Path(__file__).resolve().parents[2]
+# In the container image the allowlisted skill playbooks live under /app/.agents.
+REPO_ROOT = (
+    _SOURCE_ROOT if (_SOURCE_ROOT / ".agents" / "skills").is_dir()
+    else Path(__file__).resolve().parents[1]
+)
 SKILL_ROOT = REPO_ROOT / ".agents" / "skills" / "day-trader-skill"
 REA_SKILL_ROOT = REPO_ROOT / ".agents" / "skills" / "rea"
 STAGESHOW_SKILL_ROOT = REPO_ROOT / ".agents" / "skills" / "stageshow"

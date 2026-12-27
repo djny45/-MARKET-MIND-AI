@@ -1421,23 +1421,9 @@ def run_supervisor(
                 "cycles": cycles,
                 "dispatch_results": dispatch_results,
             }
-        # OPTIONAL daily research cycle, triggered from this EXISTING loop.
-        # No second daemon, scheduler or polling thread is created. A provider
-        # or Zulip failure inside the cycle is contained by the cycle itself.
-        if os.getenv("MARKET_MIND_DAILY_CYCLE_ENABLED", "true").strip().lower() in {
-            "1", "true", "yes", "on"
-        }:
-            try:
-                from .daily_intelligence import due_cycle
-
-                daily = due_cycle(publish_zulip=True)
-                if daily.get("status") in {"completed", "partial", "duplicate_suppressed"}:
-                    daily_cycle_results.append({
-                        "cycle_id": daily.get("cycle_id"),
-                        "status": daily.get("status"),
-                    })
-            except Exception:  # noqa: BLE001 - research dispatch must continue
-                pass
+        # Queue dispatch and heartbeat take priority. The optional daily
+        # research cycle runs in a bounded daemon worker so slow provider or
+        # Zulip calls can never stall heartbeats or task dispatch.
         try:
             result = dispatch_queued_research_tasks(
                 limit=batch_size, max_concurrency=max_concurrency,
@@ -1454,6 +1440,27 @@ def run_supervisor(
             })
         cycles += 1
         heartbeat("running", "DispatchError" if dispatch_results[-1].get("status") == "error" else None)
+        if os.getenv("MARKET_MIND_DAILY_CYCLE_ENABLED", "true").strip().lower() in {
+            "1", "true", "yes", "on"
+        }:
+            import threading
+
+            def _daily_cycle():
+                try:
+                    from .daily_intelligence import due_cycle
+
+                    daily = due_cycle(publish_zulip=True)
+                    if daily.get("status") in {"completed", "partial", "duplicate_suppressed"}:
+                        daily_cycle_results.append({
+                            "cycle_id": daily.get("cycle_id"),
+                            "status": daily.get("status"),
+                        })
+                except Exception as exc:  # noqa: BLE001 - research dispatch must continue
+                    logging.error("Daily cycle failed: %s", type(exc).__name__)
+
+            worker = threading.Thread(target=_daily_cycle, daemon=True, name="market-mind-daily-cycle")
+            worker.start()
+            worker.join(timeout=0.5)
         if max_cycles is not None and cycles >= max_cycles:
             break
         stop_event.wait(float(poll_interval_seconds))

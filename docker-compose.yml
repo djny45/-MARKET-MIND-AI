@@ -1,7 +1,8 @@
 services:
   backend:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     # Compose 2.24+ optional env file: provider credentials and attestation
     # settings from backend/.env reach the API without baking secrets into the
     # image. The explicit `environment` entries below take precedence.
@@ -48,7 +49,8 @@ services:
 
   agent-supervisor:
     build:
-      context: ./backend
+      context: .
+      dockerfile: backend/Dockerfile
     # Same optional provider credential/attestation env file as the API so
     # live research tasks can use read-only provider adapters; no secrets inlined.
     env_file:
@@ -61,6 +63,9 @@ services:
       AGENT_SUPERVISOR_POLL_SECONDS: "2"
       AGENT_SUPERVISOR_BATCH_SIZE: "50"
       AGENT_SUPERVISOR_MAX_CONCURRENCY: "4"
+      # Queue polling and heartbeats are dedicated to the task supervisor;
+      # the optional daily research cycle remains available via its admin endpoint.
+      MARKET_MIND_DAILY_CYCLE_ENABLED: "false"
     volumes:
       - market_mind_data:/data
     depends_on:

@@ -52,6 +52,27 @@ class SupervisorHealthTests(unittest.TestCase):
         self.assertEqual(supervisor_health_check()["status"], "unhealthy")
         self.assertEqual(agent_supervisor_status()["supervisor_health"], "stale")
 
+    def test_slow_daily_cycle_does_not_stall_supervisor_heartbeat(self):
+        import threading
+        import time
+        from app.analytical_agent_tasks import run_supervisor
+
+        def slow_cycle(**_kw):
+            time.sleep(3)
+            return {"status": "skipped"}
+
+        started = time.monotonic()
+        with patch.dict(os.environ, {"MARKET_MIND_DAILY_CYCLE_ENABLED": "true"}), \
+             patch("app.daily_intelligence.due_cycle", side_effect=slow_cycle):
+            result = run_supervisor(threading.Event(), poll_interval_seconds=0.2,
+                                    batch_size=5, max_concurrency=2, max_cycles=2)
+        elapsed = time.monotonic() - started
+        self.assertEqual(result["status"], "cycle_limit_reached")
+        self.assertLess(elapsed, 2.5)
+        status = supervisor_health_check()
+        self.assertLess(status["heartbeat_age_seconds"], 5)
+        self.assertEqual(status["supervisor_health"], "stopped")
+
     def test_safe_json_log_formatter_redacts_secrets(self):
         formatter = _SafeJsonLogFormatter()
         record = logging.LogRecord("agent", logging.INFO, __file__, 1,

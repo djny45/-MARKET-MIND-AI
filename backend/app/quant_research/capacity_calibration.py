@@ -825,7 +825,10 @@ def calibrate_instrument(
     if len(in_sample) >= 20 and len(holdout) >= 10:
         insample_vol = float(np.std(in_sample, ddof=1))
         holdout_vol = float(np.std(holdout, ddof=1))
-        arch = sv.arch_lm_test(in_sample, lags=min(5, max(1, len(in_sample) // 10)))
+        arch = (
+            sv.arch_lm_test(in_sample, lags=min(5, max(1, len(in_sample) // 10)))
+            if len(in_sample) >= 30 else {"statistic": None, "p_value": None}
+        )
         vol_split_volumes = volumes[:volumes.size - len(holdout)] if volumes.size >= len(holdout) else volumes
         holdout_volumes = volumes[-len(holdout):] if volumes.size >= len(holdout) else np.asarray([])
         in_sample_adv = float(np.mean(vol_split_volumes)) if vol_split_volumes.size else None

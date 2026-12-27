@@ -8,7 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 WORKDIR /build
-COPY requirements.txt ./requirements.txt
+COPY backend/requirements.txt ./requirements.txt
 RUN python -m venv /opt/venv \
     && /opt/venv/bin/pip install --upgrade pip==26.2.0 \
     && /opt/venv/bin/pip install -r requirements.txt \
@@ -57,8 +57,11 @@ RUN apk upgrade --no-cache \
 
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
-COPY app ./app
-COPY backup_database.py restore_database.py ./
+COPY backend/app ./app
+COPY backend/backup_database.py backend/restore_database.py ./
+# Allowlisted research playbooks are loaded by skill_catalog for real skill
+# execution in agent tasks; reference-only skills are not bundled.
+COPY .agents/skills /app/.agents/skills
 
 USER appuser
 EXPOSE 8000

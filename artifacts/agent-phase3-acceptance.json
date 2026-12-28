@@ -1,0 +1,639 @@
+{
+  "boundary": "staged_local_compose_acceptance_only_no_production_deployment",
+  "cohort": {
+    "cohort_size": 20,
+    "duration_seconds": 9.96,
+    "failed_agents": [],
+    "failed_count": 0,
+    "ready_agent_ids": [
+      "worker_001",
+      "worker_002",
+      "worker_003",
+      "worker_004",
+      "worker_005",
+      "worker_006",
+      "worker_007",
+      "worker_008",
+      "worker_009",
+      "worker_010",
+      "worker_011",
+      "worker_012",
+      "worker_013",
+      "worker_014",
+      "worker_015",
+      "worker_016",
+      "worker_017",
+      "worker_018",
+      "worker_019",
+      "worker_020"
+    ],
+    "ready_count": 20
+  },
+  "commodities": [
+    {
+      "annualized_volatility": 0.5404518732241212,
+      "average_daily_volume": 292086.93959731545,
+      "bars": 300,
+      "contract_metadata": {
+        "contract_multiplier": 1000,
+        "contract_name": "WTI Crude Oil futures (continuous front month)",
+        "multiplier_source": "CME published contract specification",
+        "multiplier_unit": "barrels per contract",
+        "volume_unit": "contracts"
+      },
+      "currency": "USD",
+      "data_quality": {
+        "duplicate_observations": 0,
+        "min_observations": 30,
+        "min_positive_volume_observations": 30,
+        "missing_intervals": 138,
+        "ohlc_consistent": true,
+        "sample_adequate": true
+      },
+      "duplicate_bars": 0,
+      "first_observation": "2025-10-17T04:00:00Z",
+      "instrument": "WTI",
+      "last_observation": "2026-12-28T05:00:00Z",
+      "missing_intervals": 138,
+      "ohlc_consistent": true,
+      "provider": "yahoo-commodity-futures",
+      "provider_symbol": [
+        "CL=F"
+      ],
+      "retrieval_timestamp": "2026-12-28T12:23:06.494391+00:00",
+      "status": "HISTORICAL",
+      "units": "USD per futures contract unit",
+      "validation_status": "UNVALIDATED_UNCALIBRATED_COEFFICIENTS",
+      "volume_units": "contracts"
+    },
+    {
+      "annualized_volatility": 0.5365335831037557,
+      "average_daily_volume": 44476.26936026936,
+      "bars": 300,
+      "contract_metadata": {
+        "contract_multiplier": 1000,
+        "contract_name": "Brent Crude futures (continuous front month)",
+        "multiplier_source": "ICE published contract specification",
+        "multiplier_unit": "barrels per contract",
+        "volume_unit": "contracts"
+      },
+      "currency": "USD",
+      "data_quality": {
+        "duplicate_observations": 0,
+        "min_observations": 30,
+        "min_positive_volume_observations": 30,
+        "missing_intervals": 138,
+        "ohlc_consistent": true,
+        "sample_adequate": true
+      },
+      "duplicate_bars": 0,
+      "first_observation": "2025-10-17T04:00:00Z",
+      "instrument": "BRENT",
+      "last_observation": "2026-12-28T05:00:00Z",
+      "missing_intervals": 138,
+      "ohlc_consistent": true,
+      "provider": "yahoo-commodity-futures",
+      "provider_symbol": [
+        "BZ=F"
+      ],
+      "retrieval_timestamp": "2026-12-28T12:23:06.669348+00:00",
+      "status": "HISTORICAL",
+      "units": "USD per futures contract unit",
+      "validation_status": "UNVALIDATED_UNCALIBRATED_COEFFICIENTS",
+      "volume_units": "contracts"
+    },
+    {
+      "annualized_volatility": 0.2848610759542319,
+      "average_daily_volume": 180105.5723905724,
+      "bars": 300,
+      "contract_metadata": {
+        "contract_multiplier": 100,
+        "contract_name": "Gold futures (continuous front month)",
+        "multiplier_source": "CME published contract specification",
+        "multiplier_unit": "troy ounces per contract",
+        "volume_unit": "contracts"
+      },
+      "currency": "USD",
+      "data_quality": {
+        "duplicate_observations": 0,
+        "min_observations": 30,
+        "min_positive_volume_observations": 30,
+        "missing_intervals": 138,
+        "ohlc_consistent": true,
+        "sample_adequate": true
+      },
+      "duplicate_bars": 0,
+      "first_observation": "2025-10-17T04:00:00Z",
+      "instrument": "GOLD",
+      "last_observation": "2026-12-28T05:00:00Z",
+      "missing_intervals": 138,
+      "ohlc_consistent": true,
+      "provider": "yahoo-commodity-futures",
+      "provider_symbol": [
+        "GC=F"
+      ],
+      "retrieval_timestamp": "2026-12-28T12:23:06.909655+00:00",
+      "status": "HISTORICAL",
+      "units": "USD per futures contract unit",
+      "validation_status": "UNVALIDATED_UNCALIBRATED_COEFFICIENTS",
+      "volume_units": "contracts"
+    },
+    {
+      "annualized_volatility": 0.6365284744041156,
+      "average_daily_volume": 1187.433447098976,
+      "bars": 300,
+      "contract_metadata": {
+        "contract_multiplier": 5000,
+        "contract_name": "Silver futures (continuous front month)",
+        "multiplier_source": "CME published contract specification",
+        "multiplier_unit": "troy ounces per contract",
+        "volume_unit": "contracts"
+      },
+      "currency": "USD",
+      "data_quality": {
+        "duplicate_observations": 0,
+        "min_observations": 30,
+        "min_positive_volume_observations": 30,
+        "missing_intervals": 138,
+        "ohlc_consistent": true,
+        "sample_adequate": true
+      },
+      "duplicate_bars": 0,
+      "first_observation": "2025-10-17T04:00:00Z",
+      "instrument": "SILVER",
+      "last_observation": "2026-12-28T05:00:00Z",
+      "missing_intervals": 138,
+      "ohlc_consistent": true,
+      "provider": "yahoo-commodity-futures",
+      "provider_symbol": [
+        "SI=F"
+      ],
+      "retrieval_timestamp": "2026-12-28T12:23:07.187028+00:00",
+      "status": "HISTORICAL",
+      "units": "USD per futures contract unit",
+      "validation_status": "UNVALIDATED_UNCALIBRATED_COEFFICIENTS",
+      "volume_units": "contracts"
+    },
+    {
+      "annualized_volatility": 0.8819766017104398,
+      "average_daily_volume": 162461.5268456376,
+      "bars": 300,
+      "contract_metadata": {
+        "contract_multiplier": 10000,
+        "contract_name": "Natural Gas futures (continuous front month)",
+        "multiplier_source": "CME published contract specification",
+        "multiplier_unit": "MMBtu per contract",
+        "volume_unit": "contracts"
+      },
+      "currency": "USD",
+      "data_quality": {
+        "duplicate_observations": 0,
+        "min_observations": 30,
+        "min_positive_volume_observations": 30,
+        "missing_intervals": 138,
+        "ohlc_consistent": true,
+        "sample_adequate": true
+      },
+      "duplicate_bars": 0,
+      "first_observation": "2025-10-17T04:00:00Z",
+      "instrument": "NATGAS",
+      "last_observation": "2026-12-28T05:00:00Z",
+      "missing_intervals": 138,
+      "ohlc_consistent": true,
+      "provider": "yahoo-commodity-futures",
+      "provider_symbol": [
+        "NG=F"
+      ],
+      "retrieval_timestamp": "2026-12-28T12:23:07.423412+00:00",
+      "status": "HISTORICAL",
+      "units": "USD per futures contract unit",
+      "validation_status": "UNVALIDATED_UNCALIBRATED_COEFFICIENTS",
+      "volume_units": "contracts"
+    }
+  ],
+  "deploy_check": "MARKET-MIND-AI deployment verification\nPASS  Docker Compose plugin available\nPASS  Compose configuration valid\nPASS  Backend readiness endpoint\nPASS  Frontend responds\nPASS  Backend has no host-published ports\nPASS  Frontend binds only to loopback\nPASS  Agent supervisor process is running\nPASS  Agent supervisor heartbeat healthy\nPASS  Persistent SQLite database integrity\nResult: 9 passed, 0 failed\nDeployment checks passed. This does not verify reviewer credentials or a workflow import.",
+  "specialists": [
+    {
+      "agent_id": "worker_001",
+      "created_at": "2026-12-28T12:24:13.417834+00:00",
+      "department": "technical_analysis",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-scanner"
+      ],
+      "skills_used": [
+        "trader-scanner"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "afc9ee45-5d98-4bc6-a6d4-b61a2ea31848",
+      "updated_at": "2026-12-28T12:24:19.523936+00:00"
+    },
+    {
+      "agent_id": "worker_002",
+      "created_at": "2026-12-28T12:24:13.429086+00:00",
+      "department": "market_structure",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-scanner"
+      ],
+      "skills_used": [
+        "trader-scanner"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "45dcb3fd-f574-4611-b703-45de5cdc87ec",
+      "updated_at": "2026-12-28T12:24:17.721746+00:00"
+    },
+    {
+      "agent_id": "worker_003",
+      "created_at": "2026-12-28T12:24:13.438563+00:00",
+      "department": "volume_liquidity",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-scanner"
+      ],
+      "skills_used": [
+        "trader-scanner"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "731c924b-a7e4-4fda-ad33-b10e42c7d3bf",
+      "updated_at": "2026-12-28T12:24:17.034407+00:00"
+    },
+    {
+      "agent_id": "worker_004",
+      "created_at": "2026-12-28T12:24:13.448555+00:00",
+      "department": "volatility",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-risk",
+        "trader-timemachine"
+      ],
+      "skills_used": [
+        "trader-risk",
+        "trader-timemachine"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "7cbd642f-c135-4100-87ac-c6c4941a8524",
+      "updated_at": "2026-12-28T12:24:19.896585+00:00"
+    },
+    {
+      "agent_id": "worker_005",
+      "created_at": "2026-12-28T12:24:13.458093+00:00",
+      "department": "quantitative_research",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-timemachine"
+      ],
+      "skills_used": [
+        "trader-timemachine"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "046dbf20-859f-4758-b9bc-cfbf983fe897",
+      "updated_at": "2026-12-28T12:24:18.029756+00:00"
+    },
+    {
+      "agent_id": "worker_006",
+      "created_at": "2026-12-28T12:24:13.468382+00:00",
+      "department": "cross_asset",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-analyst",
+        "trader-news"
+      ],
+      "skills_used": [
+        "trader-analyst",
+        "trader-news"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "dc0ccf5c-7a3c-497b-9b7b-51f61df6ab1f",
+      "updated_at": "2026-12-28T12:24:18.765304+00:00"
+    },
+    {
+      "agent_id": "worker_007",
+      "created_at": "2026-12-28T12:24:13.477162+00:00",
+      "department": "equities_fundamentals",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-analyst"
+      ],
+      "skills_used": [
+        "trader-analyst"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "e355ec7f-7ca7-4115-a6db-4fc2dc81dd1e",
+      "updated_at": "2026-12-28T12:24:18.997851+00:00"
+    },
+    {
+      "agent_id": "worker_008",
+      "created_at": "2026-12-28T12:24:13.486874+00:00",
+      "department": "macroeconomics",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "skills_used": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "16cae2f5-bd0c-43b5-b41e-627d4b5c023e",
+      "updated_at": "2026-12-28T12:24:21.481815+00:00"
+    },
+    {
+      "agent_id": "worker_009",
+      "created_at": "2026-12-28T12:24:13.497760+00:00",
+      "department": "foreign_exchange",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "ecb-reference-rates",
+      "skills_loaded": [
+        "trader-news"
+      ],
+      "skills_used": [
+        "trader-news"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "76985dd0-e5fb-4721-9ad5-a9885f45af63",
+      "updated_at": "2026-12-28T12:24:19.583820+00:00"
+    },
+    {
+      "agent_id": "worker_010",
+      "created_at": "2026-12-28T12:24:13.508119+00:00",
+      "department": "commodities",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-commodity-futures",
+      "skills_loaded": [
+        "trader-news"
+      ],
+      "skills_used": [
+        "trader-news"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "4f1e825c-72db-4ac9-af26-73bb8dff7233",
+      "updated_at": "2026-12-28T12:24:19.803876+00:00"
+    },
+    {
+      "agent_id": "worker_011",
+      "created_at": "2026-12-28T12:24:13.518236+00:00",
+      "department": "fixed_income",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": null,
+      "provider": null,
+      "skills_loaded": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "skills_used": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "source": "UNAVAILABLE",
+      "status": "completed",
+      "task_id": "fa06baf3-98bc-4572-9d55-b4e3972ac51d",
+      "updated_at": "2026-12-28T12:24:19.593671+00:00"
+    },
+    {
+      "agent_id": "worker_012",
+      "created_at": "2026-12-28T12:24:13.528848+00:00",
+      "department": "crypto_markets",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "binance-public",
+      "skills_loaded": [
+        "trader-news",
+        "trader-scanner"
+      ],
+      "skills_used": [
+        "trader-news",
+        "trader-scanner"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "e6dbf579-59f9-438c-8639-6e5de1f0984d",
+      "updated_at": "2026-12-28T12:24:19.915530+00:00"
+    },
+    {
+      "agent_id": "worker_013",
+      "created_at": "2026-12-28T12:24:13.539733+00:00",
+      "department": "news_intelligence",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": null,
+      "provider": null,
+      "skills_loaded": [
+        "trader-news"
+      ],
+      "skills_used": [
+        "trader-news"
+      ],
+      "source": "UNAVAILABLE",
+      "status": "completed",
+      "task_id": "52f93bc5-4e8f-4099-b156-7f5a930979c1",
+      "updated_at": "2026-12-28T12:24:19.921831+00:00"
+    },
+    {
+      "agent_id": "worker_014",
+      "created_at": "2026-12-28T12:24:13.550955+00:00",
+      "department": "event_analysis",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": null,
+      "provider": null,
+      "skills_loaded": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "skills_used": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "source": "UNAVAILABLE",
+      "status": "completed",
+      "task_id": "efa1b132-4c19-4662-a6f0-236596d93cd1",
+      "updated_at": "2026-12-28T12:24:19.939886+00:00"
+    },
+    {
+      "agent_id": "worker_015",
+      "created_at": "2026-12-28T12:24:13.561979+00:00",
+      "department": "portfolio_analytics",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-risk",
+        "trader-budget"
+      ],
+      "skills_used": [
+        "trader-risk",
+        "trader-budget"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "44f35bf2-5282-48d5-8a8a-517c569353b2",
+      "updated_at": "2026-12-28T12:24:22.739189+00:00"
+    },
+    {
+      "agent_id": "worker_016",
+      "created_at": "2026-12-28T12:24:13.572279+00:00",
+      "department": "data_quality",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-risk",
+        "rea-ci-tests-audit"
+      ],
+      "skills_used": [
+        "trader-risk",
+        "rea-ci-tests-audit"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "36fa527c-cee0-426e-bf03-bfdd8d8dc560",
+      "updated_at": "2026-12-28T12:24:22.220430+00:00"
+    },
+    {
+      "agent_id": "worker_017",
+      "created_at": "2026-12-28T12:24:13.581335+00:00",
+      "department": "risk_analytics",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-risk",
+        "trader-budget"
+      ],
+      "skills_used": [
+        "trader-risk",
+        "trader-budget"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "03e6f949-0b64-4f8c-8152-b3b34cc51d82",
+      "updated_at": "2026-12-28T12:24:21.028095+00:00"
+    },
+    {
+      "agent_id": "worker_018",
+      "created_at": "2026-12-28T12:24:13.590997+00:00",
+      "department": "pattern_recognition",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-scanner",
+        "trader-timemachine"
+      ],
+      "skills_used": [
+        "trader-scanner",
+        "trader-timemachine"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "0a807d49-8ba5-4770-b3b6-e7a4e57cf501",
+      "updated_at": "2026-12-28T12:24:23.040824+00:00"
+    },
+    {
+      "agent_id": "worker_019",
+      "created_at": "2026-12-28T12:24:13.600510+00:00",
+      "department": "research_validation",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-timemachine",
+        "trader-risk"
+      ],
+      "skills_used": [
+        "trader-timemachine",
+        "trader-risk"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "ba6121dd-7414-4312-80b8-e8518a94adf7",
+      "updated_at": "2026-12-28T12:24:22.516573+00:00"
+    },
+    {
+      "agent_id": "worker_020",
+      "created_at": "2026-12-28T12:24:13.609121+00:00",
+      "department": "market_regimes",
+      "error": null,
+      "llm_mode": "not_configured",
+      "observation_count": 59,
+      "provider": "yahoo-us-equities",
+      "skills_loaded": [
+        "trader-timemachine",
+        "trader-news"
+      ],
+      "skills_used": [
+        "trader-timemachine",
+        "trader-news"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "1bdedae4-098b-48e9-af35-d100da931345",
+      "updated_at": "2026-12-28T12:24:23.489027+00:00"
+    }
+  ],
+  "supervisor_health": {
+    "boundary": "research_only_no_broker_no_order_execution",
+    "heartbeat_age_seconds": 0.14,
+    "max_concurrency": 4,
+    "poll_interval_seconds": 2.0,
+    "process_alive": true,
+    "queue_storage": "shared_sqlite_database",
+    "sqlite_quick_check": "ok",
+    "status": "healthy",
+    "status_counts": {
+      "cancelled": 0,
+      "completed": 79,
+      "failed": 0,
+      "queued": 0,
+      "running": 0
+    },
+    "supervisor_health": "healthy"
+  }
+}

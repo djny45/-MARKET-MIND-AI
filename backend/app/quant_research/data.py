@@ -384,13 +384,22 @@ def normalize_historical_bars(
             "provider_source": sorted(sources)[0] if len(sources) == 1 else "mixed",
             "provider_symbols": sorted({item["provider_symbol"] for item in series if item.get("provider_symbol")}),
             "status": "HISTORICAL" if status_labels <= ALLOWED_HISTORICAL_STATUSES else "ATTESTED_DELAYED",
+            "contract_metadata": (
+                _COMMODITY_CONTRACT_META[sorted({item["provider_symbol"] for item in series if item.get("provider_symbol")})[0]]
+                if sorted(sources) == ["yahoo-commodity-futures"]
+                and len({item["provider_symbol"] for item in series if item.get("provider_symbol")}) == 1
+                and sorted({item["provider_symbol"] for item in series if item.get("provider_symbol")})[0] in _COMMODITY_CONTRACT_META
+                else None
+            ),
         },
         "diagnostics": {
             "missing_candles": missing_candles,
             "irregular_intervals": irregular_intervals,
             "multi_source_timestamps": multi_source_timestamps,
             "duplicate_source_keys": duplicate_source_keys,
+            "duplicate_observations": len(parsed_rows) - len(by_timestamp),
             "span_seconds": series[-1]["epoch"] - series[0]["epoch"],
+            "ohlc_consistent": True,
         },
         "data_classification": "HISTORICAL_VERIFIED_PROVIDER",
         "limitations": [
@@ -420,6 +429,27 @@ _COMMODITY_FUTURES_MAP = {
     "NATGAS": "NG=F", "NG=F": "NG=F",
 }
 
+# Contract multipliers are published CME/ICE specifications; the provider does
+# not return them in the chart payload, so they are documented metadata only
+# (never used to fabricate volume, turnover or notional liquidity).
+_COMMODITY_CONTRACT_META: dict[str, dict[str, Any]] = {
+    "CL=F": {"contract_name": "WTI Crude Oil futures (continuous front month)",
+             "contract_multiplier": 1000, "multiplier_unit": "barrels per contract",
+             "volume_unit": "contracts", "multiplier_source": "CME published contract specification"},
+    "BZ=F": {"contract_name": "Brent Crude futures (continuous front month)",
+             "contract_multiplier": 1000, "multiplier_unit": "barrels per contract",
+             "volume_unit": "contracts", "multiplier_source": "ICE published contract specification"},
+    "GC=F": {"contract_name": "Gold futures (continuous front month)",
+             "contract_multiplier": 100, "multiplier_unit": "troy ounces per contract",
+             "volume_unit": "contracts", "multiplier_source": "CME published contract specification"},
+    "SI=F": {"contract_name": "Silver futures (continuous front month)",
+             "contract_multiplier": 5000, "multiplier_unit": "troy ounces per contract",
+             "volume_unit": "contracts", "multiplier_source": "CME published contract specification"},
+    "NG=F": {"contract_name": "Natural Gas futures (continuous front month)",
+             "contract_multiplier": 10000, "multiplier_unit": "MMBtu per contract",
+             "volume_unit": "contracts", "multiplier_source": "CME published contract specification"},
+}
+
 
 def _yahoo_commodity_bars(symbol: str, interval: str, limit: int):
     """Read-only commodity futures OHLCV via the reverse-engineered Yahoo chart v8 endpoint.
@@ -438,12 +468,17 @@ def _yahoo_commodity_bars(symbol: str, interval: str, limit: int):
             f"no verified commodity futures OHLCV mapping for {normalized}; EIA spot and MCX contracts remain unavailable"
         )
     batch = YahooFinanceAdapter().get_bars_sync(provider_symbol, interval, limit)
+    meta = _COMMODITY_CONTRACT_META[provider_symbol]
     return MarketDataBatch(
         symbol=normalized, interval=interval, status=DataStatus.HISTORICAL,
         source="yahoo-commodity-futures", provider_symbol=provider_symbol,
         retrieved_at=batch.retrieved_at, bars=batch.bars,
         warnings=batch.warnings + [
-            f"Mapped to continuous futures contract {provider_symbol}; not EIA daily spot or MCX contract-month futures.",
+            f"Mapped to continuous futures contract {provider_symbol} ({meta['contract_name']}); "
+            "not EIA daily spot or MCX contract-month futures.",
+            f"Provider volume is in {meta['volume_unit']}; documented multiplier "
+            f"{meta['contract_multiplier']} {meta['multiplier_unit']} is metadata only, "
+            "not executable liquidity or notional turnover.",
             "Unofficial public Yahoo chart endpoint; research only, no redistribution claim.",
         ],
     )

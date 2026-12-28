@@ -697,6 +697,7 @@ def calibrate_instrument(
             "reason": "verified positive traded volume unavailable (reference fixings or insufficient positive-volume rows)",
         })
 
+    contract_meta = prov.get("contract_metadata") or {}
     volume_metrics = None
     if volumes.size >= MIN_VOLUME_OBSERVATIONS:
         adv = float(np.mean(volumes))
@@ -716,6 +717,11 @@ def calibrate_instrument(
             ci_method = "iid_percentile_bootstrap"
         volume_metrics = {
             "classification": "OBSERVED",
+            "volume_units": contract_meta.get("volume_unit") or "provider_reported_units",
+            "contract_multiplier": contract_meta.get("contract_multiplier"),
+            "multiplier_unit": contract_meta.get("multiplier_unit"),
+            "multiplier_source": contract_meta.get("multiplier_source"),
+            "not_executable_liquidity": True,
             "average_daily_volume": adv,
             "rolling_20_average_volume": float(np.mean(volumes[-20:])),
             "volume_std": vol_std,
@@ -973,6 +979,15 @@ def calibrate_instrument(
         "historical_period": {"start": period.get("start"), "end": period.get("end")},
         "retrieval_timestamp": dataset.get("retrieval_timestamp"),
         "currency": currency, "units": units,
+        "contract_metadata": contract_meta or None,
+        "data_quality": {
+            "min_observations": MIN_OBSERVATIONS,
+            "min_positive_volume_observations": MIN_VOLUME_OBSERVATIONS,
+            "sample_adequate": observations >= MIN_OBSERVATIONS and volumes.size >= MIN_VOLUME_OBSERVATIONS,
+            "missing_intervals": (dataset.get("diagnostics") or {}).get("missing_candles"),
+            "duplicate_observations": (dataset.get("diagnostics") or {}).get("duplicate_observations"),
+            "ohlc_consistent": (dataset.get("diagnostics") or {}).get("ohlc_consistent"),
+        },
         "provenance": {
             "instrument": symbol,
             "provider": source,

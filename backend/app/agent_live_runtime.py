@@ -523,12 +523,21 @@ def run_research_pipeline(
                 resolved["dataset"], symbol=str((data or {}).get("symbol") or DEPARTMENT_SYMBOLS.get(profile["department"], "UNKNOWN")),
                 n_boot=100, seed=seed,
             )
+            cap_vol = cap["observed"].get("volume") or {}
             diagnostics["capacity"] = {
                 "status": cap["status"],
                 "validation_status": cap["validation_status"],
                 "coefficient_calibration_status": cap["coefficient_calibration_status"],
-                "average_daily_volume": (cap["observed"].get("volume") or {}).get("average_daily_volume"),
+                "observation_count": cap["observation_count"],
+                "data_quality": cap.get("data_quality"),
+                "average_daily_volume": cap_vol.get("average_daily_volume"),
+                "rolling_20_average_volume": cap_vol.get("rolling_20_average_volume"),
+                "volume_coefficient_of_variation": cap_vol.get("volume_coefficient_of_variation"),
+                "volume_units": cap_vol.get("volume_units"),
+                "contract_multiplier": cap_vol.get("contract_multiplier"),
                 "annualized_realized_volatility": cap["observed"].get("annualized_realized_volatility"),
+                "square_root_coefficient_calibration": (cap["derived_estimates"].get("impact") or {}).get("square_root_coefficient_calibration"),
+                "almgren_chriss": (cap["derived_estimates"].get("impact") or {}).get("almgren_chriss", {}).get("calibration_status"),
                 "capacity_disclaimer": cap["capacity_disclaimer"],
             }
             classifications["capacity"] = "MODEL_ESTIMATE"

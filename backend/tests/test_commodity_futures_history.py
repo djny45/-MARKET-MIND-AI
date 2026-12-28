@@ -23,9 +23,11 @@ def _batch(provider_symbol: str, n: int = 40) -> MarketDataBatch:
 
 
 class CommodityFuturesHistoryTests(unittest.TestCase):
-    def test_mapped_contracts_preserve_provider_symbol_and_units(self):
-        for symbol, provider_symbol in (("WTI", "CL=F"), ("BRENT", "BZ=F"),
-                                        ("GOLD", "GC=F"), ("GC=F", "GC=F")):
+    def test_all_five_mapped_contracts_preserve_symbol_units_and_multipliers(self):
+        expected = (("WTI", "CL=F", 1000), ("BRENT", "BZ=F", 1000),
+                    ("GOLD", "GC=F", 100), ("SILVER", "SI=F", 5000),
+                    ("NATGAS", "NG=F", 10000))
+        for symbol, provider_symbol, multiplier in expected:
             with patch("app.yahoo_finance_adapter.YahooFinanceAdapter.get_bars_sync",
                        return_value=_batch(provider_symbol)) as fetch:
                 raw = qd.fetch_provider_history(market_group="commodities", symbol=symbol,
@@ -37,6 +39,12 @@ class CommodityFuturesHistoryTests(unittest.TestCase):
             self.assertEqual(ds["provenance"]["currency"], "USD")
             self.assertEqual(ds["provenance"]["units"], "USD per futures contract unit")
             self.assertEqual(ds["provenance"]["status"], "HISTORICAL")
+            meta = ds["provenance"]["contract_metadata"]
+            self.assertEqual(meta["contract_multiplier"], multiplier)
+            self.assertEqual(meta["volume_unit"], "contracts")
+            self.assertEqual(ds["diagnostics"]["duplicate_observations"], 0)
+            self.assertTrue(ds["diagnostics"]["ohlc_consistent"])
+            self.assertIsNotNone(ds["retrieval_timestamp"])
 
     def test_unmapped_commodity_returns_explicit_unavailable(self):
         with self.assertRaises(qd.QuantDataUnavailable):
@@ -55,6 +63,43 @@ class CommodityFuturesHistoryTests(unittest.TestCase):
         self.assertEqual(cap["validation_status"], "UNVALIDATED_UNCALIBRATED_COEFFICIENTS")
         self.assertGreater(cap["observed"]["volume"]["average_daily_volume"], 0)
         self.assertIn("not executable", cap["capacity_disclaimer"])
+
+
+    def test_missing_intervals_duplicates_and_provider_failure(self):
+        from app.yahoo_finance_adapter import YahooFinanceAdapter
+
+        gapped = _batch("GC=F", 40)
+        gapped.bars = [b for b in gapped.bars if b.timestamp.day not in (5, 6, 7)]
+        with patch.object(YahooFinanceAdapter, "get_bars_sync", return_value=gapped):
+            ds = qd.load_verified_history(symbol="GOLD", interval="1d", limit=40,
+                                          min_observations=30, market_group="commodities",
+                                          allow_provider_fetch=True)
+        self.assertGreaterEqual(ds["diagnostics"]["missing_candles"], 3)
+        self.assertEqual(ds["diagnostics"]["duplicate_observations"], 0)
+        payload = {"bars": [{
+            "timestamp": ds["bars"][0]["timestamp"], "retrieved_at": ds["retrieval_timestamp"],
+            "open": 100, "high": 102, "low": 99, "close": 101, "volume": 10,
+            "status": "HISTORICAL", "source": "yahoo-commodity-futures",
+            "currency": "USD", "unit": "USD per futures contract unit",
+            "provider_symbol": "GC=F",
+        } for _ in range(2)]}
+        with self.assertRaises(qd.QuantDataUnavailable):
+            qd.normalize_historical_bars(payload, symbol="GOLD", interval="1d", min_observations=2)
+        with patch.object(YahooFinanceAdapter, "get_bars_sync", side_effect=RuntimeError("upstream 503")):
+            with self.assertRaises(qd.QuantDataUnavailable):
+                qd.load_verified_history(symbol="WTI", interval="1d", limit=40,
+                                         min_observations=30, market_group="commodities",
+                                         allow_provider_fetch=True)
+
+    def test_read_only_fetch_never_writes_database(self):
+        from unittest.mock import MagicMock
+        with patch("app.market_store.store_batch", new=MagicMock(side_effect=AssertionError("no db writes"))), \
+             patch("app.yahoo_finance_adapter.YahooFinanceAdapter.get_bars_sync",
+                   return_value=_batch("CL=F")):
+            ds = qd.load_verified_history(symbol="WTI", interval="1d", limit=40,
+                                          min_observations=30, market_group="commodities",
+                                          allow_provider_fetch=True)
+        self.assertEqual(ds["data_origin"], "read_only_provider_fetch_no_db_write")
 
 
 if __name__ == "__main__":

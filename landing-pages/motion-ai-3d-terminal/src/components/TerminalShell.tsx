@@ -6,6 +6,7 @@ import { LiveMicrostructure } from "@/components/panels/LiveMicrostructure";
 import { PrimeCliDock } from "@/components/PrimeCliDock";
 import { AgentDrawer } from "@/components/AgentDrawer";
 import { AgentDirectory } from "@/components/panels/AgentDirectory";
+import { AgentNetwork3D } from "@/components/AgentNetwork3D";
 import { AgentResults } from "@/components/panels/AgentResults";
 import { SignalFeed } from "@/components/panels/SignalFeed";
 import { Suite2027 } from "@/components/panels/Suite2027";
@@ -453,6 +454,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
 
         {/* Right rail: agent directory + signal feed */}
         <div className="bloom-rail flex flex-col gap-2">
+          <AgentNetwork3D onOpenAgent={setDrawerAgent} />
           <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} agents={derivedAgents ?? undefined} />
           <SignalFeed
             signals={liveSignals}

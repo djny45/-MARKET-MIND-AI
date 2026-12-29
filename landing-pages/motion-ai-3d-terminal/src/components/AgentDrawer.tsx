@@ -4,7 +4,12 @@ import { useEffect, useState } from "react";
 import { DirectionPill, FocusBadge, Meter, StatusPill } from "@/components/ui";
 import { FOCUS_COLOR, focusLabel, formatUtcClock } from "@/lib/ui";
 import type { AgentView, SignalView } from "@/lib/types";
-import type { AgentRuntimeTelemetryView, AgentTelemetrySnapshot } from "@/lib/agentTelemetry";
+import type {
+  AgentProposalView,
+  AgentRuntimeTelemetryView,
+  AgentSelfModelView,
+  AgentTelemetrySnapshot,
+} from "@/lib/agentTelemetry";
 
 type AgentDetail = {
   agent: AgentView;
@@ -16,6 +21,9 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
   const [detail, setDetail] = useState<AgentDetail | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [runtime, setRuntime] = useState<AgentRuntimeTelemetryView | null>(null);
+  const [selfModel, setSelfModel] = useState<AgentSelfModelView | null>(null);
+  const [proposals, setProposals] = useState<AgentProposalView[]>([]);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (agentId === null) return;
@@ -35,8 +43,38 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
       .catch(() => {
         if (!controller.signal.aborted) setRuntime(null);
       });
+    fetch(`/api/agents/self?workerId=${encodeURIComponent(workerId)}`, { signal: controller.signal, cache: "no-store" })
+      .then((response) => (response.ok ? (response.json() as Promise<AgentSelfModelView>) : null))
+      .then((payload) => setSelfModel(payload?.available ? payload : null))
+      .catch(() => {
+        if (!controller.signal.aborted) setSelfModel(null);
+      });
+    fetch(`/api/agents/proposals?workerId=${encodeURIComponent(workerId)}`, { signal: controller.signal, cache: "no-store" })
+      .then((response) => (response.ok ? (response.json() as Promise<{ available: boolean; proposals: AgentProposalView[] }>) : null))
+      .then((payload) => setProposals(payload?.available ? payload.proposals : []))
+      .catch(() => {
+        if (!controller.signal.aborted) setProposals([]);
+      });
     return () => controller.abort();
   }, [agentId]);
+
+  async function handleProposalDecision(proposalId: string, decision: "approved" | "rejected") {
+    setReviewingId(proposalId);
+    try {
+      const res = await fetch("/api/agents/proposals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ proposalId, decision, reviewer: "terminal_operator" }),
+      });
+      if (res.ok) {
+        setProposals((prev) =>
+          prev.map((item) => (item.proposalId === proposalId ? { ...item, status: decision } : item)),
+        );
+      }
+    } finally {
+      setReviewingId(null);
+    }
+  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -163,6 +201,18 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
                         <span className="text-ink/85">{[runtime.llmProvider, runtime.llmModel].filter(Boolean).join(" · ")}</span>
                       </div>
                     ) : null}
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">SELF-AUDIT</span>
+                      <span style={{ color: runtime.latestAuditStatus === "passed" ? "#089981" : runtime.latestAuditStatus === "failed" ? "#f23645" : "#a3a3a3" }}>
+                        {runtime.latestAuditStatus.toUpperCase()}
+                      </span>
+                    </div>
+                    {runtime.latestSkillsUsed.length > 0 ? (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted">SKILLS USED</span>
+                        <span className="truncate text-ink/85">{runtime.latestSkillsUsed.join(", ")}</span>
+                      </div>
+                    ) : null}
                     {runtime.latestSummaryExcerpt ? (
                       <p className="mt-1.5 border-t border-line/50 pt-1.5 text-[9px] leading-relaxed text-ink/80">
                         {runtime.latestSummaryExcerpt}
@@ -173,6 +223,103 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
                   <p className="rounded-sm border border-line/60 bg-white/[0.02] px-2 py-2 font-mono text-[9.5px] text-muted">
                     RUNTIME TELEMETRY: UNAVAILABLE (no persisted backend tasks)
                   </p>
+                )}
+              </div>
+
+              <div className="mt-4">
+                <div className="label mb-1.5">self-model (introspection)</div>
+                {selfModel ? (
+                  <div className="rounded-sm border border-line/70 bg-black/25 p-2.5 font-mono text-[9.5px] space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">HEALTH</span>
+                      <span style={{ color: selfModel.health === "healthy" ? "#089981" : "#f59e0b" }}>
+                        {selfModel.health.toUpperCase()}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">LLM / NON-LLM</span>
+                      <span className="text-ink/85">
+                        {selfModel.llmResultsCount} / {selfModel.nonLlmResultsCount}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">TRACK RECORD</span>
+                      <span className="text-ink/85">
+                        {selfModel.calibrationScore !== null
+                          ? `${(selfModel.calibrationScore * 100).toFixed(1)}% (${selfModel.scoredClaims} scored)`
+                          : `uncalibrated (${selfModel.pendingClaims} pending)`}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">AUDIT PASS RATE</span>
+                      <span className="text-ink/85">
+                        {selfModel.auditPassRate !== null
+                          ? `${(selfModel.auditPassRate * 100).toFixed(0)}%`
+                          : "not audited"}
+                      </span>
+                    </div>
+                    {selfModel.latestInputFreshness ? (
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted">INPUT FRESHNESS</span>
+                        <span className="text-ink/85">{selfModel.latestInputFreshness}</span>
+                      </div>
+                    ) : null}
+                    {selfModel.uncertaintyStatement ? (
+                      <p className="mt-1.5 border-t border-line/50 pt-1.5 text-[9px] leading-relaxed text-muted">
+                        {selfModel.uncertaintyStatement}
+                      </p>
+                    ) : null}
+                    {selfModel.missingEvidence.length > 0 ? (
+                      <p className="text-[8.5px] text-amber-400/90">
+                        missing evidence: {selfModel.missingEvidence.join(", ")}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="rounded-sm border border-line/60 bg-white/[0.02] px-2 py-2 font-mono text-[9.5px] text-muted">
+                    SELF-MODEL: UNAVAILABLE
+                  </p>
+                )}
+              </div>
+
+              <div className="mt-4">
+                <div className="label mb-1.5">human review queue (proposals)</div>
+                {proposals.length === 0 ? (
+                  <p className="rounded-sm border border-line/60 bg-white/[0.02] px-2 py-2 font-mono text-[9.5px] text-muted">
+                    no lesson or strategy proposals queued
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {proposals.map((prop) => (
+                      <div key={prop.proposalId} className="rounded-sm border border-line/70 bg-black/25 p-2 font-mono text-[9px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-semibold text-ink/90">{prop.title}</span>
+                          <span className="shrink-0 text-[8.5px] text-amber-400">{prop.status}</span>
+                        </div>
+                        <p className="mt-1 text-muted/90">{prop.proposedAdjustment}</p>
+                        {prop.status === "pending_review" ? (
+                          <div className="mt-1.5 flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={reviewingId === prop.proposalId}
+                              onClick={() => handleProposalDecision(prop.proposalId, "approved")}
+                              className="rounded-sm border border-emerald-500/50 bg-emerald-500/15 px-2 py-0.5 text-[8.5px] text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50"
+                            >
+                              approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={reviewingId === prop.proposalId}
+                              onClick={() => handleProposalDecision(prop.proposalId, "rejected")}
+                              className="rounded-sm border border-rose-500/50 bg-rose-500/15 px-2 py-0.5 text-[8.5px] text-rose-300 hover:bg-rose-500/25 disabled:opacity-50"
+                            >
+                              reject
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
                 )}
               </div>
 

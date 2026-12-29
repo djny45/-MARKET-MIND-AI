@@ -35,6 +35,9 @@ export type AgentRuntimeTelemetryView = {
   llmProvider: string | null;
   llmModel: string | null;
   latestSummaryExcerpt: string | null;
+  latestAuditStatus: "passed" | "failed" | "not_audited";
+  latestAuditFailedChecks: string[];
+  latestSkillsUsed: string[];
   latestEventAt: string | null;
 };
 
@@ -129,6 +132,18 @@ function parseAgentEntry(raw: unknown): AgentRuntimeTelemetryView | null {
     llmProvider: asString(tel.llm_provider),
     llmModel: asString(tel.llm_model),
     latestSummaryExcerpt: asString(tel.latest_summary_excerpt),
+    latestAuditStatus:
+      tel.latest_audit_status === "passed"
+        ? "passed"
+        : tel.latest_audit_status === "failed"
+          ? "failed"
+          : "not_audited",
+    latestAuditFailedChecks: Array.isArray(tel.latest_audit_failed_checks)
+      ? tel.latest_audit_failed_checks.filter((x): x is string => typeof x === "string").slice(0, 10)
+      : [],
+    latestSkillsUsed: Array.isArray(tel.latest_skills_used)
+      ? tel.latest_skills_used.filter((x): x is string => typeof x === "string").slice(0, 5)
+      : [],
     latestEventAt: asString(tel.latest_event_at),
   };
 }
@@ -249,5 +264,213 @@ export async function fetchAgentTelemetry(
   } finally {
     clearTimeout(timer);
     options?.signal?.removeEventListener("abort", forward);
+  }
+}
+
+
+export type AgentSelfModelView = {
+  available: boolean;
+  reason?: string;
+  agentId: string;
+  health: string;
+  totalTasks: number;
+  completedTasks: number;
+  failedTasks: number;
+  llmResultsCount: number;
+  nonLlmResultsCount: number;
+  auditPassRate: number | null;
+  latestAuditStatus: string;
+  calibrationScore: number | null;
+  departmentCalibrationScore: number | null;
+  scoredClaims: number;
+  pendingClaims: number;
+  unscorableClaims: number;
+  latestInputFreshness: string | null;
+  latestSkillsUsed: string[];
+  pendingProposalsCount: number;
+  approvedLessonsCount: number;
+  uncertaintyStatement: string | null;
+  missingEvidence: string[];
+};
+
+export type AgentProposalView = {
+  proposalId: string;
+  workerId: string;
+  title: string;
+  lessonSummary: string;
+  proposedAdjustment: string;
+  status: string;
+  createdAt: string;
+  reviewer: string | null;
+  reviewNote: string | null;
+};
+
+function buildBackendHeaders(env: Record<string, string | undefined>, jsonBody = false): Record<string, string> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (jsonBody) headers["Content-Type"] = "application/json";
+  const token = env.MARKET_MIND_API_TOKEN?.trim();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const vercelBypass = env.MARKET_MIND_VERCEL_BYPASS?.trim();
+  if (vercelBypass) headers["x-vercel-protection-bypass"] = vercelBypass;
+  return headers;
+}
+
+export async function fetchAgentSelfModel(
+  workerId: string,
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<AgentSelfModelView> {
+  const unavailable = (reason: string): AgentSelfModelView => ({
+    available: false,
+    reason,
+    agentId: workerId,
+    health: "unavailable",
+    totalTasks: 0,
+    completedTasks: 0,
+    failedTasks: 0,
+    llmResultsCount: 0,
+    nonLlmResultsCount: 0,
+    auditPassRate: null,
+    latestAuditStatus: "not_audited",
+    calibrationScore: null,
+    departmentCalibrationScore: null,
+    scoredClaims: 0,
+    pendingClaims: 0,
+    unscorableClaims: 0,
+    latestInputFreshness: null,
+    latestSkillsUsed: [],
+    pendingProposalsCount: 0,
+    approvedLessonsCount: 0,
+    uncertaintyStatement: null,
+    missingEvidence: [],
+  });
+
+  if (!/^worker_\d{3}$/.test(workerId)) return unavailable("invalid_worker_id");
+  const base = env.MARKET_MIND_API_URL?.replace(/\/$/, "") ?? "";
+  if (!base) return unavailable("backend_unconfigured");
+
+  try {
+    const res = await fetchImpl(`${base}/api/analytical-agents/${encodeURIComponent(workerId)}/self`, {
+      headers: buildBackendHeaders(env),
+      cache: "no-store",
+      redirect: "error",
+      signal,
+    });
+    if (!res.ok) return unavailable(`backend_http_${res.status}`);
+    const body = asRecord(await res.json().catch(() => null));
+    if (!body) return unavailable("invalid_backend_payload");
+
+    const stats = asRecord(body.task_stats) ?? {};
+    const audit = asRecord(body.audit_summary) ?? {};
+    const track = asRecord(body.track_record) ?? {};
+    const fresh = asRecord(body.data_freshness) ?? {};
+    const skills = asRecord(body.skills) ?? {};
+    const gov = asRecord(body.governance) ?? {};
+
+    return {
+      available: true,
+      agentId: asString(body.agent_id) ?? workerId,
+      health: asString(body.health) ?? "unknown",
+      totalTasks: asNumber(stats.total_tasks) ?? 0,
+      completedTasks: asNumber(stats.completed_tasks) ?? 0,
+      failedTasks: asNumber(stats.failed_tasks) ?? 0,
+      llmResultsCount: asNumber(stats.llm_results_count) ?? 0,
+      nonLlmResultsCount: asNumber(stats.non_llm_results_count) ?? 0,
+      auditPassRate: asNumber(audit.audit_pass_rate),
+      latestAuditStatus: asString(audit.latest_audit_status) ?? "not_audited",
+      calibrationScore: asNumber(track.calibration_score),
+      departmentCalibrationScore: asNumber(track.department_calibration_score),
+      scoredClaims: asNumber(track.scored_claims) ?? 0,
+      pendingClaims: asNumber(track.pending_claims) ?? 0,
+      unscorableClaims: asNumber(track.unscorable_claims) ?? 0,
+      latestInputFreshness: asString(fresh.latest_input_freshness),
+      latestSkillsUsed: Array.isArray(skills.latest_skills_used)
+        ? skills.latest_skills_used.filter((x): x is string => typeof x === "string").slice(0, 5)
+        : [],
+      pendingProposalsCount: asNumber(gov.pending_proposals_count) ?? 0,
+      approvedLessonsCount: asNumber(gov.approved_lessons_count) ?? 0,
+      uncertaintyStatement: asString(body.uncertainty_statement),
+      missingEvidence: Array.isArray(body.missing_evidence)
+        ? body.missing_evidence.filter((x): x is string => typeof x === "string").slice(0, 10)
+        : [],
+    };
+  } catch {
+    return unavailable("backend_unreachable");
+  }
+}
+
+export async function fetchAgentProposals(
+  workerId: string,
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<{ available: boolean; proposals: AgentProposalView[]; reason?: string }> {
+  if (!/^worker_\d{3}$/.test(workerId)) return { available: false, proposals: [], reason: "invalid_worker_id" };
+  const base = env.MARKET_MIND_API_URL?.replace(/\/$/, "") ?? "";
+  if (!base) return { available: false, proposals: [], reason: "backend_unconfigured" };
+
+  try {
+    const res = await fetchImpl(
+      `${base}/api/analytical-agents/proposals?worker_id=${encodeURIComponent(workerId)}&limit=20`,
+      { headers: buildBackendHeaders(env), cache: "no-store", redirect: "error", signal },
+    );
+    if (!res.ok) return { available: false, proposals: [], reason: `backend_http_${res.status}` };
+    const body = asRecord(await res.json().catch(() => null));
+    const list = Array.isArray(body?.proposals) ? body.proposals : [];
+    const proposals: AgentProposalView[] = [];
+    for (const raw of list) {
+      const rec = asRecord(raw);
+      if (!rec) continue;
+      const proposalId = asString(rec.proposal_id);
+      const title = asString(rec.title);
+      if (!proposalId || !title) continue;
+      proposals.push({
+        proposalId,
+        workerId: asString(rec.worker_id) ?? workerId,
+        title,
+        lessonSummary: asString(rec.lesson_summary) ?? "",
+        proposedAdjustment: asString(rec.proposed_adjustment) ?? "",
+        status: asString(rec.status) ?? "pending_review",
+        createdAt: asString(rec.created_at) ?? "",
+        reviewer: asString(rec.reviewer),
+        reviewNote: asString(rec.review_note),
+      });
+    }
+    return { available: true, proposals };
+  } catch {
+    return { available: false, proposals: [], reason: "backend_unreachable" };
+  }
+}
+
+export async function reviewAgentProposal(
+  proposalId: string,
+  decision: "approved" | "rejected",
+  reviewer: string,
+  reviewNote = "",
+  env: Record<string, string | undefined> = process.env,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: boolean; status?: string; reason?: string }> {
+  if (!/^[a-zA-Z0-9-]{8,80}$/.test(proposalId)) return { ok: false, reason: "invalid_proposal_id" };
+  if (decision !== "approved" && decision !== "rejected") return { ok: false, reason: "invalid_decision" };
+  const base = env.MARKET_MIND_API_URL?.replace(/\/$/, "") ?? "";
+  if (!base) return { ok: false, reason: "backend_unconfigured" };
+
+  try {
+    const res = await fetchImpl(
+      `${base}/api/analytical-agents/proposals/${encodeURIComponent(proposalId)}/review`,
+      {
+        method: "POST",
+        headers: buildBackendHeaders(env, true),
+        body: JSON.stringify({ decision, reviewer: reviewer.trim() || "terminal_operator", review_note: reviewNote }),
+        cache: "no-store",
+        redirect: "error",
+      },
+    );
+    if (!res.ok) return { ok: false, reason: `backend_http_${res.status}` };
+    const body = asRecord(await res.json().catch(() => null));
+    return { ok: true, status: asString(body?.status) ?? decision };
+  } catch {
+    return { ok: false, reason: "backend_unreachable" };
   }
 }

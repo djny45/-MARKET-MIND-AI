@@ -385,16 +385,50 @@ def execute_queued_research_task(task_id: str) -> bool:
         # Build context inside the guarded execution block. A memory/configuration
         # failure must transition the claimed task to failed, not strand it as running.
         brain = brain_config(agent_id)
+        from .agent_skill_router import route_skills_for_task
+        from .agent_self_learning import get_approved_lessons
+        from .agent_self_audit import audit_research_result
+
+        routing = route_skills_for_task(
+            brief=task_input["brief"],
+            department=brain["department"],
+            specialty=brain.get("specialty", ""),
+            max_skills=3,
+        )
+        routed_skills = routing["selected_skills"]
+        skills_used = list(routing["selected_skill_ids"])
+        approved_lessons = get_approved_lessons(agent_id, limit=5)
+
+        constraints = [
+            "Use supplied data only.",
+            "Cite data sources, data freshness, and explicit limitations.",
+            "Distinguish facts, assumptions, and unknowns.",
+            "Do not invent missing market data.",
+            "Research-only: no brokerage order placement, modification, cancellation, or trade execution.",
+        ]
+        brief_lower = task_input["brief"].lower()
+        execution_scope_notice = None
+        if any(tok in brief_lower for tok in ("trading", "trade execution", "place order", "buy ", "sell ")):
+            execution_scope_notice = (
+                "Execution is strictly out of scope. MARKET-MIND-AI agents produce research signals, "
+                "analytics, and portfolio weights only; no brokerage orders or simulated fills are placed."
+            )
+            constraints.append(execution_scope_notice)
+
         payload = {
             "agent": {"id": agent_id, "department": brain["department"], "specialty": brain["specialty"]},
             "agent_context": brain["brain_context"],
+            "routed_skills": [
+                {"name": s["name"], "description": s["description"], "source": s["source"]}
+                for s in routed_skills
+            ],
+            "approved_lessons": approved_lessons,
             "retrieved_memory": recall_memory(
                 agent_id, task_input["brief"] + " " + json.dumps(task_input.get("data"), ensure_ascii=False)[:6000],
                 limit=5,
             ),
             "task": task_input,
-            "constraints": ["Use supplied data only.", "Distinguish facts, assumptions, and unknowns.",
-                           "Do not invent missing market data.", "No trade execution or investment certainty."],
+            "constraints": constraints,
         }
         synthesis = synthesize_research(payload, agent_id=agent_id)
         task_data = task_input.get("data")
@@ -425,6 +459,21 @@ def execute_queued_research_task(task_id: str) -> bool:
         # Quality and learning side effects are deferred until this executor
         # successfully finalizes the task with its current execution token.
         learning_candidate = {"status": "not_created"}
+        missing_evidence: list[str] = []
+        if task_input.get("data") is None:
+            missing_evidence.append("no_structured_market_data_supplied")
+        if synthesis.get("status") != "completed":
+            missing_evidence.append("llm_synthesis_unavailable")
+        if evaluation is None:
+            missing_evidence.append("no_structured_claims_or_source_registry_provided")
+        if not routed_skills:
+            missing_evidence.append("no_matching_workflow_skill_routed")
+
+        uncertainty_statement = (
+            "Analysis is bounded to the supplied snapshot data and the routed skill context; "
+            "forward-looking claims remain uncalibrated until scored against realized market data."
+        )
+
         result = {"agent_id": agent_id, "brain_context_sha256": row["brain_context_sha256"],
                   "research_learning_candidate": learning_candidate,
                   "brief": task_input["brief"], "input_data_received": task_input["data"] is not None,
@@ -432,7 +481,15 @@ def execute_queued_research_task(task_id: str) -> bool:
                   "research_quality_evaluation": evaluation,
                   "research_quality_evaluation_status": evaluation_status,
                   "result_mode": "shared_core_synthesis" if synthesis.get("status") == "completed" else "provider_unavailable_or_not_configured",
-                  "research_boundary": "supplied_data_only_no_live_market_fetch"}
+                  "research_boundary": "supplied_data_only_no_live_market_fetch",
+                  "skills_used": skills_used,
+                  "routed_skills": routed_skills,
+                  "approved_lessons_applied": [l["proposal_id"] for l in approved_lessons],
+                  "uncertainty": uncertainty_statement,
+                  "missing_evidence": missing_evidence}
+        if execution_scope_notice is not None:
+            result["execution_scope_notice"] = execution_scope_notice
+        result["self_audit"] = audit_research_result(result, task_input=task_input)
         status = "completed"
     except Exception as exc:
         failure = classify_research_task_failure(exc)

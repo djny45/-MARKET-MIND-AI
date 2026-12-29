@@ -128,6 +128,18 @@ def _parse_task_result(task_status: str, raw_result_json: str | None) -> dict[st
     else:
         latest_result_status = task_status
 
+    audit = parsed.get("self_audit") if parsed else None
+    if isinstance(audit, dict) and "passed" in audit:
+        latest_audit_status = "passed" if audit["passed"] else "failed"
+        raw_failed = audit.get("failed_checks")
+        latest_audit_failed_checks = [str(c) for c in raw_failed[:10]] if isinstance(raw_failed, list) else []
+    else:
+        latest_audit_status = "not_audited"
+        latest_audit_failed_checks = []
+
+    raw_skills = parsed.get("skills_used") if parsed else None
+    latest_skills_used = [str(s) for s in raw_skills[:5]] if isinstance(raw_skills, list) else []
+
     return {
         "latest_result_status": latest_result_status,
         "latest_result_mode": result_mode,
@@ -137,6 +149,9 @@ def _parse_task_result(task_status: str, raw_result_json: str | None) -> dict[st
         "latest_summary_excerpt": (
             summary.strip()[:_SUMMARY_EXCERPT_CHARS] if llm_result_available and isinstance(summary, str) else None
         ),
+        "latest_audit_status": latest_audit_status,
+        "latest_audit_failed_checks": latest_audit_failed_checks,
+        "latest_skills_used": latest_skills_used,
     }
 
 
@@ -401,6 +416,9 @@ def reconcile_agent_telemetry(
                 "llm_provider": persisted["llm_provider"],
                 "llm_model": persisted["llm_model"],
                 "latest_summary_excerpt": persisted["latest_summary_excerpt"],
+                "latest_audit_status": persisted["latest_audit_status"],
+                "latest_audit_failed_checks": list(persisted["latest_audit_failed_checks"]),
+                "latest_skills_used": list(persisted["latest_skills_used"]),
                 "task_count": persisted["task_count"],
                 "status_counts": dict(persisted["status_counts"]),
                 "latest_event_at": persisted["latest_event_at"],
@@ -419,6 +437,9 @@ def reconcile_agent_telemetry(
                 "llm_provider": None,
                 "llm_model": None,
                 "latest_summary_excerpt": None,
+                "latest_audit_status": "not_audited",
+                "latest_audit_failed_checks": [],
+                "latest_skills_used": [],
                 "task_count": 0,
                 "status_counts": {},
                 "latest_event_at": None,

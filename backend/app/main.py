@@ -1113,6 +1113,9 @@ from .catalog_routes import router as catalog_router
 
 app.include_router(catalog_router)
 
+from .self_improving_routes import router as self_improving_router
+app.include_router(self_improving_router)
+
 
 # ---- Exchange intelligence (extends the existing provider registry) -------
 

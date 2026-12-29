@@ -159,3 +159,26 @@ def delta_hedging_research(
         raise HTTPException(status_code=400, detail=f"unknown concept: {concept}")
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+class MarketStructurePipelineRequest(BaseModel):
+    events: list[dict[str, Any]]
+    max_age_seconds: int = 300
+    depth_bps: float = 100.0
+
+
+@router.post("/api/market-data/structure-pipeline")
+def analyze_market_structure_pipeline(request: MarketStructurePipelineRequest):
+    """Run deterministic Tredye-inspired market structure replay & analytics on supplied events."""
+    from .env_validation import attested_data_sources
+    from .market_structure_pipeline import run_market_structure_pipeline
+
+    try:
+        return run_market_structure_pipeline(
+            request.events,
+            max_age_seconds=request.max_age_seconds,
+            depth_bps=request.depth_bps,
+            attested_sources=attested_data_sources(),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

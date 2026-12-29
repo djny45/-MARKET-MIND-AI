@@ -146,6 +146,14 @@ export function FiveMarketQuotes({ externalSnapshot, externalFailed = false }: {
         </div>
       ) : null}
 
+      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[8px] text-muted" aria-label="Quote status legend">
+        <span className="uppercase tracking-[0.12em]">Status legend:</span>
+        <span className="rounded border border-emerald-400/30 bg-emerald-400/10 px-1 py-0.5 text-emerald-300">LIVE · attested</span>
+        <span className="rounded border border-amber-400/30 bg-amber-400/10 px-1 py-0.5 text-amber-200">DELAYED</span>
+        <span className="rounded border border-sky-400/30 bg-sky-400/10 px-1 py-0.5 text-sky-200">HISTORICAL</span>
+        <span className="rounded border border-line/60 bg-white/[0.03] px-1 py-0.5 text-muted">UNAVAILABLE · fail-closed</span>
+      </div>
+
       {snapshot?.totals ? (
         <div className="flex flex-wrap gap-x-4 gap-y-1 border-y border-line/50 py-2 font-mono text-[9px] text-muted">
           <span>{snapshot.totals.markets} markets</span>

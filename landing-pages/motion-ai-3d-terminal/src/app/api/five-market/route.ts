@@ -27,7 +27,18 @@ type UpstreamPayload = {
   [key: string]: unknown;
 };
 
-function validatePayload(payload: UpstreamPayload) {
+const AMBIGUOUS_ALIASES = new Set(["WTI", "BRENT", "GOLD", "SILVER", "CRUDE", "CRUDEOIL"]);
+
+function isAmbiguousOrExcludedAlias(symbol: unknown): boolean {
+  if (typeof symbol !== "string") return false;
+  const upper = symbol.trim().toUpperCase();
+  if (!upper) return false;
+  if (AMBIGUOUS_ALIASES.has(upper)) return true;
+  if (upper.startsWith("MCX:") || upper.includes("MCX")) return true;
+  return false;
+}
+
+export function validatePayload(payload: UpstreamPayload) {
   const allowedStatuses = new Set(["LIVE", "DELAYED", "HISTORICAL", "UNAVAILABLE"]);
   const validatedMarkets = Array.isArray(payload?.markets) ? payload.markets.map((market) => {
     const quotes = Array.isArray(market.quotes) ? market.quotes.map((raw) => {
@@ -41,6 +52,11 @@ function validatePayload(payload: UpstreamPayload) {
       const retrievedMs = retrievedAt ? Date.parse(retrievedAt) : Number.NaN;
       const price = typeof quote.last === "number" ? quote.last :
         typeof quote.price === "number" ? quote.price : null;
+      const isStale = quote.stale === true;
+      const ambiguousAlias = isAmbiguousOrExcludedAlias(quote.symbol);
+      const expectedCurrency = typeof quote.expected_currency === "string" ? quote.expected_currency.trim().toUpperCase() : null;
+      const actualCurrency = typeof quote.currency === "string" ? quote.currency.trim().toUpperCase() : null;
+      const currencyMismatch = Boolean(expectedCurrency && actualCurrency && expectedCurrency !== actualCurrency);
       const provenanceValid = allowedStatuses.has(status)
         && status !== "UNAVAILABLE"
         && Boolean(source)
@@ -50,7 +66,17 @@ function validatePayload(payload: UpstreamPayload) {
         && typeof price === "number"
         && Number.isFinite(price)
         && price > 0
-        && quote.stale !== true;
+        && !isStale
+        && !ambiguousAlias
+        && !currencyMismatch;
+      const existingReason = typeof quote.reason === "string" && quote.reason.trim() ? quote.reason : null;
+      const fallbackReason = ambiguousAlias
+        ? "Ambiguous symbol alias or unverified MCX contract excluded"
+        : currencyMismatch
+          ? `Currency/unit mismatch: expected ${expectedCurrency}, got ${actualCurrency}`
+          : isStale
+            ? (existingReason ?? "Quote is stale; refusing to present as current")
+            : (existingReason ?? "Provider provenance validation failed");
       return {
         ...quote,
         status: provenanceValid ? status : "UNAVAILABLE",
@@ -59,8 +85,9 @@ function validatePayload(payload: UpstreamPayload) {
         retrieved_at: retrievedAt,
         last: provenanceValid ? price : null,
         price: provenanceValid ? price : null,
+        stale: isStale,
         change_pct: provenanceValid && typeof quote.change_pct === "number" && Number.isFinite(quote.change_pct) ? quote.change_pct : null,
-        reason: provenanceValid ? (typeof quote.reason === "string" ? quote.reason : null) : "Provider provenance validation failed",
+        reason: provenanceValid ? existingReason : fallbackReason,
       };
     }) : [];
     const usable = quotes.filter((quote) => quote.status !== "UNAVAILABLE").length;
@@ -79,12 +106,13 @@ function validatePayload(payload: UpstreamPayload) {
   // a rejected quote must not be counted as usable just because upstream did.
   const allQuotes = validatedMarkets.flatMap((market) => market.quotes);
   const usableCount = allQuotes.filter((quote) => quote.status !== "UNAVAILABLE").length;
+  const staleCount = allQuotes.filter((quote) => quote.stale === true).length;
   const totals = {
     markets: validatedMarkets.length,
     quotes: allQuotes.length,
     usable: usableCount,
     unavailable: allQuotes.length - usableCount,
-    stale: 0, // Stale observations are downgraded to UNAVAILABLE above.
+    stale: staleCount,
   };
   return {
     generated_at: typeof payload?.generated_at === "string" ? payload.generated_at : null,

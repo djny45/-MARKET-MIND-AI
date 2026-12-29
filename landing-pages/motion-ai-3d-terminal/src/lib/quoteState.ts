@@ -30,6 +30,8 @@ export type FiveMarketQuote = {
   provider_symbol?: string | null;
   price_unit?: string | null;
   benchmark?: string | null;
+  freshness_seconds?: number | null;
+  expected_currency?: string | null;
   metadata?: { price_unit?: string | null; benchmark?: string | null; venue?: string | null };
 };
 
@@ -45,6 +47,15 @@ export type FiveMarketData = {
 };
 
 const ALLOWED_STATUSES = new Set(["LIVE", "DELAYED", "HISTORICAL", "UNAVAILABLE"]);
+const AMBIGUOUS_SYMBOLS = new Set(["WTI", "BRENT", "GOLD", "SILVER", "CRUDE", "CRUDEOIL"]);
+
+export function isAmbiguousOrExcludedQuoteSymbol(symbol: string): boolean {
+  const upper = symbol.trim().toUpperCase();
+  if (!upper) return true;
+  if (AMBIGUOUS_SYMBOLS.has(upper)) return true;
+  if (upper.startsWith("MCX:") || upper.includes("MCX")) return true;
+  return false;
+}
 
 /** Same provenance rules the server route and board already enforce. */
 export function hasValidProvenance(quote: FiveMarketQuote): boolean {
@@ -58,6 +69,10 @@ export function hasValidProvenance(quote: FiveMarketQuote): boolean {
   const price = quote.last ?? quote.price;
   if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) return false;
   if (quote.stale) return false;
+  if (isAmbiguousOrExcludedQuoteSymbol(quote.symbol)) return false;
+  if (quote.expected_currency && quote.currency && quote.expected_currency.toUpperCase() !== quote.currency.toUpperCase()) {
+    return false;
+  }
   return true;
 }
 
@@ -86,15 +101,26 @@ export function normalizeFiveMarketPayload(payload: any): FiveMarketData {
         provider_symbol: raw?.provider_symbol ?? null,
         price_unit: raw?.price_unit ?? raw?.metadata?.price_unit ?? null,
         benchmark: raw?.benchmark ?? raw?.metadata?.benchmark ?? null,
+        freshness_seconds: typeof raw?.freshness_seconds === "number" && Number.isFinite(raw.freshness_seconds) ? raw.freshness_seconds : null,
+        expected_currency: typeof raw?.expected_currency === "string" ? raw.expected_currency : null,
       };
       if (!hasValidProvenance(quote)) {
-        return { ...quote, status: "UNAVAILABLE", source: null, last: null, price: null, change_pct: null, stale: true, reason: quote.reason ?? "Provider provenance validation failed" };
+        const failReason = quote.reason
+          ?? (isAmbiguousOrExcludedQuoteSymbol(quote.symbol)
+            ? "Ambiguous alias or unverified MCX contract conversion excluded"
+            : quote.expected_currency && quote.currency && quote.expected_currency.toUpperCase() !== quote.currency.toUpperCase()
+              ? `Currency/unit mismatch: expected ${quote.expected_currency}, got ${quote.currency}`
+              : quote.stale
+                ? "Quote is stale; refusing to present as current"
+                : "Provider provenance validation failed");
+        return { ...quote, status: "UNAVAILABLE", source: null, last: null, price: null, change_pct: null, stale: quote.stale === true, reason: failReason };
       }
       return quote;
     }),
   }));
   const all = markets.flatMap((m: { quotes: FiveMarketQuote[] }) => m.quotes);
   const usable = all.filter((q: FiveMarketQuote) => q.status !== "UNAVAILABLE").length;
+  const staleCount = all.filter((q: FiveMarketQuote) => q.stale === true).length;
   return {
     generated_at: typeof payload?.generated_at === "string" ? payload.generated_at : null,
     markets: markets.map((m: any) => ({
@@ -106,7 +132,7 @@ export function normalizeFiveMarketPayload(payload: any): FiveMarketData {
       quotes: all.length,
       usable,
       unavailable: all.length - usable,
-      stale: 0,
+      stale: staleCount,
     },
   };
 }

@@ -24,8 +24,10 @@ function binanceRow(overrides = {}) {
   };
 }
 
-test("fresh Binance ticker becomes a LIVE quote with provenance", () => {
-  const quote = parseBinanceTicker(binanceRow(), CRYPTO_SPECS[0], NOW);
+test("fresh Binance ticker becomes a LIVE quote with provenance when operator-attested", () => {
+  const quote = parseBinanceTicker(binanceRow(), CRYPTO_SPECS[0], NOW, {
+    attestedSources: new Set(["binance-public-spot"]),
+  });
   assert.equal(quote.status, "LIVE");
   assert.equal(quote.last, 47932.27);
   assert.equal(quote.change_pct, 2.474);
@@ -160,7 +162,7 @@ test("fetchDirectFiveMarket returns usable quotes and blocks redirects", async (
     const result = await fetchDirectFiveMarket();
     const usable = result.markets.flatMap((m) => m.quotes).filter((q) => q.status !== "UNAVAILABLE");
     assert.ok(usable.length >= 4, `expected usable quotes, got ${usable.length}`);
-    assert.ok(usable.some((q) => q.source === "binance-public-spot" && q.status === "LIVE"));
+    assert.ok(usable.some((q) => q.source === "binance-public-spot" && q.status === "DELAYED"));
     assert.ok(usable.some((q) => q.source === "yahoo-finance-quote" && q.status === "DELAYED"));
     assert.ok(seenRedirectModes.length > 0);
     // Every provider call blocks redirects; the sole exception is the fixed

@@ -220,3 +220,56 @@ def terminal_provider_policy():
  """Declared rate-limit, cache and retry policy. Never claims limit bypass."""
  return PROVIDER_LIMITER.status()
 
+
+
+@router.get("/api/terminal/binance/capabilities")
+def terminal_binance_capabilities():
+    """Read-only Binance Spot + USD-M Futures capability manifest (separate from CoinGecko)."""
+    from .binance_market_adapter import binance_market_capabilities
+
+    return binance_market_capabilities()
+
+
+@router.get("/api/terminal/binance/spot/{symbol}")
+def terminal_binance_spot(symbol: str, interval: str = "1h"):
+    """Read-only Binance Spot market snapshot (ticker + BBO)."""
+    from .binance_market_adapter import BinancePublicMarketAdapter
+
+    adapter = BinancePublicMarketAdapter()
+    attested = attested_data_sources()
+    try:
+        ticker = adapter.fetch_ticker(symbol, market_type="spot", attested_sources=attested)
+        bbo = adapter.fetch_book_ticker(symbol, market_type="spot", attested_sources=attested)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "venue": "Binance Spot",
+        "interval": interval,
+        "ticker": ticker,
+        "book_ticker": bbo,
+        "separate_from_coingecko": True,
+        "execution": {"broker_execution": False, "real_money": False},
+    }
+
+
+@router.get("/api/terminal/binance/futures/{symbol}")
+def terminal_binance_futures(symbol: str):
+    """Read-only Binance USD-M Futures snapshot (ticker + mark/funding + open interest)."""
+    from .binance_market_adapter import BinancePublicMarketAdapter
+
+    adapter = BinancePublicMarketAdapter()
+    attested = attested_data_sources()
+    try:
+        ticker = adapter.fetch_ticker(symbol, market_type="usdm_futures", attested_sources=attested)
+        mark_funding = adapter.fetch_futures_mark_and_funding(symbol, attested_sources=attested)
+        open_interest = adapter.fetch_futures_open_interest(symbol, attested_sources=attested)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "venue": "Binance USD-M Futures",
+        "ticker": ticker,
+        "mark_and_funding": mark_funding,
+        "open_interest": open_interest,
+        "separate_from_coingecko": True,
+        "execution": {"broker_execution": False, "real_money": False},
+    }

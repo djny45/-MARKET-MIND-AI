@@ -1113,6 +1113,9 @@ from .catalog_routes import router as catalog_router
 
 app.include_router(catalog_router)
 
+from .five_market_health import router as five_market_health_router
+app.include_router(five_market_health_router)
+
 
 # ---- Exchange intelligence (extends the existing provider registry) -------
 

@@ -1,0 +1,96 @@
+{
+  "name": "market-mind-data-health-monitor (Inactive Template)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true
+  },
+  "meta": {
+    "research_only": true,
+    "broker_execution": false,
+    "deduplication_model": "within_run_set_plus_durable_backend_idempotency_key",
+    "notes": "Inactive template for Issue #138. Test in disposable n8n runtime without production credentials before activation."
+  },
+  "nodes": [
+    {
+      "id": "node-schedule-health",
+      "name": "Conservative 5-Minute Health Poll",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "node-fetch-five-market",
+      "name": "Fetch Five-Market Health Snapshot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "continueOnFail": true,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.MARKET_MIND_API_URL || 'http://127.0.0.1:8000') + '/api/research-ops/five-market-health' }}",
+        "options": {
+          "timeout": 8000,
+          "retry": {
+            "maxTries": 3,
+            "waitBetweenTries": 2000
+          }
+        }
+      }
+    },
+    {
+      "id": "node-circuit-and-dedupe",
+      "name": "Evaluate Per-Provider Circuit State & Dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const body = $input.first()?.json ?? {};\nif (!Array.isArray(body.instruments)) {\n  return [{ json: { status: 'fetch_failed', failure_output: true, circuit_state: 'open', research_only: true } }];\n}\nconst seenWithinRun = new Set();\nconst out = [];\nfor (const row of body.instruments) {\n  const withinKey = `${row.provider}:${row.instrument}:${row.status}`;\n  if (seenWithinRun.has(withinKey)) continue;\n  seenWithinRun.add(withinKey);\n  const circuit = row.status === 'UNAVAILABLE' ? 'half_open' : 'closed';\n  const durableIdempotencyKey = `health-${row.provider}-${row.instrument}-${body.generated_at || 'unknown'}`;\n  out.push({ json: { ...row, circuit_state: circuit, within_run_deduped: true, durable_idempotency_key: durableIdempotencyKey, research_only: true } });\n}\nreturn out;"
+      }
+    }
+  ],
+  "connections": {
+    "Conservative 5-Minute Health Poll": {
+      "main": [
+        [
+          {
+            "node": "Fetch Five-Market Health Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Five-Market Health Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Per-Provider Circuit State & Dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

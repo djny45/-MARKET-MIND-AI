@@ -36,7 +36,7 @@ from contextlib import asynccontextmanager
 from .workflow import execute_workflow
 from .workers import list_workers
 from .worker_runtime import worker_runtime_status
-from .worker_memory import append_memory, read_memory, recall_memory, review_learning_candidate, list_learning_candidates, recall_approved_learning_candidates, review_improvement_proposal, list_improvement_proposals
+from .worker_memory import append_memory, read_memory, recall_memory, review_learning_candidate, list_learning_candidates, recall_approved_learning_candidates, review_improvement_proposal, list_improvement_proposals, review_skill_use_evidence, list_skill_use_evidence_reviews
 from .staging_experiments import create_staging_experiment, run_staging_benchmark, list_staging_experiments, summarize_staging_experiments, summarize_repeatability, summarize_staging_provenance, summarize_research_quality_dashboard
 from .learning_feedback import evaluate_learning_feedback
 from .worker_registry import evaluate_registry, registry_manifest
@@ -59,6 +59,8 @@ from .n8n_reviewer_security import REVIEWER_BEARER, ReviewerPrincipal, authentic
 from .open_source_intake import build_source_candidate
 from .open_source_license_review import build_license_review_checklist
 from .github_research_discovery import discover_github_repositories
+from .github_repository_inventory import inventory_pinned_repository
+from .github_adaptation_harness import run_repository_adaptation_proof
 from .github_pinned_extraction import fetch_pinned_text_candidate
 from .github_license_evidence import fetch_pinned_license_evidence
 from .github_research_chunking import chunk_research_text
@@ -300,6 +302,13 @@ class GitHubRepositoryDiscoveryRequest(BaseModel):
  query: str = Field(min_length=1, max_length=180)
  limit: int = Field(default=5, ge=1, le=10)
 
+class GitHubAdaptationProofRequest(BaseModel):
+ repository_url: str = Field(min_length=1, max_length=300)
+ commit_sha: str = Field(min_length=40, max_length=40)
+ fixture: dict[str, Any]
+ max_entries: int = Field(default=2000, ge=1, le=5000)
+
+
 class GitHubPinnedExtractionRequest(BaseModel):
  repository_url: str = Field(min_length=1, max_length=300)
  commit_sha: str = Field(min_length=1, max_length=40)
@@ -426,6 +435,13 @@ class WorkerMemoryRequest(BaseModel):
  source_refs: list[str] = Field(default_factory=list, max_length=20)
  quality_status: Literal["verified_by_importer", "partial", "unverified", "synthetic"] = "unverified"
 
+
+
+class SkillUseEvidenceReviewRequest(BaseModel):
+ decision: Literal["accepted", "rejected", "needs_revision"]
+ rubric_version: str = Field(default="skill-use-review-v1", min_length=1, max_length=80)
+ evidence_refs: list[str] = Field(min_length=1, max_length=20)
+ rationale: str = Field(default="", max_length=2000)
 
 
 class WorkerMemoryCandidateReviewRequest(BaseModel):
@@ -1772,6 +1788,76 @@ def review_worker_learning_candidate(worker_id: str, memory_id: str, request: Wo
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+@app.post("/api/workers/{worker_id}/tasks/{task_id}/skill-use-review")
+def review_worker_task_skill_use(worker_id: str, task_id: str, request: SkillUseEvidenceReviewRequest,
+                                 authorization: Any = Depends(require_user_role("operator"))):
+ """Record an operator review against the skill-use evidence from a completed task."""
+ task = get_research_task(task_id)
+ if task is None or task.get("worker_id") != worker_id:
+  raise HTTPException(status_code=404, detail="Research task was not found for this worker")
+ if task.get("status") != "completed":
+  raise HTTPException(status_code=409, detail="Only completed research tasks can be reviewed")
+ result = task.get("result") if isinstance(task.get("result"), dict) else {}
+ evidence = result.get("skill_use_evidence")
+ if not isinstance(evidence, dict):
+  raise HTTPException(status_code=409, detail="Task has no skill-use evidence record")
+ # Persist only bounded metadata and claim references; do not copy loaded skill text.
+ claims = evidence.get("claims", []) if isinstance(evidence.get("claims"), list) else []
+ valid_refs = {f"task:{task_id}", f"research_task:{task_id}"}
+ valid_refs.update(f"claim:{index}" for index in range(len(claims)))
+ if any(ref not in valid_refs for ref in request.evidence_refs):
+  raise HTTPException(status_code=400, detail="Evidence references must identify this task or an existing claim index")
+ existing = read_memory(worker_id, "validation_result", 200)
+ evidence_record = next(
+  (item for item in existing.get("memory", [])
+   if item.get("content", {}).get("record_type") == "skill_use_evidence_record"
+   and item.get("content", {}).get("task_id") == task_id),
+  None,
+ )
+ if evidence_record is None:
+  evidence_record = append_memory(
+   worker_id, "validation_result",
+   {
+    "record_type": "skill_use_evidence_record",
+    "task_id": task_id,
+    "status": evidence.get("status", "unknown"),
+    "report_parse_status": evidence.get("report_parse_status", "unknown"),
+    "validated_claim_count": int(evidence.get("validated_claim_count", 0) or 0),
+    "rejected_claim_count": int(evidence.get("rejected_claim_count", 0) or 0),
+    "claim_skill_ids": [item.get("skill_id") for item in claims
+                        if isinstance(item, dict) and isinstance(item.get("skill_id"), str)][:20],
+    "independently_reviewed": False,
+   },
+   [f"research_task:{task_id}"], "partial",
+  )
+ actor = current_actor()
+ reviewer_label = safe_actor(actor).get("username", "local-operator")
+ # Only a role-checked, session-bound actor from enabled per-user auth is trusted.
+ reviewer_authenticated = bool(
+  user_auth.enabled() and isinstance(actor, dict)
+  and isinstance(actor.get("username"), str) and actor.get("role") in {"operator", "admin"}
+ )
+ try:
+  review = review_skill_use_evidence(
+   worker_id, evidence_record["memory_id"], request.decision, reviewer_label,
+   request.rubric_version, request.evidence_refs, request.rationale,
+   reviewer_identity_authenticated=reviewer_authenticated,
+  )
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ return {"evidence_record": evidence_record, "review": review}
+
+
+@app.get("/api/workers/{worker_id}/skill-use-evidence/{evidence_memory_id}/reviews")
+def get_worker_skill_use_reviews(worker_id: str, evidence_memory_id: str, limit: int = 50,
+                                 authorization: Any = Depends(require_user_role("operator"))):
+ """List append-only review records for a skill-use evidence record."""
+ try:
+  return list_skill_use_evidence_reviews(worker_id, evidence_memory_id, limit)
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/api/workers/{worker_id}/github-repository-discovery")
 def discover_worker_github_repositories(worker_id: str, request: GitHubRepositoryDiscoveryRequest):
  """Discover bounded public GitHub repository metadata for research only.
@@ -1788,6 +1874,55 @@ def discover_worker_github_repositories(worker_id: str, request: GitHubRepositor
    "unverified",
   )
   return {"discovery": result, "memory_record": memory_record}
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ except RuntimeError as exc:
+  raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/workers/{worker_id}/inventory-pinned-github-repository")
+def inventory_worker_pinned_github_repository(
+ worker_id: str, repository_url: str, commit_sha: str, max_entries: int = 2000,
+):
+ """Inventory a pinned GitHub tree and identify dependency manifests, metadata only."""
+ try:
+  result = inventory_pinned_repository(
+   repository_url=repository_url, commit_sha=commit_sha, max_entries=max_entries,
+  )
+  memory_record = append_memory(
+   worker_id, "observation",
+   {"record_type": "github_repository_inventory", **result},
+   [f"repository_inventory:{result['repository_url']}@{result['commit_sha']}"],
+   "unverified",
+  )
+  return {"inventory": result, "memory_record": memory_record}
+ except ValueError as exc:
+  raise HTTPException(status_code=400, detail=str(exc)) from exc
+ except RuntimeError as exc:
+  raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.post("/api/workers/{worker_id}/run-github-adaptation-proof")
+def run_worker_github_adaptation_proof(worker_id: str, request: GitHubAdaptationProofRequest):
+ """Run pinned inventory, deterministic summary, inert fixture checks and evidence logging.
+
+ This v1 does not clone a repository, create an OS sandbox, install dependencies,
+ or execute third-party code. A passing result is a harness proof only.
+ """
+ try:
+  result = run_repository_adaptation_proof(
+   repository_url=request.repository_url,
+   commit_sha=request.commit_sha,
+   fixture=request.fixture,
+   max_entries=request.max_entries,
+  )
+  memory_record = append_memory(
+   worker_id, "validation_result",
+   {"record_type": "github_adaptation_harness_evidence", **result["evidence"]},
+   [f"github_adaptation_proof:{result['evidence']['repository_url']}@{result['evidence']['commit_sha']}"],
+   "unverified",
+  )
+  return {**result, "memory_record": memory_record}
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
  except RuntimeError as exc:

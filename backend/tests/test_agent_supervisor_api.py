@@ -58,10 +58,13 @@ class AgentSupervisorRouteTests(unittest.TestCase):
         task = submit_research_task("worker_004", "audit route test")
         response = analytical_agent_task_audit(task["task_id"], limit=10)
         self.assertEqual(response["task_id"], task["task_id"])
-        self.assertEqual(
-            [event["event_type"] for event in response["events"]],
-            ["task_submitted", "task_completed"],
-        )
+        event_types = [event["event_type"] for event in response["events"]]
+        self.assertEqual(event_types[0], "task_submitted")
+        self.assertEqual(event_types[-1], "task_completed")
+        self.assertTrue(all(
+            event_type == "skill_loaded_into_prompt"
+            for event_type in event_types[1:-1]
+        ))
         with self.assertRaises(Exception) as caught:
             analytical_agent_task_audit(task["task_id"], limit=0)
         self.assertEqual(getattr(caught.exception, "status_code", None), 400)

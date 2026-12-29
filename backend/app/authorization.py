@@ -51,6 +51,16 @@ SENSITIVE_ROUTE_POLICY: tuple[tuple[re.Pattern[str], str, str], ...] = (
         "memory_review",
     ),
     (
+        re.compile(r"^/api/workers/[^/]+/tasks/[^/]+/skill-use-review/?$"),
+        "operator",
+        "skill_use_evidence_review",
+    ),
+    (
+        re.compile(r"^/api/workers/[^/]+/skill-use-evidence/[^/]+/reviews/?$"),
+        "operator",
+        "skill_use_evidence_review",
+    ),
+    (
         re.compile(r"^/api/instrument-master/identifiers/?$"),
         "analyst",
         "instrument_identifiers",

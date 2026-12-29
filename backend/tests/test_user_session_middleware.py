@@ -44,11 +44,18 @@ class UserSessionAuthMiddlewareTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db = Path(self.tmp.name) / "auth.db"
-        users = json.dumps([{
-            "username": "admin",
-            "password_hash": hash_password("a long test password"),
-            "role": "admin",
-        }])
+        users = json.dumps([
+            {
+                "username": username,
+                "password_hash": hash_password("a long test password"),
+                "role": role,
+            }
+            for username, role in (
+                ("admin", "admin"),
+                ("operator", "operator"),
+                ("analyst", "analyst"),
+            )
+        ])
         self.env = {
             "MARKET_MIND_USER_AUTH": "true",
             "MARKET_MIND_USERS": users,
@@ -56,6 +63,20 @@ class UserSessionAuthMiddlewareTests(unittest.IsolatedAsyncioTestCase):
         }
         self.session = user_auth.create_user_session({"username": "admin", "role": "admin"}, self.env)
         self.cookies = f"mm_session={self.session['session_token']}; mm_csrf={self.session['csrf_token']}"
+        self.operator_session = user_auth.create_user_session(
+            {"username": "operator", "role": "operator"}, self.env
+        )
+        self.operator_cookies = (
+            f"mm_session={self.operator_session['session_token']}; "
+            f"mm_csrf={self.operator_session['csrf_token']}"
+        )
+        self.analyst_session = user_auth.create_user_session(
+            {"username": "analyst", "role": "analyst"}, self.env
+        )
+        self.analyst_cookies = (
+            f"mm_session={self.analyst_session['session_token']}; "
+            f"mm_csrf={self.analyst_session['csrf_token']}"
+        )
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -71,6 +92,78 @@ class UserSessionAuthMiddlewareTests(unittest.IsolatedAsyncioTestCase):
     async def test_valid_session_is_accepted(self):
         with patch.dict(os.environ, self.env, clear=False):
             self.assertEqual(await self._call(cookies=self.cookies), 204)
+
+    async def test_skill_use_review_routes_require_operator_role(self):
+        post_path = "/api/workers/worker_001/tasks/task_001/skill-use-review"
+        get_path = "/api/workers/worker_001/skill-use-evidence/evidence_001/reviews"
+        with patch.dict(os.environ, self.env, clear=False):
+            self.assertEqual(
+                await self._call(path=post_path, method="POST",
+                                 cookies=self.analyst_cookies,
+                                 csrf=self.analyst_session["csrf_token"]),
+                403,
+            )
+            self.assertEqual(
+                await self._call(path=get_path, method="GET",
+                                 cookies=self.analyst_cookies),
+                403,
+            )
+            self.assertEqual(
+                await self._call(path=post_path, method="POST",
+                                 cookies=self.operator_cookies,
+                                 csrf=self.operator_session["csrf_token"]),
+                204,
+            )
+            self.assertEqual(
+                await self._call(path=get_path, method="GET",
+                                 cookies=self.operator_cookies),
+                204,
+            )
+
+
+    async def test_skill_review_routes_enforce_roles_through_fastapi_stack(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+
+        post_path = "/api/workers/worker_001/tasks/missing-task/skill-use-review"
+        get_path = "/api/workers/worker_001/skill-use-evidence/missing-evidence/reviews"
+        payload = {
+            "decision": "accepted",
+            "rubric_version": "skill-use-review-v1",
+            "evidence_refs": ["task:missing-task"],
+            "rationale": "Integration test only",
+        }
+        with patch.dict(os.environ, self.env, clear=False):
+            with TestClient(app) as client:
+                # Missing credentials must be rejected by the real app middleware.
+                self.assertEqual(client.get(get_path).status_code, 401)
+                self.assertEqual(client.post(post_path, json=payload).status_code, 401)
+
+                # An analyst must not reach either operator-only route.
+                client.cookies.set("mm_session", self.analyst_session["session_token"])
+                client.cookies.set("mm_csrf", self.analyst_session["csrf_token"])
+                self.assertEqual(client.get(get_path).status_code, 403)
+                self.assertEqual(
+                    client.post(
+                        post_path, json=payload,
+                        headers={"X-CSRF-Token": self.analyst_session["csrf_token"]},
+                    ).status_code,
+                    403,
+                )
+
+                # A valid operator reaches both route handlers. GET returns the
+                # empty review list; POST reaches task lookup and returns 404.
+                client.cookies.clear()
+                client.cookies.set("mm_session", self.operator_session["session_token"])
+                client.cookies.set("mm_csrf", self.operator_session["csrf_token"])
+                self.assertEqual(client.get(get_path).status_code, 200)
+                self.assertEqual(
+                    client.post(
+                        post_path, json=payload,
+                        headers={"X-CSRF-Token": self.operator_session["csrf_token"]},
+                    ).status_code,
+                    404,
+                )
 
     async def test_write_requires_csrf(self):
         with patch.dict(os.environ, self.env, clear=False):

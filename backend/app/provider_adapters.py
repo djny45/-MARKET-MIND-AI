@@ -924,10 +924,12 @@ def adapters_for(market_group: str | None = None) -> list[_HttpAdapter]:
 
 def adapter_manifest() -> dict[str, Any]:
     """Capability manifest for the terminal UI and the provider status endpoint."""
+    from .alltick_adapter import alltick_evaluation_status
     return {
         "mode": "multi_market_normalized_adapters",
         "market_groups": ["us", "india", "forex", "crypto", "commodities"],
         "adapters": [ADAPTERS[key].capability.to_payload() for key in ("us", "india", "forex", "crypto", "crypto_aggregated", "commodities")],
+        "evaluated_adapters": [alltick_evaluation_status()],
         "credentials_required": any(item.capability.credentials_required for item in adapters_for()),
         "credentials_exposed": False,
         "live_claims_require_attestation": True,

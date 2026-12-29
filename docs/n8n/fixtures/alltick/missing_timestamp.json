@@ -1,0 +1,12 @@
+{
+  "event_id": "alltick-fh-bad-ts-001",
+  "provider": "alltick",
+  "connection_category": "stock",
+  "state": "connected",
+  "status": "healthy",
+  "reason": "Missing observed_at timestamp fixture",
+  "retrieved_at": "2026-12-29T10:20:02Z",
+  "sequence_gap_count": 0,
+  "active_product_count": 2,
+  "plan_limit_profile": "free_5_products_1_ws_10s_hb"
+}

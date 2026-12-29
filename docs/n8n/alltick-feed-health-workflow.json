@@ -1,0 +1,129 @@
+{
+  "name": "MARKET-MIND-AI AllTick Feed-Health & Provenance (Inactive)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "errorWorkflow": ""
+  },
+  "meta": {
+    "research_only": true,
+    "broker_execution": false,
+    "subscription_mutation": false,
+    "notes": "Inactive shareable template for Issue #149. Configure operator credentials via n8n credential manager before activating; never embed ALLTICK_API_TOKEN."
+  },
+  "nodes": [
+    {
+      "id": "node-trigger-internal",
+      "name": "Receive Redacted AllTick Feed-Health Event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        200,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "market-mind/internal/alltick-feed-health",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "node-validate-event",
+      "name": "Validate Schema & Compute Idempotency Key",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const e = $json.body ?? $json;\nconst required = ['provider','connection_category','state','status','reason','observed_at','retrieved_at','plan_limit_profile'];\nfor (const k of required) { if (!e[k] || typeof e[k] !== 'string') throw new Error('Missing or invalid field: ' + k); }\nif (e.provider !== 'alltick') throw new Error('Unsupported provider');\nif (Number.isNaN(Date.parse(e.observed_at)) || Number.isNaN(Date.parse(e.retrieved_at))) throw new Error('Invalid timestamp');\nconst seq = Number(e.sequence_gap_count ?? 0); const prod = Number(e.active_product_count ?? 0);\nif (!Number.isInteger(seq) || seq < 0 || !Number.isInteger(prod) || prod < 0) throw new Error('Negative count rejected');\nreturn { json: { ...e, sequence_gap_count: seq, active_product_count: prod, research_only: true } };"
+      }
+    },
+    {
+      "id": "node-check-existing",
+      "name": "Inspect Existing Event Before Write (Idempotency / Timeout Check)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        300
+      ],
+      "continueOnFail": true,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.MARKET_MIND_API_URL || 'http://127.0.0.1:8000') + '/api/alltick/feed-health/events/' + encodeURIComponent($json.event_id || $json.idempotency_key || 'missing') }}",
+        "options": {
+          "timeout": 5000,
+          "retry": {
+            "maxTries": 2,
+            "waitBetweenTries": 2000
+          }
+        }
+      }
+    },
+    {
+      "id": "node-record-event",
+      "name": "Record Redacted Feed-Health Event (Observability Only)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1020,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.MARKET_MIND_API_URL || 'http://127.0.0.1:8000') + '/api/alltick/feed-health/events' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Validate Schema & Compute Idempotency Key').item.json }}",
+        "options": {
+          "timeout": 5000,
+          "retry": {
+            "maxTries": 2,
+            "waitBetweenTries": 3000
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Receive Redacted AllTick Feed-Health Event": {
+      "main": [
+        [
+          {
+            "node": "Validate Schema & Compute Idempotency Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Schema & Compute Idempotency Key": {
+      "main": [
+        [
+          {
+            "node": "Inspect Existing Event Before Write (Idempotency / Timeout Check)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inspect Existing Event Before Write (Idempotency / Timeout Check)": {
+      "main": [
+        [
+          {
+            "node": "Record Redacted Feed-Health Event (Observability Only)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "event_id": "alltick-fh-disc-001",
+  "idempotency_key": "idem-alltick-disc-001",
+  "provider": "alltick",
+  "connection_category": "crypto",
+  "state": "disconnected",
+  "status": "disconnected",
+  "reason": "WebSocket disconnected after repeated heartbeat timeout (code 605)",
+  "observed_at": "2026-12-29T10:25:00Z",
+  "retrieved_at": "2026-12-29T10:25:05Z",
+  "sequence_gap_count": 2,
+  "active_product_count": 5,
+  "plan_max_products": 5,
+  "heartbeat_timeout_count": 3,
+  "http_status_code": 605,
+  "last_tick_age_seconds": 95,
+  "unknown_symbols": [
+    "INVALID.SYM"
+  ],
+  "plan_limit_profile": "free_5_products_1_ws_10s_hb"
+}

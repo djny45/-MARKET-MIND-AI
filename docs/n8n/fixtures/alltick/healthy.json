@@ -1,0 +1,16 @@
+{
+  "event_id": "alltick-fh-healthy-001",
+  "idempotency_key": "idem-alltick-healthy-001",
+  "provider": "alltick",
+  "connection_category": "stock",
+  "state": "connected",
+  "status": "healthy",
+  "reason": "Heartbeat nominal within free-plan limits",
+  "observed_at": "2026-12-29T10:20:00Z",
+  "retrieved_at": "2026-12-29T10:20:02Z",
+  "sequence_gap_count": 0,
+  "active_product_count": 3,
+  "plan_max_products": 5,
+  "plan_limit_profile": "free_5_products_1_ws_10s_hb",
+  "last_tick_age_seconds": 4.5
+}

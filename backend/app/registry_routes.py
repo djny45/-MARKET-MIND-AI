@@ -20,6 +20,7 @@ from .intelligence_core import (
 )
 from .worker_registry import evaluate_registry, registry_manifest
 from .worker_runtime import worker_runtime_status
+from .operational_telemetry import reconcile_agent_telemetry
 from .workers import list_workers
 
 router = APIRouter()
@@ -73,3 +74,49 @@ def workers(department: str | None = None, limit: int = 550):
     if department:
         items = [w for w in items if w["department"] == department]
     return {"count": len(items[:max(1, min(limit, 550))]), "workers": items[:max(1, min(limit, 550))]}
+
+
+@router.get("/api/workers/telemetry")
+def workers_telemetry(
+    department: str | None = None,
+    limit: int = 550,
+    demo: bool = False,
+):
+    """Return 550-agent roster identities strictly separated from operational telemetry.
+
+    Fails closed with UNAVAILABLE when no persisted runtime records exist.
+    Demo simulation requires explicit opt-in via MARKET_MIND_ALLOW_DEMO_SIMULATION=1.
+    """
+    try:
+        return reconcile_agent_telemetry(
+            department=department,
+            limit=limit,
+            include_demo=demo,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/api/workers/{worker_id}/telemetry")
+def worker_telemetry_by_id(worker_id: str, demo: bool = False):
+    """Return one agent's roster identity and persisted operational telemetry."""
+    try:
+        payload = reconcile_agent_telemetry(worker_id=worker_id, include_demo=demo)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    entry = payload["agents"][0]
+    return {
+        **entry,
+        "telemetry_status": entry["operational_telemetry"]["status"],
+        "operational": payload["operational"],
+        "demo_mode": payload["demo_mode"],
+        "research_only": True,
+        "broker_execution": False,
+        "provenance": payload["provenance"],
+    }

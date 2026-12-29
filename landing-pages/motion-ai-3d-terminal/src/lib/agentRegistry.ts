@@ -142,13 +142,31 @@ export type AgentListResult = {
   perPage: number;
   totalPages: number;
   dataOrigin: "backend-template-registry" | "template-registry" | "derived-verified-quotes";
+  rosterKind: "template_identity_only";
+  telemetryStatus: "UNAVAILABLE" | "DERIVED_FROM_VERIFIED_QUOTES";
 };
+
+export function assertUniqueStableAgentIds(views: AgentView[]): void {
+  const seenIds = new Set<number>();
+  const seenCallsigns = new Set<string>();
+  for (const view of views) {
+    if (seenIds.has(view.id)) {
+      throw new Error(`Duplicate agent id detected: ${view.id}`);
+    }
+    if (seenCallsigns.has(view.callsign)) {
+      throw new Error(`Duplicate agent callsign detected: ${view.callsign}`);
+    }
+    seenIds.add(view.id);
+    seenCallsigns.add(view.callsign);
+  }
+}
 
 export function queryAgents(
   views: AgentView[],
   params: AgentQueryParams,
   dataOrigin: AgentListResult["dataOrigin"],
 ): AgentListResult {
+  assertUniqueStableAgentIds(views);
   const perPage = Math.max(1, Math.min(Number(params.perPage) || 12, 100));
   const page = Math.max(1, Number(params.page) || 1);
   const q = (params.q ?? "").trim().toLowerCase();
@@ -174,6 +192,8 @@ export function queryAgents(
     perPage,
     totalPages,
     dataOrigin,
+    rosterKind: "template_identity_only",
+    telemetryStatus: dataOrigin === "derived-verified-quotes" ? "DERIVED_FROM_VERIFIED_QUOTES" : "UNAVAILABLE",
   };
 }
 

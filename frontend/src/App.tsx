@@ -326,7 +326,7 @@ export default function App() {
  const addNode = (type:string,label:string,category:string,skillRefs:string[] = []) => {
   const id = `node_${Date.now()}`
   const nodeType = type==='market_input'?'market':type==='research_summary'?'output':'worker'
-  setNodes(ns=>[...ns,{id,type:nodeType,position:{x:180+Math.random()*500,y:100+Math.random()*450},data:{label,subtitle:`Node · ${type}`,category,period:20,nodeType:type,skillRefs}}])
+  setNodes(ns=>[...ns,{id,type:nodeType,position:{x:180+(ns.length%5)*110,y:100+Math.floor(ns.length/5)*95},data:{label,subtitle:`Node · ${type}`,category,period:20,nodeType:type,skillRefs}}])
  }
  const run = async()=> {
   setBusy(true);setResult(null)

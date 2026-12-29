@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 delete process.env.MARKET_MIND_API_URL;
 delete process.env.MARKET_MIND_API_TOKEN;
 
-const { listTemplateWorkers, workerToAgentView, queryAgents, loadAgentViews, findAgentView } =
+const { listTemplateWorkers, workerToAgentView, queryAgents, loadAgentViews, findAgentView, assertUniqueStableAgentIds } =
   await import("../src/lib/agentRegistry.ts");
 
 test("local port matches backend workers.py generation exactly (spot parity)", () => {
@@ -128,4 +128,16 @@ test("/api/agents/[id] resolves callsign and 404s unknown ids", async () => {
     params: Promise.resolve({ id: "9999" }),
   });
   assert.equal(missing.status, 404);
+});
+
+test("duplicate agent IDs are rejected and template roster separates identity from telemetry", () => {
+  const views = listTemplateWorkers().map(workerToAgentView);
+  assert.doesNotThrow(() => assertUniqueStableAgentIds(views));
+  const withDup = [...views.slice(0, 5), { ...views[0] }];
+  assert.throws(() => assertUniqueStableAgentIds(withDup), /Duplicate agent id/);
+  assert.throws(() => queryAgents(withDup, {}, "template-registry"), /Duplicate agent id/);
+
+  const page = queryAgents(views, { page: 1, perPage: 12 }, "template-registry");
+  assert.equal(page.rosterKind, "template_identity_only");
+  assert.equal(page.telemetryStatus, "UNAVAILABLE");
 });

@@ -30,6 +30,7 @@ export function ReactiveCore({
   autoScan,
   onToggleAutoScan,
   unavailable = false,
+  onSelectAgentId,
 }: {
   instrument: InstrumentView | undefined;
   stats: AgentStats;
@@ -42,6 +43,7 @@ export function ReactiveCore({
   autoScan: boolean;
   onToggleAutoScan: () => void;
   unavailable?: boolean;
+  onSelectAgentId?: (workerId: string) => void;
 }) {
   const accent = FOCUS_COLOR[selectedMarket] ?? "#fbbf24";
 
@@ -57,7 +59,9 @@ export function ReactiveCore({
     groups.forEach((group) => {
       const color = FOCUS_COLOR[group.focus] ?? "#a3a3a3";
       for (let i = 0; i < group.count; i += 1) {
-        cells.push({ key: `${group.focus}-${i}`, color, focus: group.focus });
+        const seq = cells.length + 1;
+        const workerId = `worker_${String(seq).padStart(3, "0")}`;
+        cells.push({ key: workerId, color, focus: group.focus });
       }
     });
     return cells;
@@ -105,7 +109,7 @@ export function ReactiveCore({
               </span>
             </div>
             <p className="mt-1 font-mono text-[9px] tracking-[0.15em] text-muted uppercase">
-              {stats.total.toLocaleString()} verified agent records
+              {stats.total.toLocaleString()} registered template profiles · runtime telemetry {stats.active > 0 ? "persisted" : "UNAVAILABLE"}
               <span className="text-iris"> · {Math.round(energy * 100)}% energy</span>
             </p>
           </div>
@@ -143,21 +147,27 @@ export function ReactiveCore({
           </div>
         </div>
 
-        {/* Agent records, when provider-backed records are available. */}
-        <div className="pointer-events-none absolute inset-x-3.5 bottom-[74px]">
+        {/* Stable 1-to-1 agent roster nodes (selectable & keyboard-accessible). */}
+        <div className="pointer-events-auto absolute inset-x-3.5 bottom-[74px]">
           <div className="mb-1 flex items-center justify-between font-mono text-[8px] tracking-[0.14em] text-muted/80 uppercase">
-            <span>agent records · {visibleLattice.length}</span>
-            <span className="text-aqua/80">desk tinted</span>
+            <span>roster identities · {visibleLattice.length} · telemetry {stats.active > 0 ? "persisted" : "UNAVAILABLE"}</span>
+            <span className="text-aqua/80">selectable 1:1 nodes</span>
           </div>
           <div
             className="grid gap-[2px]"
             style={{ gridTemplateColumns: "repeat(auto-fill, minmax(3px, 1fr))" }}
-            aria-hidden="true"
+            role="list"
+            aria-label="550 registered agent roster identities"
           >
             {visibleLattice.map((cell, index) => (
-              <span
+              <button
                 key={cell.key}
-                className="h-[3px] w-full rounded-[1px]"
+                type="button"
+                role="listitem"
+                aria-label={`${cell.key} (${cell.focus} template profile)`}
+                title={`${cell.key} · ${cell.focus} · telemetry ${stats.active > 0 ? "persisted" : "UNAVAILABLE"}`}
+                onClick={() => onSelectAgentId?.(cell.key)}
+                className="h-[4px] w-full cursor-pointer rounded-[1px] border-0 p-0 focus:outline focus:outline-1 focus:outline-amber-300"
                 style={{
                   background: cell.color,
                   opacity: 0.35 + energy * 0.25,

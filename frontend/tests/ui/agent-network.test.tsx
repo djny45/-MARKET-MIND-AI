@@ -91,4 +91,10 @@ describe('AgentNetwork component', () => {
     expect(screen.getByRole('combobox', { name: 'Filter by department' })).toBeInTheDocument()
     expect(within(screen.getByRole('button', { name: 'RESET FILTERS' })).getByText('RESET FILTERS')).toBeInTheDocument()
   })
+  it('marks runtime telemetry UNAVAILABLE when no persisted tasks exist', async () => {
+    setupAgentNetwork(agents, {
+      'GET /api/agent-network/activity': () => new Response(JSON.stringify({ task_count: 0, status_counts: {}, latest_by_agent: {}, note: 'empty' }), { status: 200 }),
+    })
+    expect(await screen.findByTestId('runtime-telemetry-unavailable')).toHaveTextContent(/RUNTIME TELEMETRY: UNAVAILABLE/i)
+  })
 })

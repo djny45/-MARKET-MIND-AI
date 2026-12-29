@@ -72,6 +72,14 @@ def rotate(path: Path, *, keep: int) -> list[str]:
     return archived
 
 
+def _bounded_override(value: Any, name: str, default: int, *, minimum: int, maximum: int) -> int:
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+        raise ValueError(f"{name} must be an integer between {minimum} and {maximum}")
+    return value
+
+
 def append_record(
     path: str | os.PathLike[str],
     record: dict[str, Any],
@@ -82,9 +90,14 @@ def append_record(
     """Append ``record`` as one JSON line, rotating first if the cap is hit."""
     target = Path(path)
     configured_max, configured_keep = limits()
-    cap = configured_max if max_bytes is None else int(max_bytes)
-    archives = configured_keep if keep is None else int(keep)
-    line = json.dumps(record, sort_keys=True) + "\n"
+    cap = _bounded_override(max_bytes, "max_bytes", configured_max, minimum=64, maximum=64 * 1024 * 1024)
+    archives = _bounded_override(keep, "keep", configured_keep, minimum=1, maximum=100)
+    if not isinstance(record, dict):
+        raise ValueError("audit record must be a JSON object")
+    try:
+        line = json.dumps(record, sort_keys=True, allow_nan=False) + "\n"
+    except (TypeError, ValueError) as exc:
+        raise ValueError("audit record must contain only finite JSON values") from exc
     encoded = line.encode("utf-8")
     target.parent.mkdir(parents=True, exist_ok=True)
     rotated: list[str] = []
@@ -111,7 +124,7 @@ def append_record(
         if separator:
             handle.write(separator)
         handle.write(encoded)
-    return {"path": str(target), "bytes": len(encoded), "rotated": rotated}
+    return {"path": target.name, "bytes": len(encoded), "rotated": [Path(name).name for name in rotated]}
 
 
 def _ordered_files(path: Path) -> list[Path]:
@@ -165,7 +178,7 @@ def log_stats(path: str | os.PathLike[str]) -> dict:
     except FileNotFoundError:
         active = 0
     return {
-        "path": str(target),
+        "path": target.name,
         "active_bytes": active,
         "archives": [{"name": item.name, "bytes": item.stat().st_size} for item in archives],
         "total_bytes": active + sum(item.stat().st_size for item in archives),

@@ -64,6 +64,21 @@ class AuditJsonlRotationTests(unittest.TestCase):
             append_record(self.log, {"n": index, "pad": "x" * 40}, max_bytes=120, keep=1)
         self.assertEqual(self._records(other), [{"keep": True}])
 
+    def test_append_overrides_are_bounded_and_path_is_not_exposed(self):
+        for kwargs in (
+            {"max_bytes": True}, {"max_bytes": 63}, {"max_bytes": 64 * 1024 * 1024 + 1},
+            {"keep": False}, {"keep": 0}, {"keep": 101},
+        ):
+            with self.assertRaises(ValueError, msg=str(kwargs)):
+                append_record(self.log, {"n": 1}, **kwargs)
+        result = append_record(self.log, {"n": 1}, max_bytes=10_000, keep=3)
+        self.assertEqual(result["path"], self.log.name)
+        self.assertNotIn(str(self.root), result["path"])
+        with self.assertRaises(ValueError):
+            append_record(self.log, {"n": float("nan")})
+        with self.assertRaises(ValueError):
+            append_record(self.log, [1, 2])
+
     def test_env_limits_are_read_and_validated(self):
         previous = {key: os.environ.get(key) for key in
                     ("MARKET_MIND_AUDIT_LOG_MAX_BYTES", "MARKET_MIND_AUDIT_LOG_KEEP")}
@@ -88,7 +103,7 @@ class AuditJsonlRotationTests(unittest.TestCase):
 
     def test_log_stats_reports_active_and_archive_bytes(self):
         append_record(self.log, {"n": 1})
-        append_record(self.log, {"n": 2, "pad": "y" * 80}, max_bytes=60, keep=2)
+        append_record(self.log, {"n": 2, "pad": "y" * 80}, max_bytes=64, keep=2)
         stats = log_stats(self.log)
         self.assertGreater(stats["active_bytes"], 0)
         self.assertEqual(len(stats["archives"]), 1)

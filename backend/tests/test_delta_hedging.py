@@ -8,6 +8,48 @@ from app import delta_hedging as dh
 
 
 class BlackScholesTests(unittest.TestCase):
+    def test_nonfinite_extreme_and_bool_inputs_rejected(self):
+        for kwargs in (
+            dict(spot=float("nan"), strike=100, years=0.25, rate=0.05, volatility=0.25),
+            dict(spot=True, strike=100, years=0.25, rate=0.05, volatility=0.25),
+            dict(spot=100, strike=100, years=0.25, rate=float("inf"), volatility=0.25),
+            dict(spot=1e308, strike=1e308, years=0.25, rate=0.05, volatility=0.25),
+            dict(spot=100, strike=100, years=101, rate=0.05, volatility=0.25),
+            dict(spot=100, strike=100, years=0.25, rate=3.0, volatility=0.25),
+        ):
+            with self.assertRaises(ValueError, msg=str(kwargs)):
+                dh.bs_greeks(**kwargs)
+        base = dict(spot=100, strike=100, years=0.25, rate=0.05, implied_vol=0.25,
+                    realised_vol=0.3, position=1)
+        with self.assertRaises(ValueError):
+            dh.discrete_hedging_simulation(**base, is_call=True, paths=0)
+        with self.assertRaises(ValueError):
+            dh.discrete_hedging_simulation(**base, is_call=True, paths=5000)
+        with self.assertRaises(ValueError):
+            dh.hedged_pnl_distribution(**base, is_call=True, seed=-1)
+        with self.assertRaises(ValueError):
+            dh.verify_simulation_identity(**base, is_call=True, fee_bps=float("inf"))
+        with self.assertRaises(ValueError):
+            dh.gamma_theta_pnl(**base, contract_count=0)
+
+    def test_delta_hedging_route_query_bounds(self):
+        from fastapi.testclient import TestClient
+        from app.main import app
+        client = TestClient(app)
+        ok = client.get("/api/quant/delta-hedging?concept=gamma_theta&paths=10")
+        self.assertEqual(ok.status_code, 200)
+        for url in (
+            "/api/quant/delta-hedging?paths=100000",
+            "/api/quant/delta-hedging?paths=0",
+            "/api/quant/delta-hedging?spot=nan",
+            "/api/quant/delta-hedging?spot=-5",
+            "/api/quant/delta-hedging?rate=99",
+            "/api/quant/delta-hedging?seed=-1",
+            "/api/quant/delta-hedging?fee_bps=-1",
+        ):
+            res = client.get(url)
+            self.assertEqual(res.status_code, 422, msg=url)
+
     def test_put_call_delta_parity(self):
         call = dh.bs_greeks(100, 100, 0.25, 0.05, 0.25, is_call=True)
         put = dh.bs_greeks(100, 100, 0.25, 0.05, 0.25, is_call=False)

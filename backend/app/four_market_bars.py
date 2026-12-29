@@ -111,9 +111,11 @@ def _validate_interval(interval: str, market_group: str | None = None) -> str:
 
 def _valid_bar(timestamp: datetime, o: Any, h: Any, l: Any, c: Any, v: Any) -> OHLCVBar | None:
     """Return a validated bar or None. Invalid candles are dropped, never fixed."""
+    if any(isinstance(value, bool) for value in (o, h, l, c, v)):
+        return None
     try:
         values = [float(o), float(h), float(l), float(c), float(v)]
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not all(math.isfinite(x) for x in values):
         return None
@@ -149,6 +151,8 @@ def _yahoo_bars(symbol: str, interval: str, market_group: str,
 
 def _ecb_bars(symbol: str, interval: str, limit: int) -> MarketDataBatch:
     """Daily EUR-based reference fixings as honest single-price bars."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5000:
+        raise IngestionError("limit must be between 1 and 5000")
     text = "".join(ch for ch in symbol.strip().upper() if ch.isalpha())
     if len(text) != 6:
         raise IngestionError("forex symbol must be a six-letter currency pair")
@@ -191,7 +195,13 @@ def _ecb_bars(symbol: str, interval: str, limit: int) -> MarketDataBatch:
     if not bars:
         raise IngestionError(f"ECB returned no usable daily fixings for {quote}/EUR")
     bars.sort(key=lambda bar: bar.timestamp)
-    bars = bars[-limit:]
+    deduped: list[OHLCVBar] = []
+    seen_ts: set[datetime] = set()
+    for bar in bars:
+        if bar.timestamp not in seen_ts:
+            seen_ts.add(bar.timestamp)
+            deduped.append(bar)
+    bars = deduped[-limit:]
     return MarketDataBatch(
         symbol=symbol.strip().upper(), interval="1d", status=DataStatus.HISTORICAL,
         source=ADAPTERS["forex"].capability.name,
@@ -223,7 +233,9 @@ def _coingecko_bars(symbol: str, interval: str, limit: int) -> MarketDataBatch:
     coin = _COINE_IDS.get(symbol.strip().upper())
     if coin is None:
         raise IngestionError("symbol is not mapped to a public CoinGecko asset id")
-    days = _COINGECKO_DAYS[interval]
+    days = _COINGECKO_DAYS.get(interval)
+    if days is None:
+        raise IngestionError(f"unsupported CoinGecko interval: {interval}")
     query = urllib.parse.urlencode({"vs_currency": "usd", "days": str(days)})
     url = f"https://api.coingecko.com/api/v3/coins/{coin}/ohlc?{query}"
     from .provider_policy import LIMITER
@@ -235,9 +247,12 @@ def _coingecko_bars(symbol: str, interval: str, limit: int) -> MarketDataBatch:
     for row in body:
         if not isinstance(row, list) or len(row) < 5:
             continue
+        raw_stamp = row[0]
+        if isinstance(raw_stamp, bool) or not isinstance(raw_stamp, (int, float)):
+            continue
         try:
-            timestamp = datetime.fromtimestamp(int(row[0]) / 1000, tz=timezone.utc)
-        except (ValueError, TypeError, OverflowError):
+            timestamp = datetime.fromtimestamp(int(raw_stamp) / 1000, tz=timezone.utc)
+        except (ValueError, TypeError, OverflowError, OSError):
             continue
         # CoinGecko's public OHLC payload has no volume field. Volume=0 is an
         # explicit "not provided" marker, never a claim of zero trading.
@@ -247,6 +262,13 @@ def _coingecko_bars(symbol: str, interval: str, limit: int) -> MarketDataBatch:
     if not bars:
         raise IngestionError("CoinGecko returned no usable OHLC candles")
     bars.sort(key=lambda bar: bar.timestamp)
+    deduped_cg: list[OHLCVBar] = []
+    seen_cg_ts: set[datetime] = set()
+    for bar in bars:
+        if bar.timestamp not in seen_cg_ts:
+            seen_cg_ts.add(bar.timestamp)
+            deduped_cg.append(bar)
+    bars = deduped_cg
     # CoinGecko's OHLC granularity is a function of the requested day window,
     # not of our interval label. Refuse to relabel candles whose actual
     # spacing does not match the requested interval (fail closed): a median
@@ -327,7 +349,7 @@ def ingest_bars(
         if group == "forex":
             raise IngestionError(str(exc)) from exc
         raise
-    if not 1 <= limit <= 5000:
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5000:
         raise ValueError("limit must be between 1 and 5000")
     if not symbol.strip() or len(symbol) > 32:
         raise ValueError("symbol must contain 1 to 32 characters")

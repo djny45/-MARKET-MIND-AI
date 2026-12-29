@@ -7,8 +7,10 @@ scheduler or continuously running autonomous agent.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
+import sys
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -358,26 +360,8 @@ def classify_research_task_failure(error: Exception) -> dict:
         "automatic_retry": False,
     }
 
-def execute_queued_research_task(task_id: str) -> bool:
-    """Execute one persisted queued task; safe to call from FastAPI BackgroundTasks."""
-    with _connect() as db:
-        row = db.execute("SELECT * FROM analytical_agent_tasks WHERE task_id=?", (task_id,)).fetchone()
-        if row is None or row["status"] != "queued":
-            return False
-        # Claim atomically so duplicate dispatches cannot execute the same queued row.
-        now = datetime.now(timezone.utc).isoformat()
-        execution_token = str(uuid.uuid4())
-        claimed = db.execute(
-            "UPDATE analytical_agent_tasks SET status='running',updated_at=?,"
-            "execution_attempts=execution_attempts+1,execution_token=? "
-            "WHERE task_id=? AND status='queued'",
-            (now, execution_token, task_id),
-        )
-        if claimed.rowcount != 1:
-            return False
-        _record_event(db, task_id, row["worker_id"], "task_claimed",
-                      from_status="queued", to_status="running", occurred_at=now)
-        agent_id = row["worker_id"]
+def _execute_standard_research_body(row, agent_id: str) -> tuple[str, dict, dict | None, str]:
+    """Existing deterministic shared-core research execution body."""
     try:
         # Decode persisted input inside the guarded execution block. Corrupted
         # rows must fail safely instead of remaining stuck in the running state.
@@ -412,8 +396,6 @@ def execute_queued_research_task(task_id: str) -> bool:
                     )
                     evaluation_status = "evaluated"
                 except ValueError as exc:
-                    # Optional quality metadata must not turn a successful research
-                    # synthesis into a failed task. Preserve the bounded error detail.
                     evaluation_status = "invalid_evaluation_input"
                     evaluation = {
                         "status": "invalid_input",
@@ -422,8 +404,6 @@ def execute_queued_research_task(task_id: str) -> bool:
                     }
             else:
                 evaluation_status = "structured_claims_present_but_no_draft"
-        # Quality and learning side effects are deferred until this executor
-        # successfully finalizes the task with its current execution token.
         learning_candidate = {"status": "not_created"}
         result = {"agent_id": agent_id, "brain_context_sha256": row["brain_context_sha256"],
                   "research_learning_candidate": learning_candidate,
@@ -433,11 +413,58 @@ def execute_queued_research_task(task_id: str) -> bool:
                   "research_quality_evaluation_status": evaluation_status,
                   "result_mode": "shared_core_synthesis" if synthesis.get("status") == "completed" else "provider_unavailable_or_not_configured",
                   "research_boundary": "supplied_data_only_no_live_market_fetch"}
-        status = "completed"
+        return "completed", result, evaluation, evaluation_status
     except Exception as exc:
         failure = classify_research_task_failure(exc)
-        result = {"error": "Research task failed safely.", **failure}
-        status = "failed"
+        return "failed", {"error": "Research task failed safely.", **failure}, None, "not_requested_or_missing_structured_claims"
+
+
+def execute_queued_research_task(task_id: str) -> bool:
+    """Execute one persisted queued task; safe to call from FastAPI BackgroundTasks."""
+    with _connect() as db:
+        row = db.execute("SELECT * FROM analytical_agent_tasks WHERE task_id=?", (task_id,)).fetchone()
+        if row is None or row["status"] != "queued":
+            return False
+        # Enforce per-agent concurrency for activated live research inside the
+        # same claim transaction: one RUNNING live task per agent at a time.
+        if row["task_type"] == "agent_live_research":
+            from .agent_live_runtime import MAX_CONCURRENT_PER_AGENT
+
+            active = db.execute(
+                """SELECT COUNT(*) FROM analytical_agent_tasks
+                   WHERE worker_id=? AND task_type='agent_live_research' AND status='running'
+                   AND task_id<>?""",
+                (row["worker_id"], task_id),
+            ).fetchone()[0]
+            if active >= MAX_CONCURRENT_PER_AGENT:
+                return False
+        # Claim atomically so duplicate dispatches cannot execute the same queued row.
+        now = datetime.now(timezone.utc).isoformat()
+        execution_token = str(uuid.uuid4())
+        claimed = db.execute(
+            "UPDATE analytical_agent_tasks SET status='running',updated_at=?,"
+            "execution_attempts=execution_attempts+1,execution_token=? "
+            "WHERE task_id=? AND status='queued'",
+            (now, execution_token, task_id),
+        )
+        if claimed.rowcount != 1:
+            return False
+        _record_event(db, task_id, row["worker_id"], "task_claimed",
+                      from_status="queued", to_status="running", occurred_at=now)
+        agent_id = row["worker_id"]
+    if row["task_type"] == "agent_live_research":
+        from . import agent_live_runtime
+
+        try:
+            status, result = agent_live_runtime.execute_live_research_row(row)
+        except Exception as exc:  # noqa: BLE001 - fail closed with structured diagnostics
+            status = "failed"
+            result = {"error": "Agent research task failed safely.",
+                      "error_type": type(exc).__name__, "detail": str(exc)[:300]}
+        evaluation = None
+        evaluation_status = "not_applicable_to_live_research"
+    else:
+        status, result, evaluation, evaluation_status = _execute_standard_research_body(row, agent_id)
     updated = datetime.now(timezone.utc).isoformat()
     with _connect() as db:
         # Fence completion by the exact claim token. If stale recovery requeued
@@ -457,6 +484,34 @@ def execute_queued_research_task(task_id: str) -> bool:
         _record_event(db, task_id, agent_id, "task_" + status,
                       from_status="running", to_status=status, occurred_at=updated,
                       detail={"error_type": result.get("error_type")} if status == "failed" else {})
+        if row["task_type"] == "agent_live_research":
+            from . import agent_live_runtime
+
+            agent_live_runtime._event(db, task_id, agent_id, "task_" + status,
+                                      {"error_type": result.get("error_type"),
+                                       "source_classification": (result.get("evidence_classifications") or {}).get("source_series")})
+            if status == "completed":
+                db.execute(
+                    """INSERT INTO agent_live_health
+                       (worker_id,status,checked_at,duration_ms,checks_json,last_task_id,error)
+                       VALUES (?,?,?,?,?,?,NULL)
+                       ON CONFLICT(worker_id) DO UPDATE SET
+                         status='READY', checked_at=excluded.checked_at,
+                         last_task_id=excluded.last_task_id, error=NULL""",
+                    (agent_id, "READY", updated, float(result.get("duration_ms") or 0.0),
+                     _json({"task_result": "completed", "source_classification": result.get("evidence_classifications", {}).get("source_series")}),
+                     task_id),
+                )
+            else:
+                attempts = db.execute(
+                    "SELECT execution_attempts FROM analytical_agent_tasks WHERE task_id=?", (task_id,)
+                ).fetchone()[0]
+                if attempts >= 2:
+                    db.execute(
+                        """INSERT OR IGNORE INTO agent_live_deadletter(task_id,worker_id,reason,moved_at)
+                           VALUES (?,?,?,?)""",
+                        (task_id, agent_id, str(result.get("error_type") or "task_failed")[:300], updated),
+                    )
     # Append optional learning memory only after ownership-fenced completion.
     # A worker whose token was replaced returned above and cannot reach here.
     if status == "completed" and evaluation is not None and evaluation.get("status") != "invalid_input":
@@ -1366,23 +1421,9 @@ def run_supervisor(
                 "cycles": cycles,
                 "dispatch_results": dispatch_results,
             }
-        # OPTIONAL daily research cycle, triggered from this EXISTING loop.
-        # No second daemon, scheduler or polling thread is created. A provider
-        # or Zulip failure inside the cycle is contained by the cycle itself.
-        if os.getenv("MARKET_MIND_DAILY_CYCLE_ENABLED", "true").strip().lower() in {
-            "1", "true", "yes", "on"
-        }:
-            try:
-                from .daily_intelligence import due_cycle
-
-                daily = due_cycle(publish_zulip=True)
-                if daily.get("status") in {"completed", "partial", "duplicate_suppressed"}:
-                    daily_cycle_results.append({
-                        "cycle_id": daily.get("cycle_id"),
-                        "status": daily.get("status"),
-                    })
-            except Exception:  # noqa: BLE001 - research dispatch must continue
-                pass
+        # Queue dispatch and heartbeat take priority. The optional daily
+        # research cycle runs in a bounded daemon worker so slow provider or
+        # Zulip calls can never stall heartbeats or task dispatch.
         try:
             result = dispatch_queued_research_tasks(
                 limit=batch_size, max_concurrency=max_concurrency,
@@ -1399,6 +1440,27 @@ def run_supervisor(
             })
         cycles += 1
         heartbeat("running", "DispatchError" if dispatch_results[-1].get("status") == "error" else None)
+        if os.getenv("MARKET_MIND_DAILY_CYCLE_ENABLED", "true").strip().lower() in {
+            "1", "true", "yes", "on"
+        }:
+            import threading
+
+            def _daily_cycle():
+                try:
+                    from .daily_intelligence import due_cycle
+
+                    daily = due_cycle(publish_zulip=True)
+                    if daily.get("status") in {"completed", "partial", "duplicate_suppressed"}:
+                        daily_cycle_results.append({
+                            "cycle_id": daily.get("cycle_id"),
+                            "status": daily.get("status"),
+                        })
+                except Exception as exc:  # noqa: BLE001 - research dispatch must continue
+                    logging.error("Daily cycle failed: %s", type(exc).__name__)
+
+            worker = threading.Thread(target=_daily_cycle, daemon=True, name="market-mind-daily-cycle")
+            worker.start()
+            worker.join(timeout=0.5)
         if max_cycles is not None and cycles >= max_cycles:
             break
         stop_event.wait(float(poll_interval_seconds))
@@ -1416,6 +1478,27 @@ def run_supervisor(
     }
 
 
+class _SafeJsonLogFormatter(logging.Formatter):
+    """Structured single-line JSON logs with bounded, secret-free fields."""
+
+    _REDACT = ("api_key", "token", "secret", "password", "authorization", "cookie")
+
+    def format(self, record: logging.LogRecord) -> str:
+        message = record.getMessage()
+        lower = message.lower()
+        for marker in self._REDACT:
+            if marker in lower:
+                message = "[redacted log message]"
+                break
+        payload = {
+            "ts": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
+            "level": record.levelname,
+            "service": "agent-supervisor",
+            "event": message[:300],
+        }
+        return json.dumps(payload, sort_keys=True, allow_nan=False)
+
+
 def _supervisor_main() -> None:
     """CLI entry point for the dedicated Compose supervisor service."""
     import argparse
@@ -1427,19 +1510,31 @@ def _supervisor_main() -> None:
     parser.add_argument("--poll-seconds", type=float, default=float(os.getenv("AGENT_SUPERVISOR_POLL_SECONDS", "2")))
     parser.add_argument("--batch-size", type=int, default=int(os.getenv("AGENT_SUPERVISOR_BATCH_SIZE", "50")))
     parser.add_argument("--max-concurrency", type=int, default=int(os.getenv("AGENT_SUPERVISOR_MAX_CONCURRENCY", "4")))
+    parser.add_argument("--health", action="store_true", help="Run a bounded health check and exit 0/1")
     args = parser.parse_args()
 
-    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+    if args.health:
+        from .agent_supervisor_health import main as health_main
+
+        raise SystemExit(health_main())
+
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(_SafeJsonLogFormatter())
+    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"), handlers=[handler], force=True)
     stop_event = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop_event.set())
     signal.signal(signal.SIGINT, lambda *_: stop_event.set())
     logging.info("Starting persistent SQLite research-task supervisor")
-    result = run_supervisor(
-        stop_event,
-        poll_interval_seconds=args.poll_seconds,
-        batch_size=args.batch_size,
-        max_concurrency=args.max_concurrency,
-    )
+    try:
+        result = run_supervisor(
+            stop_event,
+            poll_interval_seconds=args.poll_seconds,
+            batch_size=args.batch_size,
+            max_concurrency=args.max_concurrency,
+        )
+    except Exception as exc:  # noqa: BLE001 - fatal startup error reported as structured log
+        logging.error("Supervisor exited with error: %s", type(exc).__name__)
+        raise SystemExit(1)
     if result.get("status") == "recovery_failed":
         logging.error("Supervisor startup recovery failed: %s", result.get("error_type"))
         raise SystemExit(1)

@@ -1,0 +1,1210 @@
+{
+  "boundary": "staged_local_compose_acceptance_only_no_production_deployment",
+  "cohort": {
+    "cohort_size": 20,
+    "duration_seconds": 9.83,
+    "failed_agents": [
+      {
+        "error": "verified historical provider unavailable (QuantDataUnavailable: market_group must be one of us, india, forex, crypto)",
+        "worker_id": "worker_010"
+      }
+    ],
+    "failed_count": 1,
+    "ready_agent_ids": [
+      "worker_001",
+      "worker_002",
+      "worker_003",
+      "worker_004",
+      "worker_005",
+      "worker_006",
+      "worker_007",
+      "worker_008",
+      "worker_009",
+      "worker_011",
+      "worker_012",
+      "worker_013",
+      "worker_014",
+      "worker_015",
+      "worker_016",
+      "worker_017",
+      "worker_018",
+      "worker_019",
+      "worker_020"
+    ],
+    "ready_count": 19
+  },
+  "collaboration": [
+    {
+      "brief": "compare realized volatility across US equity, crypto and forex specialists",
+      "conflicts": [
+        {
+          "distinct_value_groups": 3,
+          "finding_key": "annualized_volatility",
+          "interpretation": "Different supplied values require analyst review; instruments, windows, units and methodologies may not be directly comparable.",
+          "topic": "specialist_research",
+          "unit": "decimal_daily_annualized",
+          "values": [
+            {
+              "agent_ids": [
+                "worker_001"
+              ],
+              "market_groups": [
+                "us"
+              ],
+              "message_count": 1,
+              "quality_labels": [
+                "unverified"
+              ],
+              "value": null
+            },
+            {
+              "agent_ids": [
+                "worker_009"
+              ],
+              "market_groups": [
+                "forex"
+              ],
+              "message_count": 1,
+              "quality_labels": [
+                "verified_by_importer"
+              ],
+              "value": 0.05211861023092885
+            },
+            {
+              "agent_ids": [
+                "worker_012"
+              ],
+              "market_groups": [
+                "crypto"
+              ],
+              "message_count": 1,
+              "quality_labels": [
+                "verified_by_importer"
+              ],
+              "value": 0.5787109264517073
+            }
+          ]
+        }
+      ],
+      "final_synthesis": {
+        "confirmed_observations": 2,
+        "conflicts_requiring_review": 1,
+        "finding": "Independent specialist outputs reconciled with originating provenance; consensus is not proof of correctness.",
+        "limitations": [
+          "The brief summarizes caller-supplied messages; it does not run independent AI agents.",
+          "Quality labels and source references are not independently authenticated.",
+          "Matching values do not establish causality, predictive power or statistical consensus.",
+          "Different values may reflect different instruments, units, windows, sessions or methods.",
+          "No live feeds, trading signals, broker connections or order execution are used.",
+          "Cross-agent agreement is descriptive only; it does not establish causality or predictive power."
+        ],
+        "unavailable_input_count": 1
+      },
+      "outputs": [
+        {
+          "agent_id": "worker_001",
+          "annualized_volatility": null,
+          "claimed": false,
+          "observation_count": null,
+          "provider": null,
+          "skills_used": [
+            "trader-scanner"
+          ],
+          "source_classification": "UNAVAILABLE",
+          "status": "completed",
+          "task_id": "8396d425-8d7b-4a85-bad2-444ac09a2b7d"
+        },
+        {
+          "agent_id": "worker_009",
+          "annualized_volatility": 0.05211861023092885,
+          "claimed": false,
+          "observation_count": 59,
+          "provider": "ecb-reference-rates",
+          "skills_used": [
+            "trader-news"
+          ],
+          "source_classification": "OBSERVED",
+          "status": "completed",
+          "task_id": "2a846363-70f1-4f90-b0a5-717fa2b6f666"
+        },
+        {
+          "agent_id": "worker_012",
+          "annualized_volatility": 0.5787109264517073,
+          "claimed": false,
+          "observation_count": 59,
+          "provider": "binance-public",
+          "skills_used": [
+            "trader-news",
+            "trader-scanner"
+          ],
+          "source_classification": "OBSERVED",
+          "status": "completed",
+          "task_id": "4d5e0394-3809-40b6-94d0-5c9018456f4d"
+        }
+      ],
+      "specialists": [
+        "worker_001",
+        "worker_012",
+        "worker_009"
+      ],
+      "unavailable_inputs": [
+        {
+          "agent_id": "worker_001",
+          "reason": "no verified historical instrument mapped for this department; caller-supplied returns required"
+        }
+      ],
+      "validation": {
+        "agent_id": "worker_019",
+        "evaluation_status": "evaluated",
+        "metrics": {
+          "claim_count": 2,
+          "claim_reference_coverage": 1.0,
+          "claims_with_known_source_refs": 2,
+          "claims_with_source_refs": 2,
+          "known_source_reference_coverage": 1.0,
+          "source_registry_count": 3,
+          "uncertainty_marker_count": 2,
+          "uncertainty_marker_coverage": 1.0,
+          "uncertainty_markers": [
+            "unknown",
+            "limitation"
+          ],
+          "unknown_source_id_count": 0
+        },
+        "status": "completed",
+        "task_id": "449d86c0-641b-418c-94f1-f86f28e279e6"
+      }
+    },
+    {
+      "brief": "conflicting cross-market volatility brief including commodities data gap",
+      "conflicts": [
+        {
+          "distinct_value_groups": 2,
+          "finding_key": "annualized_volatility",
+          "interpretation": "Different supplied values require analyst review; instruments, windows, units and methodologies may not be directly comparable.",
+          "topic": "specialist_research",
+          "unit": "decimal_daily_annualized",
+          "values": [
+            {
+              "agent_ids": [
+                "worker_005"
+              ],
+              "market_groups": [
+                "us"
+              ],
+              "message_count": 1,
+              "quality_labels": [
+                "verified_by_importer"
+              ],
+              "value": 0.25077785930490387
+            },
+            {
+              "agent_ids": [
+                "worker_010",
+                "worker_012"
+              ],
+              "market_groups": [
+                "us"
+              ],
+              "message_count": 2,
+              "quality_labels": [
+                "unverified"
+              ],
+              "value": null
+            }
+          ]
+        }
+      ],
+      "final_synthesis": {
+        "confirmed_observations": 1,
+        "conflicts_requiring_review": 1,
+        "finding": "Independent specialist outputs reconciled with originating provenance; consensus is not proof of correctness.",
+        "limitations": [
+          "The brief summarizes caller-supplied messages; it does not run independent AI agents.",
+          "Quality labels and source references are not independently authenticated.",
+          "Matching values do not establish causality, predictive power or statistical consensus.",
+          "Different values may reflect different instruments, units, windows, sessions or methods.",
+          "No live feeds, trading signals, broker connections or order execution are used.",
+          "Cross-agent agreement is descriptive only; it does not establish causality or predictive power."
+        ],
+        "unavailable_input_count": 2
+      },
+      "outputs": [
+        {
+          "agent_id": "worker_005",
+          "annualized_volatility": 0.25077785930490387,
+          "claimed": false,
+          "observation_count": 39,
+          "provider": "yahoo-us-equities",
+          "skills_used": [
+            "trader-timemachine"
+          ],
+          "source_classification": "OBSERVED",
+          "status": "completed",
+          "task_id": "bf3c0753-eb00-46d2-99df-d787b8bf1353"
+        },
+        {
+          "agent_id": "worker_010",
+          "annualized_volatility": null,
+          "claimed": false,
+          "observation_count": null,
+          "provider": null,
+          "skills_used": [
+            "trader-news"
+          ],
+          "source_classification": "UNAVAILABLE",
+          "status": "completed",
+          "task_id": "fa0864d8-4025-44db-b3d9-fb5ddd129db6"
+        },
+        {
+          "agent_id": "worker_012",
+          "annualized_volatility": null,
+          "claimed": false,
+          "observation_count": null,
+          "provider": null,
+          "skills_used": [
+            "trader-news",
+            "trader-scanner"
+          ],
+          "source_classification": "UNAVAILABLE",
+          "status": "completed",
+          "task_id": "45a670b4-11b7-48c4-9beb-e70598794083"
+        }
+      ],
+      "specialists": [
+        "worker_005",
+        "worker_012",
+        "worker_010"
+      ],
+      "unavailable_inputs": [
+        {
+          "agent_id": "worker_010",
+          "reason": "market_group 'us' outside commodities research scope"
+        },
+        {
+          "agent_id": "worker_012",
+          "reason": "market_group 'us' outside crypto_markets research scope"
+        }
+      ],
+      "validation": {
+        "agent_id": "worker_019",
+        "evaluation_status": "evaluated",
+        "metrics": {
+          "claim_count": 1,
+          "claim_reference_coverage": 1.0,
+          "claims_with_known_source_refs": 1,
+          "claims_with_source_refs": 1,
+          "known_source_reference_coverage": 1.0,
+          "source_registry_count": 3,
+          "uncertainty_marker_count": 2,
+          "uncertainty_marker_coverage": 1.0,
+          "uncertainty_markers": [
+            "unknown",
+            "limitation"
+          ],
+          "unknown_source_id_count": 0
+        },
+        "status": "completed",
+        "task_id": "c6b6d902-ba19-411e-af55-28c4fb6d93df"
+      }
+    },
+    {
+      "brief": "validation-focused multi-specialty evidence review",
+      "conflicts": [],
+      "final_synthesis": {
+        "confirmed_observations": 3,
+        "conflicts_requiring_review": 0,
+        "finding": "Independent specialist outputs reconciled with originating provenance; consensus is not proof of correctness.",
+        "limitations": [
+          "The brief summarizes caller-supplied messages; it does not run independent AI agents.",
+          "Quality labels and source references are not independently authenticated.",
+          "Matching values do not establish causality, predictive power or statistical consensus.",
+          "Different values may reflect different instruments, units, windows, sessions or methods.",
+          "No live feeds, trading signals, broker connections or order execution are used.",
+          "Cross-agent agreement is descriptive only; it does not establish causality or predictive power."
+        ],
+        "unavailable_input_count": 0
+      },
+      "outputs": [
+        {
+          "agent_id": "worker_016",
+          "annualized_volatility": 0.25077785930490387,
+          "claimed": false,
+          "observation_count": 39,
+          "provider": "yahoo-us-equities",
+          "skills_used": [
+            "trader-risk",
+            "rea-ci-tests-audit"
+          ],
+          "source_classification": "OBSERVED",
+          "status": "completed",
+          "task_id": "fcf841f3-c85a-42cd-8212-9d348584941e"
+        },
+        {
+          "agent_id": "worker_017",
+          "annualized_volatility": 0.25077785930490387,
+          "claimed": false,
+          "observation_count": 39,
+          "provider": "yahoo-us-equities",
+          "skills_used": [
+            "trader-risk",
+            "trader-budget"
+          ],
+          "source_classification": "OBSERVED",
+          "status": "completed",
+          "task_id": "95bda8ab-7028-40f5-b3db-0a806bf6c9c7"
+        },
+        {
+          "agent_id": "worker_018",
+          "annualized_volatility": 0.25077785930490387,
+          "claimed": false,
+          "observation_count": 39,
+          "provider": "yahoo-us-equities",
+          "skills_used": [
+            "trader-scanner",
+            "trader-timemachine"
+          ],
+          "source_classification": "OBSERVED",
+          "status": "completed",
+          "task_id": "5bce4a73-6612-4e28-a126-1d4d91a57fb6"
+        }
+      ],
+      "specialists": [
+        "worker_016",
+        "worker_017",
+        "worker_018"
+      ],
+      "unavailable_inputs": [],
+      "validation": {
+        "agent_id": "worker_019",
+        "evaluation_status": "evaluated",
+        "metrics": {
+          "claim_count": 2,
+          "claim_reference_coverage": 1.0,
+          "claims_with_known_source_refs": 2,
+          "claims_with_source_refs": 2,
+          "known_source_reference_coverage": 1.0,
+          "source_registry_count": 3,
+          "uncertainty_marker_count": 2,
+          "uncertainty_marker_coverage": 1.0,
+          "uncertainty_markers": [
+            "unknown",
+            "limitation"
+          ],
+          "unknown_source_id_count": 0
+        },
+        "status": "completed",
+        "task_id": "b3676fb9-30a9-4ee6-bf3b-ae61d2191c02"
+      }
+    }
+  ],
+  "deploy_check": "MARKET-MIND-AI deployment verification\nPASS  Docker Compose plugin available\nPASS  Compose configuration valid\nPASS  Backend readiness endpoint\nPASS  Frontend responds\nPASS  Backend has no host-published ports\nPASS  Frontend binds only to loopback\nPASS  Agent supervisor process is running\nPASS  Agent supervisor heartbeat healthy\nPASS  Persistent SQLite database integrity\nResult: 9 passed, 0 failed\nDeployment checks passed. This does not verify reviewer credentials or a workflow import.",
+  "lead_tasks": [
+    {
+      "agent_id": "worker_001",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-scanner": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-scanner"
+      ],
+      "skills_loaded": [
+        "trader-scanner"
+      ],
+      "skills_used": [
+        "trader-scanner"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "3946ee1b-11f8-40fa-8194-b264672a0369"
+    },
+    {
+      "agent_id": "worker_002",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-scanner": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-scanner"
+      ],
+      "skills_loaded": [
+        "trader-scanner"
+      ],
+      "skills_used": [
+        "trader-scanner"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "bfe9ff50-6daa-492c-8ca2-bde5ac23e6bb"
+    },
+    {
+      "agent_id": "worker_003",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-scanner": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-scanner"
+      ],
+      "skills_loaded": [
+        "trader-scanner"
+      ],
+      "skills_used": [
+        "trader-scanner"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "9669a856-c144-4e93-b8bf-70c88cbcdded"
+    },
+    {
+      "agent_id": "worker_004",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-risk": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-timemachine": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-risk",
+        "trader-timemachine"
+      ],
+      "skills_loaded": [
+        "trader-risk",
+        "trader-timemachine"
+      ],
+      "skills_used": [
+        "trader-risk",
+        "trader-timemachine"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "d00bb1f1-cc32-42cc-8645-3653a71d92f7"
+    },
+    {
+      "agent_id": "worker_005",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-timemachine": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-timemachine"
+      ],
+      "skills_loaded": [
+        "trader-timemachine"
+      ],
+      "skills_used": [
+        "trader-timemachine"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "aa14cd1f-5565-47b3-858a-0b20629fbd74"
+    },
+    {
+      "agent_id": "worker_006",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-analyst": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-news": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-analyst",
+        "trader-news"
+      ],
+      "skills_loaded": [
+        "trader-analyst",
+        "trader-news"
+      ],
+      "skills_used": [
+        "trader-analyst",
+        "trader-news"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "f220dafc-9160-4aea-87cd-6bbc9b1f97c5"
+    },
+    {
+      "agent_id": "worker_007",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-analyst": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-analyst"
+      ],
+      "skills_loaded": [
+        "trader-analyst"
+      ],
+      "skills_used": [
+        "trader-analyst"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "00cfbdeb-2600-468f-9a79-f0a9ddc1a671"
+    },
+    {
+      "agent_id": "worker_008",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-analyst": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-news": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "skills_loaded": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "skills_used": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "eee14ac6-e02b-4ec7-9be6-a1f29c47c62b"
+    },
+    {
+      "agent_id": "worker_009",
+      "error": null,
+      "observation_count": 59,
+      "provider": "ecb-reference-rates",
+      "skill_validation": {
+        "trader-news": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-news"
+      ],
+      "skills_loaded": [
+        "trader-news"
+      ],
+      "skills_used": [
+        "trader-news"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "dea52c7a-0b87-40ad-b059-e06a6a7c00dd"
+    },
+    {
+      "agent_id": "worker_011",
+      "error": null,
+      "observation_count": null,
+      "provider": null,
+      "skill_validation": {
+        "trader-analyst": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-news": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "skills_loaded": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "skills_used": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "source": "UNAVAILABLE",
+      "status": "completed",
+      "task_id": "8d8023af-d89e-4532-acd4-37e61affe418"
+    },
+    {
+      "agent_id": "worker_012",
+      "error": null,
+      "observation_count": 59,
+      "provider": "binance-public",
+      "skill_validation": {
+        "trader-news": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-scanner": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-news",
+        "trader-scanner"
+      ],
+      "skills_loaded": [
+        "trader-news",
+        "trader-scanner"
+      ],
+      "skills_used": [
+        "trader-news",
+        "trader-scanner"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "5b1cd9bd-b64c-469b-adb7-7cb6585560bd"
+    },
+    {
+      "agent_id": "worker_013",
+      "error": null,
+      "observation_count": null,
+      "provider": null,
+      "skill_validation": {
+        "trader-news": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-news"
+      ],
+      "skills_loaded": [
+        "trader-news"
+      ],
+      "skills_used": [
+        "trader-news"
+      ],
+      "source": "UNAVAILABLE",
+      "status": "completed",
+      "task_id": "d30572d7-f8cf-4cbe-a9ca-cfebf122c7c2"
+    },
+    {
+      "agent_id": "worker_014",
+      "error": null,
+      "observation_count": null,
+      "provider": null,
+      "skill_validation": {
+        "trader-analyst": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-news": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "skills_loaded": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "skills_used": [
+        "trader-news",
+        "trader-analyst"
+      ],
+      "source": "UNAVAILABLE",
+      "status": "completed",
+      "task_id": "77ca2ac3-4a8b-4c66-85b9-0047720eef6f"
+    },
+    {
+      "agent_id": "worker_015",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-budget": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-risk": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-risk",
+        "trader-budget"
+      ],
+      "skills_loaded": [
+        "trader-risk",
+        "trader-budget"
+      ],
+      "skills_used": [
+        "trader-risk",
+        "trader-budget"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "b250303d-16df-4467-8a5a-7e8f2f891060"
+    },
+    {
+      "agent_id": "worker_016",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "rea-ci-tests-audit": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-risk": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-risk",
+        "rea-ci-tests-audit"
+      ],
+      "skills_loaded": [
+        "trader-risk",
+        "rea-ci-tests-audit"
+      ],
+      "skills_used": [
+        "trader-risk",
+        "rea-ci-tests-audit"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "bef3b691-bcdb-4740-9572-ba866c2648eb"
+    },
+    {
+      "agent_id": "worker_017",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-budget": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-risk": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-risk",
+        "trader-budget"
+      ],
+      "skills_loaded": [
+        "trader-risk",
+        "trader-budget"
+      ],
+      "skills_used": [
+        "trader-risk",
+        "trader-budget"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "b117f13e-cfff-4073-a816-adde8ad18f0b"
+    },
+    {
+      "agent_id": "worker_018",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-scanner": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-timemachine": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-scanner",
+        "trader-timemachine"
+      ],
+      "skills_loaded": [
+        "trader-scanner",
+        "trader-timemachine"
+      ],
+      "skills_used": [
+        "trader-scanner",
+        "trader-timemachine"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "fa36f438-0e8d-4afa-a865-c4a1fde57849"
+    },
+    {
+      "agent_id": "worker_019",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-risk": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-timemachine": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-timemachine",
+        "trader-risk"
+      ],
+      "skills_loaded": [
+        "trader-timemachine",
+        "trader-risk"
+      ],
+      "skills_used": [
+        "trader-timemachine",
+        "trader-risk"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "2a609120-99c3-465e-bde1-d51efd86a8a9"
+    },
+    {
+      "agent_id": "worker_020",
+      "error": null,
+      "observation_count": 39,
+      "provider": "yahoo-us-equities",
+      "skill_validation": {
+        "trader-news": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        },
+        "trader-timemachine": {
+          "checks": {
+            "allowlisted": true,
+            "content_non_empty": true,
+            "metadata_present": true,
+            "no_broker_execution": true,
+            "no_prohibited_tools": true
+          },
+          "status": "PASSED"
+        }
+      },
+      "skills_assigned": [
+        "trader-timemachine",
+        "trader-news"
+      ],
+      "skills_loaded": [
+        "trader-timemachine",
+        "trader-news"
+      ],
+      "skills_used": [
+        "trader-timemachine",
+        "trader-news"
+      ],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "53affdf0-18b2-4010-9173-a831ef62de2e"
+    }
+  ],
+  "next_specialists": [
+    {
+      "agent_id": "worker_021",
+      "health": "READY",
+      "provider": "yahoo-us-equities",
+      "skills_used": [
+        "trader-scanner"
+      ],
+      "status": "completed",
+      "task_id": "532f1950-4e15-4081-b59f-d36c1ebbc7e1"
+    },
+    {
+      "agent_id": "worker_041",
+      "health": "READY",
+      "provider": "yahoo-us-equities",
+      "skills_used": [
+        "trader-scanner"
+      ],
+      "status": "completed",
+      "task_id": "04efd80e-f9a9-4ff7-b2b1-c0ec0d1dc06b"
+    },
+    {
+      "agent_id": "worker_061",
+      "health": "READY",
+      "provider": "yahoo-us-equities",
+      "skills_used": [
+        "trader-scanner"
+      ],
+      "status": "completed",
+      "task_id": "6377638f-86e4-4c6e-b3ca-b5a1d1668c0a"
+    },
+    {
+      "agent_id": "worker_081",
+      "health": "READY",
+      "provider": "yahoo-us-equities",
+      "skills_used": [
+        "trader-scanner"
+      ],
+      "status": "completed",
+      "task_id": "2bf8cf7a-972d-42f4-8d95-54ab2f3c133d"
+    }
+  ],
+  "reliability": {
+    "concurrent_completed": 3,
+    "duplicate_same_id": true,
+    "duplicate_suppressed": true,
+    "skill_rows": 100,
+    "stale_recovery": {
+      "attempts": 2,
+      "requeued_workers": [],
+      "task_status": "completed"
+    },
+    "telemetry_summary": {
+      "COMPLETED": 0,
+      "FAILED": 0,
+      "QUEUED": 0,
+      "READY": 24,
+      "REGISTERED": 526,
+      "RUNNING": 0
+    },
+    "unauthorized_tool": "tool 'scenario_simulation' is not permitted for department technical_analysis"
+  },
+  "supervisor_after_restart": {
+    "boundary": "research_only_no_broker_no_order_execution",
+    "heartbeat_age_seconds": 1.21,
+    "max_concurrency": 4,
+    "poll_interval_seconds": 2.0,
+    "process_alive": true,
+    "queue_storage": "shared_sqlite_database",
+    "sqlite_quick_check": "ok",
+    "status": "healthy",
+    "status_counts": {
+      "cancelled": 0,
+      "completed": 71,
+      "failed": 0,
+      "queued": 0,
+      "running": 0
+    },
+    "supervisor_health": "healthy"
+  }
+}

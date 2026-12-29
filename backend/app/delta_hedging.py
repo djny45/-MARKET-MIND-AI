@@ -30,6 +30,27 @@ from typing import Any, Iterable, Sequence
 EPS = 1e-12
 
 
+def _finite_number(name: str, value: Any) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"{name} must be finite")
+    return float(value)
+
+
+def _validate_costs(fee_bps: Any, slippage_bps: Any) -> None:
+    for name, value in (("fee_bps", fee_bps), ("slippage_bps", slippage_bps)):
+        _finite_number(name, value)
+        if not 0 <= value <= 10_000:
+            raise ValueError(f"{name} must be between 0 and 10000")
+
+
+def _validate_simulation_inputs(*, paths: Any, seed: Any, fee_bps: Any, slippage_bps: Any) -> None:
+    if isinstance(paths, bool) or not isinstance(paths, int) or not 1 <= paths <= 2000:
+        raise ValueError("paths must be an integer between 1 and 2000")
+    if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < 2**32:
+        raise ValueError("seed must be an integer between 0 and 2**32-1")
+    _validate_costs(fee_bps, slippage_bps)
+
+
 # ---------------------------------------------------------------------------
 # Black-Scholes (single implementation, reused everywhere)
 # ---------------------------------------------------------------------------
@@ -62,8 +83,16 @@ def bs_greeks(
     dividend_yield: float = 0.0,
 ) -> OptionGreeks:
     """Black-Scholes price and Greeks. Rejects non-positive S/K/T or vol <= 0."""
+    for name, value in (("spot", spot), ("strike", strike), ("years", years),
+                        ("rate", rate), ("volatility", volatility),
+                        ("dividend_yield", dividend_yield)):
+        _finite_number(name, value)
     if spot <= 0 or strike <= 0 or years <= 0 or volatility <= 0:
         raise ValueError("spot, strike, time-to-expiry and volatility must be positive")
+    if spot > 1e15 or strike > 1e15 or years > 100 or volatility > 100:
+        raise ValueError("spot/strike/years/volatility out of supported range")
+    if not -2 <= rate <= 2 or not -2 <= dividend_yield <= 2:
+        raise ValueError("rate and dividend_yield must be within [-2, 2]")
     if years < EPS:
         raise ValueError("time-to-expiry too small for Black-Scholes")
     sq_t = math.sqrt(years)
@@ -94,7 +123,10 @@ def bs_greeks(
         rho = -strike * years * df_r * _norm_cdf(-d2)
     gamma = df_q * pdf / (spot * volatility * sq_t)
     vega = spot * df_q * pdf * sq_t
-    return OptionGreeks(price=price, delta=delta, gamma=gamma, theta=theta, vega=vega, rho=rho)
+    greeks = OptionGreeks(price=price, delta=delta, gamma=gamma, theta=theta, vega=vega, rho=rho)
+    if not all(math.isfinite(v) for v in (price, delta, gamma, theta, vega, rho)):
+        raise ValueError("Black-Scholes Greeks overflowed to non-finite values for supplied parameters")
+    return greeks
 
 
 def _signed(position: int, value: float) -> float:
@@ -127,6 +159,16 @@ def gamma_theta_pnl(
     """
     if len(intervals) != len(interval_labels):
         raise ValueError("intervals and interval_labels must be same length")
+    _finite_number("realised_vol", realised_vol)
+    if realised_vol < 0:
+        raise ValueError("realised_vol must be non-negative")
+    _finite_number("contract_count", contract_count)
+    if contract_count <= 0:
+        raise ValueError("contract_count must be positive")
+    for dt in intervals:
+        _finite_number("interval", dt)
+        if dt <= 0:
+            raise ValueError("intervals must be positive")
     greeks = bs_greeks(spot, strike, years, rate, implied_vol)
     rows: list[dict[str, Any]] = []
     cumulative = 0.0
@@ -199,6 +241,15 @@ def breakeven_volatility(
     after discrete hedging, changing Greeks or transaction costs; costs are
     modelled as a per-interval hedge notional drag.
     """
+    _validate_costs(fee_bps, slippage_bps)
+    if realised_vol is not None:
+        _finite_number("realised_vol", realised_vol)
+        if realised_vol < 0:
+            raise ValueError("realised_vol must be non-negative")
+    for dt in hedge_intervals:
+        _finite_number("hedge_interval", dt)
+        if dt <= 0:
+            raise ValueError("hedge_intervals must be positive")
     greeks = bs_greeks(spot, strike, years, rate, implied_vol)
     signed_gamma = _signed(position, greeks.gamma)
     cost_bps = fee_bps + slippage_bps
@@ -440,6 +491,10 @@ def discrete_hedging_simulation(
     frequencies: Sequence[str] = ("daily", "hourly", "30min", "15min", "event_driven"),
 ) -> dict[str, Any]:
     """Compare hedge frequencies under discrete hedging with costs."""
+    _validate_simulation_inputs(paths=paths, seed=seed, fee_bps=fee_bps, slippage_bps=slippage_bps)
+    _finite_number("realised_vol", realised_vol)
+    if realised_vol < 0:
+        raise ValueError("realised_vol must be non-negative")
     steps_per_day = {"daily": 1, "hourly": 6, "30min": 12, "15min": 24, "event_driven": 1}
     steps_per_year = 252
     results = []
@@ -572,6 +627,11 @@ def hedged_pnl_distribution(
     gamma_scale: float = 1.0,
 ) -> dict[str, Any]:
     """Monte Carlo hedged P&L distribution with VaR/ES and moments."""
+    _validate_simulation_inputs(paths=paths, seed=seed, fee_bps=fee_bps, slippage_bps=slippage_bps)
+    _finite_number("realised_vol", realised_vol)
+    _finite_number("gamma_scale", gamma_scale)
+    if realised_vol < 0 or gamma_scale <= 0:
+        raise ValueError("realised_vol must be non-negative and gamma_scale positive")
     steps_per_day = {"daily": 1, "hourly": 6, "30min": 12, "15min": 24, "event_driven": 1}
     factor = steps_per_day.get(frequency, 1)
     steps = max(1, int(round(252 * years * factor)))
@@ -676,6 +736,10 @@ def verify_simulation_identity(
     frequency: str = "daily",
 ) -> dict[str, Any]:
     """Path-by-path simulated P&L vs the gamma-theta sum approximation."""
+    _validate_simulation_inputs(paths=paths, seed=seed, fee_bps=fee_bps, slippage_bps=slippage_bps)
+    _finite_number("realised_vol", realised_vol)
+    if realised_vol < 0:
+        raise ValueError("realised_vol must be non-negative")
     steps_per_day = {"daily": 1, "hourly": 6, "30min": 12, "15min": 24, "event_driven": 1}
     factor = steps_per_day.get(frequency, 1)
     steps = max(1, int(round(252 * years * factor)))

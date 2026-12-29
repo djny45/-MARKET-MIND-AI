@@ -12,7 +12,7 @@ import os
 from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
 from . import market_store
@@ -94,18 +94,18 @@ def market_history_tejhq(
 @router.get("/api/quant/delta-hedging")
 def delta_hedging_research(
     concept: str = "gamma_theta",
-    spot: float = 100.0,
-    strike: float = 100.0,
-    years: float = 0.25,
-    rate: float = 0.05,
-    implied_vol: float = 0.25,
-    realised_vol: float | None = None,
-    position: int = 1,
+    spot: float = Query(default=100.0, gt=0, le=1e15),
+    strike: float = Query(default=100.0, gt=0, le=1e15),
+    years: float = Query(default=0.25, gt=0, le=100),
+    rate: float = Query(default=0.05, ge=-2, le=2),
+    implied_vol: float = Query(default=0.25, gt=0, le=100),
+    realised_vol: float | None = Query(default=None, ge=0, le=100),
+    position: int = Query(default=1, ge=-1, le=1),
     is_call: bool = True,
-    fee_bps: float = 2.0,
-    slippage_bps: float = 1.0,
-    paths: int = 200,
-    seed: int = 7,
+    fee_bps: float = Query(default=2.0, ge=0, le=10_000),
+    slippage_bps: float = Query(default=1.0, ge=0, le=10_000),
+    paths: int = Query(default=200, ge=1, le=2000),
+    seed: int = Query(default=7, ge=0, lt=2**32),
     frequency: str = "daily",
 ):
     """Research-only delta-hedging calculations (never orders or execution)."""

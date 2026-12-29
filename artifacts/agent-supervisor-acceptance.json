@@ -1,0 +1,204 @@
+{
+  "boundary": "staged_local_compose_acceptance_only_no_production_deployment",
+  "branch": "feat/quant-research-source-orchestration",
+  "cohort_activation": {
+    "cohort_size": 20,
+    "duration_seconds": 9.94,
+    "failed_agents": [
+      {
+        "error": "verified historical provider unavailable (QuantDataUnavailable: market_group must be one of us, india, forex, crypto)",
+        "worker_id": "worker_010"
+      }
+    ],
+    "failed_count": 1,
+    "ready_agent_ids": [
+      "worker_001",
+      "worker_002",
+      "worker_003",
+      "worker_004",
+      "worker_005",
+      "worker_006",
+      "worker_007",
+      "worker_008",
+      "worker_009",
+      "worker_011",
+      "worker_012",
+      "worker_013",
+      "worker_014",
+      "worker_015",
+      "worker_016",
+      "worker_017",
+      "worker_018",
+      "worker_019",
+      "worker_020"
+    ],
+    "ready_count": 19
+  },
+  "compose_ps": [
+    {
+      "Command": "\"python -m app.analy\u2026\"",
+      "CreatedAt": "2026-12-27 08:59:53 +0000 UTC",
+      "Engine": "",
+      "ExitCode": 0,
+      "Health": "healthy",
+      "ID": "47a700203ebd",
+      "Image": "capcal-agent-supervisor",
+      "Labels": "com.docker.compose.depends_on=backend:service_healthy:false,com.docker.compose.oneoff=False,com.docker.compose.project.working_dir=/tmp/opencode/capcal,com.docker.compose.replace=agent-supervisor-1,com.docker.compose.config-hash=d46a729bfaf4b34e094ca69e16ac26b6d4544063785d4e4c75d8872f32cdc89b,com.docker.compose.container-number=1,com.docker.compose.image=sha256:0d734fbbae880fef0e8b328453db9741763282bc1f051e73be3c34683b55785c,com.docker.compose.project=capcal,com.docker.compose.project.config_files=/tmp/opencode/capcal/docker-compose.yml,com.docker.compose.service=agent-supervisor,com.docker.compose.version=5.8.1",
+      "LocalVolumes": "1",
+      "Mounts": "capcal_market_\u2026",
+      "Name": "capcal-agent-supervisor-1",
+      "Names": "capcal-agent-supervisor-1",
+      "Networks": "capcal_default",
+      "Ports": "8000/tcp",
+      "Project": "capcal",
+      "Publishers": [
+        {
+          "Protocol": "tcp",
+          "PublishedPort": 0,
+          "TargetPort": 8000,
+          "URL": ""
+        }
+      ],
+      "RunningFor": "2 minutes ago",
+      "Service": "agent-supervisor",
+      "Size": "0B",
+      "State": "running",
+      "Status": "Up 21 seconds (healthy)"
+    },
+    {
+      "Command": "\"uvicorn app.main:ap\u2026\"",
+      "CreatedAt": "2026-12-27 08:59:47 +0000 UTC",
+      "Engine": "",
+      "ExitCode": 0,
+      "Health": "healthy",
+      "ID": "cc64ad5f416c",
+      "Image": "capcal-backend",
+      "Labels": "com.docker.compose.image=sha256:6bfa0943708fd8183ce6f3815ed8d36bbdbb1ae7ddfb36bd90a8b004d91b312e,com.docker.compose.project.config_files=/tmp/opencode/capcal/docker-compose.yml,com.docker.compose.version=5.8.1,com.docker.compose.config-hash=86b4d14e537a510627ed3a65cd31d54be10b15f1570c3c5a3c97dda0424b8148,com.docker.compose.container-number=1,com.docker.compose.depends_on=,com.docker.compose.oneoff=False,com.docker.compose.project=capcal,com.docker.compose.project.working_dir=/tmp/opencode/capcal,com.docker.compose.replace=backend-1,com.docker.compose.service=backend",
+      "LocalVolumes": "1",
+      "Mounts": "capcal_market_\u2026",
+      "Name": "capcal-backend-1",
+      "Names": "capcal-backend-1",
+      "Networks": "capcal_default",
+      "Ports": "8000/tcp",
+      "Project": "capcal",
+      "Publishers": [
+        {
+          "Protocol": "tcp",
+          "PublishedPort": 0,
+          "TargetPort": 8000,
+          "URL": ""
+        }
+      ],
+      "RunningFor": "2 minutes ago",
+      "Service": "backend",
+      "Size": "0B",
+      "State": "running",
+      "Status": "Up 2 minutes (healthy)"
+    },
+    {
+      "Command": "\"/docker-entrypoint.\u2026\"",
+      "CreatedAt": "2026-12-27 08:57:09 +0000 UTC",
+      "Engine": "",
+      "ExitCode": 0,
+      "Health": "healthy",
+      "ID": "03c86542ea5a",
+      "Image": "sha256:acd6607b5b0d4bd0843eed43ad9cf43cc8d1fa60080ade0282a83cdcdea1a791",
+      "Labels": "org.opencontainers.image.title=docker-nginx-unprivileged,com.docker.compose.config-hash=e0b9ee7c5a0ad73f328dde47a28b852810e1a5f18e1aac72580945b65053db54,com.docker.compose.project=capcal,com.docker.compose.project.working_dir=/tmp/opencode/capcal,com.docker.compose.service=frontend,org.opencontainers.image.version=1.31.7-alpine-slim,org.opencontainers.image.description=Unprivileged NGINX Dockerfiles,org.opencontainers.image.revision=bb7393196554e11f7ba95452856d8b5faff217bf,org.opencontainers.image.source=https://github.com/nginx/docker-nginx-unprivileged,org.opencontainers.image.url=https://github.com/nginx/docker-nginx-unprivileged,com.docker.compose.container-number=1,com.docker.compose.image=sha256:37887664e9c256eff1ef88509e3030ae2df8a488cbb066d82d9f959601f10fb5,com.docker.compose.oneoff=False,com.docker.compose.project.config_files=/tmp/opencode/capcal/docker-compose.yml,com.docker.compose.version=5.8.1,maintainer=NGINX Docker Maintainers <docker-maint@nginx.com>,org.opencontainers.image.created=2026-10-19T00:37:27.333Z,org.opencontainers.image.licenses=Apache-2.0,com.docker.compose.depends_on=backend:service_healthy:false",
+      "LocalVolumes": "0",
+      "Mounts": "",
+      "Name": "capcal-frontend-1",
+      "Names": "capcal-frontend-1",
+      "Networks": "capcal_default",
+      "Ports": "127.0.0.1:8080->8080/tcp",
+      "Project": "capcal",
+      "Publishers": [
+        {
+          "Protocol": "tcp",
+          "PublishedPort": 8080,
+          "TargetPort": 8080,
+          "URL": "127.0.0.1"
+        }
+      ],
+      "RunningFor": "4 minutes ago",
+      "Service": "frontend",
+      "Size": "0B",
+      "State": "running",
+      "Status": "Up 4 minutes (healthy)"
+    }
+  ],
+  "compose_services": [
+    "backend",
+    "agent-supervisor",
+    "frontend"
+  ],
+  "deploy_check": "MARKET-MIND-AI deployment verification\nPASS  Docker Compose plugin available\nPASS  Compose configuration valid\nPASS  Backend readiness endpoint\nPASS  Frontend responds\nPASS  Backend has no host-published ports\nPASS  Frontend binds only to loopback\nPASS  Agent supervisor process is running\nPASS  Agent supervisor heartbeat healthy\nPASS  Persistent SQLite database integrity\nResult: 9 passed, 0 failed\nDeployment checks passed. This does not verify reviewer credentials or a workflow import.",
+  "evidence_type": "agent_supervisor_staged_acceptance",
+  "recovery_and_failure": {
+    "commodities_unavailable": {
+      "reason": "verified historical provider unavailable (QuantDataUnavailable: market_group must be one of us, india, forex, crypto)",
+      "source": "UNAVAILABLE",
+      "status": "completed",
+      "task_id": "09c21a5b-ed64-4783-95e7-60a79c7f0cbc"
+    },
+    "interrupted_recovery": {
+      "attempts": 2,
+      "events": [
+        "task_completed"
+      ],
+      "status": "completed",
+      "task_id": "interrupted-recovery-2"
+    },
+    "supervisor_health": {
+      "boundary": "research_only_no_broker_no_order_execution",
+      "heartbeat_age_seconds": 0.15,
+      "max_concurrency": 4,
+      "poll_interval_seconds": 2.0,
+      "process_alive": true,
+      "queue_storage": "shared_sqlite_database",
+      "sqlite_quick_check": "ok",
+      "status": "healthy",
+      "status_counts": {
+        "cancelled": 0,
+        "completed": 50,
+        "failed": 1,
+        "queued": 0,
+        "running": 0
+      },
+      "supervisor_health": "healthy"
+    }
+  },
+  "supervisor_executed_tasks": [
+    {
+      "agent_id": "worker_001",
+      "provider": "yahoo-us-equities",
+      "skills": [],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "24abb1a8-10cd-44e4-8e81-aa80a4e6cde3"
+    },
+    {
+      "agent_id": "worker_012",
+      "provider": "binance-public",
+      "skills": [],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "e8deeac9-d01d-4b04-8baa-b8a4e135b4b2"
+    },
+    {
+      "agent_id": "worker_009",
+      "provider": "ecb-reference-rates",
+      "skills": [],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "f4840c18-899d-4de8-84aa-7c5dedf6517f"
+    },
+    {
+      "agent_id": "worker_002",
+      "provider": "yahoo-india-nse-bse",
+      "skills": [],
+      "source": "OBSERVED",
+      "status": "completed",
+      "task_id": "d560c084-6c23-4236-ad7c-5bc67f87a25c"
+    }
+  ]
+}

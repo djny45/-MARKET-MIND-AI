@@ -47,6 +47,20 @@ def hourly_chart_payload(start: datetime, count: int, *, omit_indices=(), duplic
 
 
 class YahooFinanceAdapterTests(unittest.IsolatedAsyncioTestCase):
+    async def test_malformed_rows_are_skipped_not_fatal(self):
+        payload = chart_payload()
+        result = payload["chart"]["result"][0]
+        result["timestamp"] = ["abc", 1767312000, 1e30, True]
+        quote = result["indicators"]["quote"][0]
+        for key in ("open", "high", "low", "close", "volume"):
+            quote[key] = [100.0, 101.0, 102.0, True]
+        quote["close"][3] = True
+        adapter = YahooFinanceAdapter()
+        with patch.object(adapter, "_fetch_chart", return_value=payload):
+            batch = await adapter.get_bars("aapl", "1d", 10)
+        self.assertEqual(len(batch.bars), 1)
+        self.assertEqual(batch.bars[0].close, 101.0)
+
     async def test_maps_chart_response_to_normalized_historical_batch(self):
         adapter = YahooFinanceAdapter()
         with patch.object(adapter, "_fetch_chart", return_value=chart_payload()):

@@ -1109,9 +1109,21 @@ from .registry_routes import router as registry_router
 
 app.include_router(registry_router)
 
+from .quant_research_routes import router as quant_research_router
+
+app.include_router(quant_research_router)
+
+from .scenario_routes import router as scenario_router
+
+app.include_router(scenario_router)
+
 from .catalog_routes import router as catalog_router
 
 app.include_router(catalog_router)
+
+from .agent_live_routes import router as agent_live_router
+
+app.include_router(agent_live_router)
 
 
 # ---- Exchange intelligence (extends the existing provider registry) -------
@@ -1656,11 +1668,23 @@ def get_worker_improvement_proposals(worker_id: str, limit: int = 50):
 @app.post("/api/workers/{worker_id}/improvement-proposals/{proposal_memory_id}/review")
 def review_worker_improvement_proposal(
  worker_id: str, proposal_memory_id: str, request: ImprovementProposalReviewRequest,
+ authorization: Any = Depends(require_user_role("operator")),
 ):
- """Record a staging-only human review; never changes code or deploys."""
+ """Record a staging-only human review; never changes code or deploys.
+
+ Authenticated mode binds the audit label to the operator principal. Local
+ development is explicitly marked unverified; request-body reviewer labels
+ are never trusted.
+ """
  try:
+  if user_auth.enabled():
+   reviewer = authorization.get("username") if isinstance(authorization, dict) else None
+   if not isinstance(reviewer, str) or not reviewer.strip():
+    raise HTTPException(status_code=403, detail="Authenticated reviewer identity is unavailable.")
+  else:
+   reviewer = "local-development-unverified"
   return review_improvement_proposal(
-   worker_id, proposal_memory_id, request.decision, request.reviewer, request.rationale,
+   worker_id, proposal_memory_id, request.decision, reviewer, request.rationale,
   )
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -1762,12 +1786,21 @@ def get_worker_learning_candidates(worker_id: str, limit: int = 50):
 def review_worker_learning_candidate(worker_id: str, memory_id: str, request: WorkerMemoryCandidateReviewRequest, authorization: Any = Depends(require_user_role("operator"))):
  """Append an operator review event for a metrics-only research learning candidate.
 
+ When per-user authentication is enabled, the audit reviewer is derived from the
+ authenticated operator principal; the request-body label is never trusted.
+ Local development without user authentication is explicitly marked unverified.
  This labels a candidate for human/operator workflow only; it does not train a model,
  alter strategy, or automatically inject approved content into agent instructions.
  """
  try:
+  if user_auth.enabled():
+   reviewer = authorization.get("username") if isinstance(authorization, dict) else None
+   if not isinstance(reviewer, str) or not reviewer.strip():
+    raise HTTPException(status_code=403, detail="Authenticated reviewer identity is unavailable.")
+  else:
+   reviewer = "local-development-unverified"
   return review_learning_candidate(
-   worker_id, memory_id, request.decision, request.reviewer, request.rationale,
+   worker_id, memory_id, request.decision, reviewer, request.rationale,
   )
  except ValueError as exc:
   raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -2305,7 +2338,8 @@ def analytical_agent_update_proposal(worker_id: str, request: AgentUpdateProposa
 
 @app.post("/api/analytical-agents/{worker_id}/update-proposals/{proposal_id}/review")
 def analytical_agent_review_update_proposal(
- worker_id: str, proposal_id: str, request: AgentProposalReviewRequest
+ worker_id: str, proposal_id: str, request: AgentProposalReviewRequest,
+ authorization: Any = Depends(require_user_role("operator")),
 ):
  """Append a human review decision; this records evidence and never applies changes."""
  try:
@@ -2330,7 +2364,11 @@ def analytical_agent_review_update_proposal(
     sort_keys=True, ensure_ascii=False
    ).encode("utf-8")
   ).hexdigest(),
-  "reviewer": request.reviewer.strip(),
+  "reviewer": (
+   authorization.get("username")
+   if user_auth.enabled() and isinstance(authorization, dict)
+   else "local-development-unverified"
+  ),
   "decision": request.decision,
   "review_note": request.review_note.strip(),
   "tests_checked": request.tests_checked,
@@ -2338,8 +2376,10 @@ def analytical_agent_review_update_proposal(
   "applied": False,
   "auto_apply": False,
  }
- if not review["reviewer"] or not review["review_note"] or not review["rollback_plan"]:
-  raise HTTPException(status_code=422, detail="reviewer, note, and rollback plan must be non-empty")
+ if not isinstance(review["reviewer"], str) or not review["reviewer"].strip():
+  raise HTTPException(status_code=403, detail="Authenticated reviewer identity is unavailable.")
+ if not review["review_note"] or not review["rollback_plan"]:
+  raise HTTPException(status_code=422, detail="review note and rollback plan must be non-empty")
  try:
   record = append_memory(
    worker_id, "validation_result", {"proposal_review": review},
@@ -3447,17 +3487,27 @@ def prepare_research_synthesis_review(request: ResearchQualityEvaluationRequest)
 
 
 @app.post("/api/research/synthesis/review")
-def review_research_synthesis(request: SynthesisReviewRequest):
+def review_research_synthesis(
+ request: SynthesisReviewRequest,
+ authorization: Any = Depends(require_user_role("operator")),
+):
  """Record a human review decision for an untrusted synthesis draft.
 
- This prototype endpoint is stateless and must remain behind trusted local access;
- authentication/authorization is required before public deployment.
+ Authenticated mode binds reviewer attribution to the operator principal;
+ local development is explicitly marked unverified.
  """
  try:
+  reviewer = (
+   authorization.get("username")
+   if user_auth.enabled() and isinstance(authorization, dict)
+   else "local-development-unverified"
+  )
+  if not isinstance(reviewer, str) or not reviewer.strip():
+   raise HTTPException(status_code=403, detail="Authenticated reviewer identity is unavailable.")
   review = build_synthesis_review(
    draft=request.draft, claims=request.claims,
    source_registry=request.source_registry, decision=request.decision,
-   reviewer=request.reviewer, review_note=request.review_note,
+   reviewer=reviewer, review_note=request.review_note,
   )
   if request.claim_review_checklist is not None:
    submitted = request.claim_review_checklist

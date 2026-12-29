@@ -1,4 +1,6 @@
 fastapi>=0.115,<1
+# Open-source numerical computing for educational quant research modules.
+numpy>=1.26,<3
 # FastAPI 0.165.x calls opentelemetry._logs.get_logger() positionally; that
 # signature became keyword-only in opentelemetry-api 1.46.0. Keep the verified
 # 1.45.x runtime so request telemetry (and therefore /api/ready) cannot 500.

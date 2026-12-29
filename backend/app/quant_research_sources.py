@@ -62,7 +62,7 @@ def list_research_sources(path: str | Path | None = None) -> list[dict[str, Any]
 def resolve_research_sources(source_ids: list[str] | None = None, path: str | Path | None = None) -> list[dict[str, Any]]:
     """Resolve allowlisted sources to reference-only adapter envelopes."""
     registry = load_source_registry(path)
-    requested = source_ids if source_ids is not None else sorted(_ALLOWED_IDS)
+    requested = source_ids if source_ids is not None else [item["id"] for item in registry["sources"]]
     if not isinstance(requested, list) or not requested:
         raise ResearchSourceError("At least one source ID is required.")
     if len(requested) != len(set(requested)):
@@ -77,8 +77,10 @@ def resolve_research_sources(source_ids: list[str] | None = None, path: str | Pa
         if not source.get("enabled", False):
             raise ResearchSourceError(f"Research source is disabled: {source_id}")
         resolved.append({
+            "id": source_id,
             "source_id": source_id,
             "source_name": source["name"],
+            "role": source["role"],
             "source_url": source["repository"],
             "upstream_ref": source.get("default_branch"),
             "content_kind": "repository_reference",

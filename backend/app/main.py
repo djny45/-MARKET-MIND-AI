@@ -1115,6 +1115,8 @@ app.include_router(catalog_router)
 
 from .self_improving_routes import router as self_improving_router
 app.include_router(self_improving_router)
+from .global_agent_coordinator import router as global_coordinator_router
+app.include_router(global_coordinator_router)
 
 
 # ---- Exchange intelligence (extends the existing provider registry) -------

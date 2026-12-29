@@ -520,7 +520,7 @@ def list_skill_use_evidence_reviews(worker_id, evidence_memory_id, limit=50):
                 "memory_id": row["memory_id"], "created_at": row["created_at"],
                 "decision": content["decision"],
                 "reviewer_submitted_label": content["reviewer_submitted_label"],
-                "reviewer_identity_authenticated": False,
+                "reviewer_identity_authenticated": bool(content.get("reviewer_identity_authenticated", False)),
                 "rubric_version": content["rubric_version"],
                 "evidence_refs": content["evidence_refs"],
                 "rationale": content["rationale"],

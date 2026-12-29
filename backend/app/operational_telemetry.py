@@ -4,17 +4,21 @@ Strictly separates static roster identities (550 deterministic template profiles
 on the shared central intelligence core) from persisted operational runtime
 telemetry (SQLite task, event, and supervisor-heartbeat records).
 
-Design invariants (Issue #150):
+Design invariants (Issue #150 + live-agents hardening):
 - Operational mode NEVER fabricates or randomly mutates market or agent metrics.
-- Missing persisted runtime state fails closed as UNAVAILABLE.
+- Missing, stopped, or failed supervisor state fails closed as UNAVAILABLE;
+  expired supervisor heartbeats fail closed as STALE.
+- Tasks that finished without an LLM synthesis result explicitly surface their
+  result status (e.g. provider_not_configured / completed_without_llm) instead
+  of appearing as plain LLM success.
 - Demo/simulation output is strictly opt-in via MARKET_MIND_ALLOW_DEMO_SIMULATION=1
-  (default OFF) AND explicit caller opt-in (include_demo=True), and is always
-  marked demo_mode=True, operational=False with a persistent disclosure.
+  (default OFF) AND explicit caller opt-in (include_demo=True).
 - Duplicate, malformed, or non-contiguous roster IDs are rejected loudly.
 - Research-only: no broker execution, order routing, or wallet signing.
 """
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 from collections.abc import Mapping
@@ -32,6 +36,7 @@ DEMO_DISCLOSURE = (
     "Values are deterministic placeholder fixtures; no live broker or autonomous agent activity."
 )
 _TRUTHY = {"1", "true", "yes", "on"}
+_SUMMARY_EXCERPT_CHARS = 240
 
 
 def is_demo_simulation_enabled(env: Mapping[str, str] | None = None) -> bool:
@@ -71,14 +76,135 @@ def validate_roster_identities(profiles: list[dict[str, Any]]) -> list[dict[str,
     return validated
 
 
+def _parse_task_result(task_status: str, raw_result_json: str | None) -> dict[str, Any]:
+    """Extract non-secret LLM result status from a persisted task result_json."""
+    parsed: dict[str, Any] | None = None
+    if isinstance(raw_result_json, str) and raw_result_json.strip():
+        try:
+            candidate = json.loads(raw_result_json)
+            if isinstance(candidate, dict):
+                parsed = candidate
+        except ValueError:
+            parsed = None
+
+    result_mode = parsed.get("result_mode") if parsed else None
+    if not isinstance(result_mode, str):
+        result_mode = None
+
+    shared = parsed.get("shared_core_result") if parsed else None
+    if not isinstance(shared, dict):
+        shared = None
+
+    synthesis_status = shared.get("status") if shared else None
+    if not isinstance(synthesis_status, str):
+        synthesis_status = None
+
+    provider = shared.get("provider") if shared else None
+    if not isinstance(provider, str) or provider == "none":
+        provider = None
+
+    model = shared.get("model") if shared else None
+    if not isinstance(model, str) or not model.strip():
+        model = None
+
+    summary = shared.get("summary") if shared else None
+    has_summary = isinstance(summary, str) and bool(summary.strip())
+    llm_result_available = bool(
+        task_status == "completed"
+        and result_mode == "shared_core_synthesis"
+        and synthesis_status == "completed"
+        and has_summary
+    )
+
+    if task_status == "completed":
+        if llm_result_available:
+            latest_result_status = "completed_with_llm"
+        elif synthesis_status in {"not_configured", "provider_not_configured"}:
+            latest_result_status = "provider_not_configured"
+        elif synthesis_status in {"provider_unavailable", "invalid_provider_response"}:
+            latest_result_status = synthesis_status
+        else:
+            latest_result_status = "completed_without_llm"
+    else:
+        latest_result_status = task_status
+
+    return {
+        "latest_result_status": latest_result_status,
+        "latest_result_mode": result_mode,
+        "llm_result_available": llm_result_available,
+        "llm_provider": provider if llm_result_available else None,
+        "llm_model": model if llm_result_available else None,
+        "latest_summary_excerpt": (
+            summary.strip()[:_SUMMARY_EXCERPT_CHARS] if llm_result_available and isinstance(summary, str) else None
+        ),
+    }
+
+
+def _evaluate_supervisor_heartbeat(
+    hb_row: sqlite3.Row | None,
+    now: datetime,
+) -> dict[str, Any] | None:
+    """Evaluate heartbeat freshness and state without relying on cross-container PID."""
+    if hb_row is None:
+        return None
+
+    state = str(hb_row["state"] or "unknown").strip().lower()
+    heartbeat_at = hb_row["heartbeat_at"]
+    try:
+        poll_interval = float(hb_row["poll_interval_seconds"])
+    except (TypeError, ValueError):
+        poll_interval = 2.0
+    stale_after = max(15.0, poll_interval * 3.0 + 5.0)
+
+    age_seconds: float | None = None
+    if isinstance(heartbeat_at, str) and heartbeat_at.strip():
+        try:
+            parsed_dt = datetime.fromisoformat(heartbeat_at)
+            if parsed_dt.tzinfo is None:
+                parsed_dt = parsed_dt.replace(tzinfo=timezone.utc)
+            age_seconds = max(0.0, (now - parsed_dt).total_seconds())
+        except ValueError:
+            age_seconds = None
+
+    if state == "failed":
+        health = "failed"
+    elif state == "stopped":
+        health = "stopped"
+    elif age_seconds is None or age_seconds > stale_after:
+        health = "stale"
+    elif state in {"running", "idle"}:
+        health = "healthy"
+    elif state == "starting":
+        health = "starting"
+    else:
+        health = "unknown"
+
+    return {
+        "instance_id": hb_row["instance_id"],
+        "process_id": hb_row["process_id"],
+        "state": hb_row["state"],
+        "health": health,
+        "is_live": health in {"healthy", "starting"},
+        "heartbeat_at": heartbeat_at,
+        "heartbeat_age_seconds": round(age_seconds, 2) if age_seconds is not None else None,
+        "stale_after_seconds": round(stale_after, 2),
+        "poll_interval_seconds": hb_row["poll_interval_seconds"],
+        "batch_size": hb_row["batch_size"],
+        "max_concurrency": hb_row["max_concurrency"],
+        "last_error_type": hb_row["last_error_type"],
+    }
+
+
 def _read_persisted_runtime_state(
     db_path: Path | None = None,
+    now: datetime | None = None,
 ) -> tuple[dict[str, dict[str, Any]], dict[str, Any] | None]:
     """Read persisted SQLite task and supervisor-heartbeat telemetry without fabricating rows."""
     path = db_path if db_path is not None else Path(os.getenv("MARKET_MIND_DB", "./data/market_mind.db"))
     if not path.exists():
         return {}, None
 
+    current_time = now if now is not None else datetime.now(timezone.utc)
     db = sqlite_tuning.connect(path, timeout=10)
     db.row_factory = sqlite3.Row
     try:
@@ -90,22 +216,35 @@ def _read_persisted_runtime_state(
         }
         per_agent: dict[str, dict[str, Any]] = {}
         if "analytical_agent_tasks" in tables:
-            rows = db.execute(
-                """
-                SELECT worker_id, task_id, status, created_at, updated_at
-                FROM analytical_agent_tasks
-                ORDER BY updated_at DESC, created_at DESC, task_id DESC
-                """
-            ).fetchall()
+            cols = {
+                row["name"]
+                for row in db.execute("PRAGMA table_info(analytical_agent_tasks)").fetchall()
+            }
+            has_result_json = "result_json" in cols
+            query = (
+                "SELECT worker_id, task_id, status, created_at, updated_at, result_json "
+                "FROM analytical_agent_tasks "
+                "ORDER BY updated_at DESC, created_at DESC, task_id DESC"
+                if has_result_json
+                else "SELECT worker_id, task_id, status, created_at, updated_at "
+                "FROM analytical_agent_tasks "
+                "ORDER BY updated_at DESC, created_at DESC, task_id DESC"
+            )
+            rows = db.execute(query).fetchall()
             for row in rows:
                 wid = row["worker_id"]
                 if wid not in per_agent:
+                    result_meta = _parse_task_result(
+                        row["status"],
+                        row["result_json"] if has_result_json else None,
+                    )
                     per_agent[wid] = {
                         "latest_task_id": row["task_id"],
                         "latest_task_status": row["status"],
                         "latest_event_at": row["updated_at"] or row["created_at"],
                         "task_count": 1,
                         "status_counts": {row["status"]: 1},
+                        **result_meta,
                     }
                 else:
                     entry = per_agent[wid]
@@ -123,17 +262,7 @@ def _read_persisted_runtime_state(
                 WHERE singleton_id = 1
                 """
             ).fetchone()
-            if hb_row is not None:
-                heartbeat = {
-                    "instance_id": hb_row["instance_id"],
-                    "process_id": hb_row["process_id"],
-                    "state": hb_row["state"],
-                    "heartbeat_at": hb_row["heartbeat_at"],
-                    "poll_interval_seconds": hb_row["poll_interval_seconds"],
-                    "batch_size": hb_row["batch_size"],
-                    "max_concurrency": hb_row["max_concurrency"],
-                    "last_error_type": hb_row["last_error_type"],
-                }
+            heartbeat = _evaluate_supervisor_heartbeat(hb_row, current_time)
         return per_agent, heartbeat
     finally:
         db.close()
@@ -160,11 +289,13 @@ def reconcile_agent_telemetry(
     profiles: list[dict[str, Any]] | None = None,
     db_path: Path | None = None,
     env: Mapping[str, str] | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Reconcile 550 stable roster identities against persisted operational telemetry.
 
     Operational mode (default) returns only persisted SQLite task/heartbeat records
-    and marks missing runtime state UNAVAILABLE. No random mutation occurs.
+    and marks missing or stopped runtime state UNAVAILABLE, and expired supervisor
+    heartbeats STALE. No random mutation occurs.
     """
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= EXPECTED_ROSTER_COUNT:
         raise ValueError(f"limit must be an integer between 1 and {EXPECTED_ROSTER_COUNT}")
@@ -174,7 +305,8 @@ def reconcile_agent_telemetry(
     if worker_id is not None and worker_id not in by_id:
         raise KeyError(f"Unknown worker_id: {worker_id}")
 
-    retrieved_at = datetime.now(timezone.utc).isoformat()
+    current_time = now if now is not None else datetime.now(timezone.utc)
+    retrieved_at = current_time.isoformat()
 
     if include_demo:
         if not is_demo_simulation_enabled(env):
@@ -196,6 +328,8 @@ def reconcile_agent_telemetry(
                     "disclosure": DEMO_DISCLOSURE,
                     "latest_task_id": None,
                     "latest_task_status": "demo_placeholder",
+                    "latest_result_status": "demo_placeholder",
+                    "llm_result_available": False,
                     "task_count": 0,
                     "latest_event_at": None,
                     "retrieved_at": retrieved_at,
@@ -205,6 +339,7 @@ def reconcile_agent_telemetry(
         ]
         return {
             "telemetry_status": "DEMO_SIMULATED",
+            "supervisor_status": "demo_only",
             "data_origin": "demo_simulation_opt_in",
             "operational": False,
             "demo_mode": True,
@@ -231,7 +366,7 @@ def reconcile_agent_telemetry(
             },
         }
 
-    per_agent, heartbeat = _read_persisted_runtime_state(db_path=db_path)
+    per_agent, heartbeat = _read_persisted_runtime_state(db_path=db_path, now=current_time)
     roster_ids = set(by_id.keys())
     unmatched_db_ids = sorted(set(per_agent.keys()) - roster_ids)
     matched_db_ids = sorted(set(per_agent.keys()) & roster_ids)
@@ -260,6 +395,12 @@ def reconcile_agent_telemetry(
                 "data_origin": "persisted_sqlite_tasks",
                 "latest_task_id": persisted["latest_task_id"],
                 "latest_task_status": persisted["latest_task_status"],
+                "latest_result_status": persisted["latest_result_status"],
+                "latest_result_mode": persisted["latest_result_mode"],
+                "llm_result_available": persisted["llm_result_available"],
+                "llm_provider": persisted["llm_provider"],
+                "llm_model": persisted["llm_model"],
+                "latest_summary_excerpt": persisted["latest_summary_excerpt"],
                 "task_count": persisted["task_count"],
                 "status_counts": dict(persisted["status_counts"]),
                 "latest_event_at": persisted["latest_event_at"],
@@ -272,6 +413,12 @@ def reconcile_agent_telemetry(
                 "reason": "no_persisted_runtime_telemetry",
                 "latest_task_id": None,
                 "latest_task_status": None,
+                "latest_result_status": None,
+                "latest_result_mode": None,
+                "llm_result_available": False,
+                "llm_provider": None,
+                "llm_model": None,
+                "latest_summary_excerpt": None,
                 "task_count": 0,
                 "status_counts": {},
                 "latest_event_at": None,
@@ -282,11 +429,25 @@ def reconcile_agent_telemetry(
             "operational_telemetry": telemetry,
         })
 
-    has_any_runtime = bool(matched_db_ids) or heartbeat is not None
-    overall_status = "AVAILABLE" if has_any_runtime else "UNAVAILABLE"
+    supervisor_status = heartbeat["health"] if heartbeat is not None else "not_started"
+    supervisor_live = bool(heartbeat is not None and heartbeat.get("is_live"))
+    if supervisor_live:
+        overall_status = "AVAILABLE"
+        data_origin = "persisted_sqlite_runtime"
+        freshness = "live"
+    elif supervisor_status == "stale":
+        overall_status = "STALE"
+        data_origin = "persisted_sqlite_runtime"
+        freshness = "stale"
+    else:
+        overall_status = "UNAVAILABLE"
+        data_origin = "persisted_sqlite_runtime" if (heartbeat is not None or matched_db_ids) else "unavailable"
+        freshness = supervisor_status if heartbeat is not None else "unavailable"
+
     return {
         "telemetry_status": overall_status,
-        "data_origin": "persisted_sqlite_runtime" if has_any_runtime else "unavailable",
+        "supervisor_status": supervisor_status,
+        "data_origin": data_origin,
         "operational": True,
         "demo_mode": False,
         "demo_opt_in_env_var": DEMO_SIMULATION_ENV_VAR,
@@ -308,6 +469,6 @@ def reconcile_agent_telemetry(
             "source": "sqlite:analytical_agent_tasks+analytical_agent_supervisor_heartbeat",
             "retrieved_at": retrieved_at,
             "latest_event_at": latest_event_at,
-            "freshness": "persisted" if has_any_runtime else "unavailable",
+            "freshness": freshness,
         },
     }

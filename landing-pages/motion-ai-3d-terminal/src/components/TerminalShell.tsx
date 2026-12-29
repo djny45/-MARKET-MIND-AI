@@ -14,6 +14,7 @@ import { useDerivedSignals } from "@/lib/api/hooks";
 import { type MarketKey } from "@/lib/market";
 import type { InstrumentView, MarketSnapshot, SignalView } from "@/lib/types";
 import type { BackendSnapshot } from "@/lib/marketMindAdapter";
+import type { AgentTelemetrySnapshot } from "@/lib/agentTelemetry";
 import { FiveMarketQuotes } from "@/components/FiveMarketQuotes";
 import type { ResearchBarsResult } from "@/lib/researchBars";
 import { deriveConnection, normalizeFiveMarketPayload, quotesToInstruments, usableQuotes, type FiveMarketData, type FiveMarketQuote } from "@/lib/quoteState";
@@ -54,6 +55,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   const [now, setNow] = useState<Date | null>(null);
   const [connection, setConnection] = useState<"available" | "stale" | "offline" | "unavailable">("unavailable");
   const [backend, setBackend] = useState<BackendSnapshot | null>(null);
+  const [agentTelemetry, setAgentTelemetry] = useState<AgentTelemetrySnapshot | null>(null);
   const [fiveMarket, setFiveMarket] = useState<FiveMarketData | null>(null);
   const [fiveMarketFailed, setFiveMarketFailed] = useState(false);
   const [agentTemplateTotal, setAgentTemplateTotal] = useState<number | null>(null);
@@ -240,6 +242,31 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
+    const checkTelemetry = async () => {
+      try {
+        const response = await fetch("/api/agents/telemetry?limit=550", {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+        if (response.ok && !cancelled) {
+          setAgentTelemetry((await response.json()) as AgentTelemetrySnapshot);
+        }
+      } catch {
+        /* fail closed: keep unavailable state */
+      }
+    };
+    void checkTelemetry();
+    const timer = setInterval(() => void checkTelemetry(), 15_000);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
     const check = async () => {
       try {
         const response = await fetch("/api/agents?page=1&perPage=1", { signal: controller.signal, cache: "no-store" });
@@ -375,6 +402,8 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
             </span>
             <span className="text-muted">|</span>
             <span>BACKEND: <strong style={{ color: backend?.status === "connected" || backend?.status === "direct" ? "#089981" : "#f59e0b" }}>{(backend?.status ?? "checking").toUpperCase()}</strong></span>
+            <span className="text-muted">|</span>
+            <span>SUPERVISOR: <strong style={{ color: agentTelemetry?.telemetryStatus === "AVAILABLE" ? "#089981" : agentTelemetry?.telemetryStatus === "STALE" ? "#f59e0b" : "#94a3b8" }}>{agentTelemetry?.telemetryStatus ?? "UNAVAILABLE"}</strong></span>
           </div>
         </div>
         <div className="prime-kpis mono">
@@ -453,7 +482,7 @@ export function TerminalShell({ initialSnapshot, unavailableReason: unavailableR
 
         {/* Right rail: agent directory + signal feed */}
         <div className="bloom-rail flex flex-col gap-2">
-          <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} agents={derivedAgents ?? undefined} />
+          <AgentDirectory onOpenAgent={setDrawerAgent} agentTotal={snapshot.agents.total} agents={derivedAgents ?? undefined} telemetry={agentTelemetry} />
           <SignalFeed
             signals={liveSignals}
             onOpenAgent={setDrawerAgent}

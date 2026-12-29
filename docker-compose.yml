@@ -1,4 +1,16 @@
 services:
+  ollama:
+    image: ollama/ollama:0.15.6
+    volumes:
+      - ollama_models:/root/.ollama
+    expose:
+      - "11434"
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
   backend:
     build:
       context: ./backend
@@ -27,6 +39,14 @@ services:
       API_RATE_LIMIT_PER_MINUTE: ${API_RATE_LIMIT_PER_MINUTE:-0}
       BINANCE_PUBLIC_FEED_ENABLED: ${BINANCE_PUBLIC_FEED_ENABLED:-true}
       BINANCE_PUBLIC_FEED_SYMBOLS: ${BINANCE_PUBLIC_FEED_SYMBOLS:-BTCUSDT,ETHUSDT}
+      INTELLIGENCE_CORE_ENABLED: ${INTELLIGENCE_CORE_ENABLED:-false}
+      INTELLIGENCE_CORE_PROVIDER: ${INTELLIGENCE_CORE_PROVIDER:-}
+      MARKET_MIND_MODEL_PROVIDER: ${MARKET_MIND_MODEL_PROVIDER:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_ALLOW_NON_LOOPBACK: ${OLLAMA_ALLOW_NON_LOOPBACK:-true}
+      OLLAMA_ALLOWED_HOSTS: ${OLLAMA_ALLOWED_HOSTS:-ollama}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      INTELLIGENCE_CORE_TIMEOUT_SECONDS: ${INTELLIGENCE_CORE_TIMEOUT_SECONDS:-60}
       N8N_REVIEWER_TOKENS_JSON: ${N8N_REVIEWER_TOKENS_JSON:-}
       N8N_BASE_URL: ${N8N_BASE_URL:-}
       N8N_API_KEY: ${N8N_API_KEY:-}
@@ -34,6 +54,9 @@ services:
       - market_mind_data:/data
     expose:
       - "8000"
+    depends_on:
+      ollama:
+        condition: service_started
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=3)"]
@@ -50,16 +73,30 @@ services:
     build:
       context: ./backend
     command: ["python", "-m", "app.analytical_agent_tasks"]
+    env_file:
+      - path: ./backend/.env
+        required: false
     environment:
       MARKET_MIND_DB: /data/market_mind.db
       AGENT_SUPERVISOR_POLL_SECONDS: "2"
       AGENT_SUPERVISOR_BATCH_SIZE: "50"
       AGENT_SUPERVISOR_MAX_CONCURRENCY: "4"
+      MARKET_MIND_DAILY_CYCLE_ENABLED: ${MARKET_MIND_DAILY_CYCLE_ENABLED:-false}
+      INTELLIGENCE_CORE_ENABLED: ${INTELLIGENCE_CORE_ENABLED:-false}
+      INTELLIGENCE_CORE_PROVIDER: ${INTELLIGENCE_CORE_PROVIDER:-}
+      MARKET_MIND_MODEL_PROVIDER: ${MARKET_MIND_MODEL_PROVIDER:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_ALLOW_NON_LOOPBACK: ${OLLAMA_ALLOW_NON_LOOPBACK:-true}
+      OLLAMA_ALLOWED_HOSTS: ${OLLAMA_ALLOWED_HOSTS:-ollama}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      INTELLIGENCE_CORE_TIMEOUT_SECONDS: ${INTELLIGENCE_CORE_TIMEOUT_SECONDS:-60}
     volumes:
       - market_mind_data:/data
     depends_on:
       backend:
         condition: service_healthy
+      ollama:
+        condition: service_started
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -122,3 +159,4 @@ services:
 volumes:
   market_mind_data:
   n8n_data:
+  ollama_models:

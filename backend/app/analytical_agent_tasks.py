@@ -1369,7 +1369,7 @@ def run_supervisor(
         # OPTIONAL daily research cycle, triggered from this EXISTING loop.
         # No second daemon, scheduler or polling thread is created. A provider
         # or Zulip failure inside the cycle is contained by the cycle itself.
-        if os.getenv("MARKET_MIND_DAILY_CYCLE_ENABLED", "true").strip().lower() in {
+        if os.getenv("MARKET_MIND_DAILY_CYCLE_ENABLED", "false").strip().lower() in {
             "1", "true", "yes", "on"
         }:
             try:

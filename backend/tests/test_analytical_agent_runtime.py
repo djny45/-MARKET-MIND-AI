@@ -43,11 +43,14 @@ class AnalyticalAgentRuntimeApiTests(unittest.TestCase):
         self.assertEqual(first["model_access"]["tier"], "premium")
         self.assertEqual(second["model_access"]["tier"], "premium")
 
-    def test_standard_agent_receives_basic_cloud_model_tier(self):
+    def test_standard_agent_requires_explicit_provider(self):
         from app.analytical_agent_runtime import brain_config
-        result = brain_config("worker_021")
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("MARKET_MIND_MODEL_PROVIDER", None)
+            result = brain_config("worker_021")
         self.assertEqual(result["model_access"]["tier"], "standard")
-        self.assertEqual(result["model_access"]["provider"], "mercury")
+        self.assertEqual(result["model_access"]["provider"], "none")
+        self.assertFalse(result["model_access"]["configured"])
         self.assertFalse(result["model_access"]["inference_enabled"])
 
     def test_unknown_agent_brain_is_rejected(self):

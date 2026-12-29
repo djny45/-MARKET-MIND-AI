@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FocusBadge, PanelHeader, StatusPill } from "@/components/ui";
 import { queryAgents } from "@/lib/agentRegistry";
 import type { AgentView } from "@/lib/types";
+import type { AgentRuntimeTelemetryView, AgentTelemetrySnapshot } from "@/lib/agentTelemetry";
 
 type AgentListResponse = {
   items: AgentView[];
@@ -28,11 +29,14 @@ export function AgentDirectory({
   onOpenAgent,
   agentTotal,
   agents,
+  telemetry,
 }: {
   onOpenAgent: (id: number) => void;
   agentTotal: number;
   /** Live views derived client-side from verified quotes (agentRuntime.ts). */
   agents?: AgentView[];
+  /** Real persisted backend operational telemetry (/api/agents/telemetry). */
+  telemetry?: AgentTelemetrySnapshot | null;
 }) {
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState("all");
@@ -99,6 +103,15 @@ export function AgentDirectory({
   const totalPages = derived?.totalPages ?? data?.totalPages ?? 1;
   const total = unavailable ? 0 : derived?.total ?? data?.total ?? agentTotal;
   const liveDerived = derived !== null && !unavailable;
+  const telemetryByWorker = useMemo(() => {
+    const map = new Map<string, AgentRuntimeTelemetryView>();
+    for (const entry of telemetry?.agents ?? []) {
+      map.set(entry.workerId, entry);
+    }
+    return map;
+  }, [telemetry]);
+  const telemetryStatus = telemetry?.telemetryStatus ?? "UNAVAILABLE";
+  const supHb = telemetry?.supervisorHeartbeat ?? null;
 
   return (
     <div className="panel flex h-[540px] flex-col overflow-hidden rounded-xl">
@@ -115,6 +128,18 @@ export function AgentDirectory({
           </span>
         }
       />
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/60 bg-black/25 px-3 py-1 font-mono text-[8.5px] tracking-[0.08em] uppercase">
+        <span style={{ color: telemetryStatus === "AVAILABLE" ? "#089981" : telemetryStatus === "STALE" ? "#f59e0b" : "#94a3b8" }}>
+          RUNTIME TELEMETRY: {telemetryStatus}
+          {supHb ? ` · ${supHb.instanceId} (${supHb.health})` : ""}
+        </span>
+        <span className="text-muted">
+          {telemetry && telemetry.persistedTaskAgents > 0
+            ? `${telemetry.persistedTaskAgents} AGENT${telemetry.persistedTaskAgents === 1 ? "" : "S"} WITH REAL TASKS`
+            : "NO PERSISTED AGENT TASKS"}
+        </span>
+      </div>
 
       <div className="flex flex-wrap items-center gap-1.5 border-b border-line/60 px-3 py-2">
         <div className="relative min-w-[160px] flex-1">
@@ -195,6 +220,12 @@ export function AgentDirectory({
           </thead>
           <tbody>
             {items.map((agent) => {
+              const runtime = telemetryByWorker.get(agent.callsign);
+              const runtimeLabel = runtime && runtime.status === "AVAILABLE"
+                ? runtime.llmResultAvailable
+                  ? `${runtime.llmModel ?? runtime.llmProvider ?? "LLM"} · ${runtime.taskCount} task${runtime.taskCount === 1 ? "" : "s"}`
+                  : `${runtime.latestResultStatus ?? runtime.latestTaskStatus ?? "task"} · ${runtime.taskCount}`
+                : null;
               return (
                 <tr
                   key={agent.id}
@@ -230,8 +261,14 @@ export function AgentDirectory({
                   <td className="px-2 py-1.5">
                     <StatusPill status={agent.status} />
                   </td>
-                  <td className="px-2 py-1.5 text-[10px] text-muted" title={agent.provenance ?? undefined}>
-                    {agent.provenance ?? "template registry"}
+                  <td className="px-2 py-1.5 text-[10px] text-muted" title={runtime?.latestSummaryExcerpt ?? agent.provenance ?? undefined}>
+                    {runtimeLabel ? (
+                      <span style={{ color: runtime?.llmResultAvailable ? "#089981" : "#f59e0b" }}>
+                        {runtimeLabel}
+                      </span>
+                    ) : (
+                      agent.provenance ?? "template registry"
+                    )}
                   </td>
                 </tr>
               );

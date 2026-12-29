@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { DirectionPill, FocusBadge, Meter, StatusPill } from "@/components/ui";
 import { FOCUS_COLOR, focusLabel, formatUtcClock } from "@/lib/ui";
 import type { AgentView, SignalView } from "@/lib/types";
+import type { AgentRuntimeTelemetryView, AgentTelemetrySnapshot } from "@/lib/agentTelemetry";
 
 type AgentDetail = {
   agent: AgentView;
@@ -14,15 +15,25 @@ type AgentDetail = {
 export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onClose: () => void }) {
   const [detail, setDetail] = useState<AgentDetail | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const [runtime, setRuntime] = useState<AgentRuntimeTelemetryView | null>(null);
 
   useEffect(() => {
     if (agentId === null) return;
     const controller = new AbortController();
+    const workerId = `worker_${String(agentId).padStart(3, "0")}`;
     fetch(`/api/agents/${agentId}`, { signal: controller.signal })
       .then((response) => { if (!response.ok) { setUnavailable(true); setDetail(null); return null; } return response.json(); })
       .then((payload: AgentDetail | null) => { if (payload) { setDetail(payload); setUnavailable(false); } })
       .catch((error) => {
         if ((error as Error).name !== "AbortError") console.error(error);
+      });
+    fetch(`/api/agents/telemetry?workerId=${encodeURIComponent(workerId)}`, { signal: controller.signal, cache: "no-store" })
+      .then((response) => (response.ok ? (response.json() as Promise<AgentTelemetrySnapshot>) : null))
+      .then((payload) => {
+        setRuntime(payload?.agents?.[0] ?? null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRuntime(null);
       });
     return () => controller.abort();
   }, [agentId]);
@@ -129,6 +140,39 @@ export function AgentDrawer({ agentId, onClose }: { agentId: number | null; onCl
                       </div>
                     ))}
                   </div>
+                )}
+              </div>
+
+              <div className="mt-4">
+                <div className="label mb-1.5">operational telemetry</div>
+                {runtime && runtime.status === "AVAILABLE" ? (
+                  <div className="rounded-sm border border-line/70 bg-black/25 p-2.5 font-mono text-[9.5px] space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">RESULT STATUS</span>
+                      <span style={{ color: runtime.llmResultAvailable ? "#089981" : "#f59e0b" }}>
+                        {runtime.latestResultStatus ?? runtime.latestTaskStatus ?? "UNKNOWN"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-muted">PERSISTED TASKS</span>
+                      <span className="text-ink/85">{runtime.taskCount}</span>
+                    </div>
+                    {runtime.llmProvider || runtime.llmModel ? (
+                      <div className="flex items-center justify-between">
+                        <span className="text-muted">LLM</span>
+                        <span className="text-ink/85">{[runtime.llmProvider, runtime.llmModel].filter(Boolean).join(" · ")}</span>
+                      </div>
+                    ) : null}
+                    {runtime.latestSummaryExcerpt ? (
+                      <p className="mt-1.5 border-t border-line/50 pt-1.5 text-[9px] leading-relaxed text-ink/80">
+                        {runtime.latestSummaryExcerpt}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : (
+                  <p className="rounded-sm border border-line/60 bg-white/[0.02] px-2 py-2 font-mono text-[9.5px] text-muted">
+                    RUNTIME TELEMETRY: UNAVAILABLE (no persisted backend tasks)
+                  </p>
                 )}
               </div>
 

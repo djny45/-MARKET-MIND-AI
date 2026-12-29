@@ -37,10 +37,29 @@ class CloudModelTierTests(unittest.TestCase):
             with self.subTest(agent_id=agent_id), self.assertRaises(ValueError):
                 model_assignment(agent_id, self.env)
 
-    def test_local_provider_is_rejected(self):
-        env = {**self.env, "MARKET_MIND_MODEL_PROVIDER": "ollama"}
+    def test_unsupported_provider_is_rejected(self):
+        env = {**self.env, "MARKET_MIND_MODEL_PROVIDER": "unsupported_vendor"}
         with self.assertRaises(ModelAccessConfigurationError):
             model_assignment("worker_001", env)
+
+    def test_explicit_ollama_provider_requires_base_url_and_model(self):
+        env = {
+            "INTELLIGENCE_CORE_ENABLED": "true",
+            "MARKET_MIND_MODEL_PROVIDER": "ollama",
+            "OLLAMA_BASE_URL": "http://127.0.0.1:11434",
+            "OLLAMA_MODEL": "qwen2.5:1.5b",
+        }
+        result = model_assignment("worker_001", env)
+        self.assertEqual(result["provider"], "ollama")
+        self.assertEqual(result["model"], "qwen2.5:1.5b")
+        self.assertTrue(result["configured"])
+
+        missing_model = {**env}
+        missing_model.pop("OLLAMA_MODEL")
+        unconfigured = model_assignment("worker_001", missing_model)
+        self.assertFalse(unconfigured["configured"])
+        self.assertIsNone(unconfigured["model"])
+        self.assertEqual(unconfigured["reason"], "provider_not_configured")
 
     def test_missing_model_or_credential_is_not_ready(self):
         env = {**self.env}

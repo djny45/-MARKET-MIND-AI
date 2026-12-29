@@ -185,6 +185,44 @@ class UserSessionAuthMiddleware:
         token = jar[SESSION_COOKIE].value if SESSION_COOKIE in jar else ""
         session = get_user_session(token)
         if session is None:
+            # Read-only server-to-server bridge (e.g. Vercel Next.js server routes):
+            # when no user session cookie is sent, accept a valid deployment bearer
+            # token on GET/HEAD only, downgraded to viewer role. Mutating requests
+            # still require an authenticated user session + CSRF token.
+            if not token and method in {"GET", "HEAD"}:
+                expected_bearer = os.getenv("API_AUTH_TOKEN", "").strip()
+                auth_headers = _header_values(scope, b"authorization")
+                if len(expected_bearer) >= 32 and len(auth_headers) == 1:
+                    scheme, sep, supplied = auth_headers[0].partition(" ")
+                    if (
+                        sep
+                        and scheme.lower() == "bearer"
+                        and supplied
+                        and supplied == supplied.strip()
+                        and not any(ch.isspace() for ch in supplied)
+                        and hmac_compare(supplied, expected_bearer)
+                    ):
+                        actor = {"username": "api-client", "role": "viewer"}
+                        policy = required_role_for_path(path, method)
+                        if policy is not None:
+                            decision = authorize(actor, policy[0])
+                            if not decision.allowed:
+                                record_authorization_decision(
+                                    audit_log, actor, resource=policy[1], action=path, decision=decision
+                                )
+                                response = JSONResponse(
+                                    {"detail": f"Authorization denied: {decision.reason}"}, status_code=403
+                                )
+                                await response(scope, receive, send)
+                                return
+                        scope.setdefault("state", {})["user"] = actor
+                        scope["state"]["session"] = safe_actor(actor)
+                        actor_token = bind_actor(actor)
+                        try:
+                            await self.app(scope, receive, send)
+                        finally:
+                            reset_actor(actor_token)
+                        return
             audit_log.record("authentication", None, scope.get("path", ""), "session_check", "denied")
             response = JSONResponse(
                 {"detail": "Valid user session required."},

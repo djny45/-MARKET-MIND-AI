@@ -15,6 +15,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -126,7 +127,7 @@ class OperationalTelemetry150Tests(unittest.TestCase):
                    (singleton_id, instance_id, process_id, state, heartbeat_at,
                     poll_interval_seconds, batch_size, max_concurrency, last_error_type)
                    VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                ("sup-test-1", 12345, "idle", "2026-12-29T10:00:00+00:00", 5.0, 4, 2, None),
+                ("sup-test-1", 12345, "idle", datetime.now(timezone.utc).isoformat(), 5.0, 4, 2, None),
             )
             conn.commit()
         finally:

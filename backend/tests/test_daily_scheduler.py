@@ -63,11 +63,21 @@ class ScheduleTests(unittest.TestCase):
         state = di.schedule_status()
         self.assertGreater(state["missed_cycles_recovered"], 0)
 
+    def test_supervisor_daily_cycle_defaults_off(self):
+        stop = threading.Event()
+        clean_env = {k: v for k, v in os.environ.items() if k != "MARKET_MIND_DAILY_CYCLE_ENABLED"}
+        with patch.dict(os.environ, clean_env, clear=True), \
+             patch("app.daily_intelligence.due_cycle") as due:
+            result = run_supervisor(stop, poll_interval_seconds=0.05, max_cycles=1)
+        due.assert_not_called()
+        self.assertEqual(result["daily_cycle_results"], [])
+
     def test_supervisor_registers_daily_cycle_once_in_two_polls(self):
         import threading
 
         stop = threading.Event()
-        with patch("app.daily_intelligence.due_cycle",
+        with patch.dict(os.environ, {"MARKET_MIND_DAILY_CYCLE_ENABLED": "true"}), \
+             patch("app.daily_intelligence.due_cycle",
                    return_value={"status": "completed", "cycle_id": "daily-2026-11-26"}) as due:
             result = run_supervisor(stop, poll_interval_seconds=0.05, max_cycles=2)
         self.assertEqual(result["cycles"], 2)
